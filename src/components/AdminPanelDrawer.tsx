@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Check,
   Database,
@@ -107,6 +107,7 @@ export function AdminPanelDrawer({
   const {
     user,
     isAdmin,
+    databaseMode,
     isDatabaseSeeded,
     siteConfig,
     offers,
@@ -153,9 +154,14 @@ export function AdminPanelDrawer({
 
   // Grant admin form
   const [newAdminEmail, setNewAdminEmail] = useState('');
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (open) {
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (!open) return;
+
+    if (justOpened) {
       setActiveTab(initialTab);
       setConfigDraft(siteConfig);
       setStatusBanner(null);
@@ -167,6 +173,19 @@ export function AdminPanelDrawer({
       }
     }
   }, [open, initialTab, initialEditOfferId, siteConfig, offers]);
+
+  useEffect(() => {
+    if (!open) return;
+    setActiveTab(initialTab);
+    if (initialEditOfferId) {
+      const match = offers.find((o) => o.id === initialEditOfferId);
+      if (match) {
+        setOfferDraft(match);
+      }
+    }
+    // Only respond to explicit external tab/offer selection changes while open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTab, initialEditOfferId]);
 
   useEffect(() => {
     setPreviewImgFailed(false);
@@ -1901,7 +1920,9 @@ export function AdminPanelDrawer({
                   <div className="space-y-3">
                     <h3 className="text-sm font-semibold text-neutral-950">Cloudflare D1 Synchronization</h3>
                     <p className="text-xs text-neutral-600 leading-relaxed">
-                      Writes your current site configuration, offers, winners, reviews, and FAQs directly into Cloudflare D1 (`87f3086d-0654-45d5-ac7d-6a248c9c3b98`).
+                      {databaseMode === 'cloudflare-d1'
+                        ? 'Connected to Cloudflare D1 (`87f3086d-0654-45d5-ac7d-6a248c9c3b98`). All favicon, logo, offer, winner, review, and FAQ updates are pulled from and written directly to D1.'
+                        : 'Currently running on the local SQLite fallback (`.data/local-d1.sqlite`) because `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_D1_DATABASE_ID` are not configured in the server environment. Add those environment variables to connect this preview directly to Cloudflare D1 (`87f3086d-0654-45d5-ac7d-6a248c9c3b98`).'}
                     </p>
                     <div>
                       <button
@@ -1911,7 +1932,11 @@ export function AdminPanelDrawer({
                         className="px-4 py-2.5 bg-neutral-950 text-white text-xs font-semibold rounded-lg hover:bg-neutral-800 inline-flex items-center gap-2 disabled:opacity-50"
                       >
                         <Database className="w-4 h-4" />
-                        <span>Sync Snapshot to Cloudflare D1</span>
+                        <span>
+                          {databaseMode === 'cloudflare-d1'
+                            ? 'Sync Snapshot to Cloudflare D1'
+                            : 'Sync Snapshot to Database'}
+                        </span>
                       </button>
                     </div>
                   </div>

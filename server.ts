@@ -159,24 +159,34 @@ function createRemoteCloudflareD1Adapter(
   };
 }
 
-function createD1Database(): D1DatabaseLike {
+function createD1Database(): { db: D1DatabaseLike; mode: 'cloudflare-d1' | 'local-sqlite' } {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
   const databaseId = process.env.CLOUDFLARE_D1_DATABASE_ID?.trim();
 
   if (accountId && apiToken && databaseId) {
-    return createRemoteCloudflareD1Adapter(accountId, apiToken, databaseId);
+    return {
+      db: createRemoteCloudflareD1Adapter(accountId, apiToken, databaseId),
+      mode: 'cloudflare-d1',
+    };
   }
-  return createLocalSqliteD1Adapter();
+  console.warn(
+    '[D1] CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, or CLOUDFLARE_D1_DATABASE_ID is not set. Using local SQLite fallback (.data/local-d1.sqlite).',
+  );
+  return {
+    db: createLocalSqliteD1Adapter(),
+    mode: 'local-sqlite',
+  };
 }
 
 async function startServer() {
   const app = express();
   const port = Number(process.env.PORT || 3000);
-  const db = createD1Database();
+  const { db, mode: dbMode } = createD1Database();
 
   const envBindings: EnvBindings = {
     DB: db,
+    DB_MODE: dbMode,
     AUTH_SECRET: process.env.AUTH_SECRET,
     ADMIN_EMAIL: process.env.ADMIN_EMAIL,
     ADMIN_PASSCODE: process.env.ADMIN_PASSCODE,

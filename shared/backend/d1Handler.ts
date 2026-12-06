@@ -45,6 +45,7 @@ export interface D1DatabaseLike {
 
 export interface EnvBindings {
   DB?: D1DatabaseLike;
+  DB_MODE?: 'cloudflare-d1' | 'local-sqlite';
   AUTH_SECRET?: string;
   ADMIN_EMAIL?: string;
   ADMIN_PASSCODE?: string;
@@ -900,7 +901,7 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
 
   // Health Check
   if (method === 'GET' && path === '/api/health') {
-    return jsonResponse({ ok: true, database: 'cloudflare-d1' });
+    return jsonResponse({ ok: true, database: env.DB_MODE || 'cloudflare-d1' });
   }
 
   // Auth Status
@@ -914,6 +915,7 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
       needsAdminSetup,
       ownerEmailHint: getConfiguredAdminEmail(env),
       passwordResetConfigured: Boolean(env.RESEND_API_KEY?.trim()),
+      databaseMode: env.DB_MODE || 'cloudflare-d1',
     });
   }
 

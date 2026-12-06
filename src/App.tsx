@@ -221,6 +221,7 @@ export default function App() {
       linkEl.href = iconHref;
     };
     updateIconLink('icon');
+    updateIconLink('shortcut icon');
     updateIconLink('apple-touch-icon');
   }, [siteConfig.faviconUrl, siteConfig.logoUrl]);
 

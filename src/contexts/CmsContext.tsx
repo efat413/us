@@ -40,6 +40,7 @@ interface CmsContextValue {
   isAdmin: boolean;
   needsAdminSetup: boolean;
   ownerEmailHint: string;
+  databaseMode: 'cloudflare-d1' | 'local-sqlite';
   loadingData: boolean;
   isDatabaseSeeded: boolean;
   siteConfig: SiteConfig;
@@ -107,6 +108,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
   const [ownerEmailHint, setOwnerEmailHint] = useState('adnan76541ashik@gmail.com');
+  const [databaseMode, setDatabaseMode] = useState<'cloudflare-d1' | 'local-sqlite'>('cloudflare-d1');
   const [loadingData, setLoadingData] = useState(true);
   const [isDatabaseSeeded, setIsDatabaseSeeded] = useState(true);
 
@@ -161,12 +163,16 @@ export function CmsProvider({ children }: { children: ReactNode }) {
           user: AuthUser | null;
           needsAdminSetup: boolean;
           ownerEmailHint?: string;
+          databaseMode?: 'cloudflare-d1' | 'local-sqlite';
         }>('/api/auth/me', { method: 'GET' }, null);
         if (!active) return;
         setUser(authInfo.user ?? null);
         setNeedsAdminSetup(Boolean(authInfo.needsAdminSetup));
         if (authInfo.ownerEmailHint) {
           setOwnerEmailHint(authInfo.ownerEmailHint);
+        }
+        if (authInfo.databaseMode) {
+          setDatabaseMode(authInfo.databaseMode);
         }
       } catch (err) {
         console.error('Failed to check auth state:', err);
@@ -517,6 +523,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       isAdmin,
       needsAdminSetup,
       ownerEmailHint,
+      databaseMode,
       loadingData,
       isDatabaseSeeded,
       siteConfig,
@@ -550,6 +557,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       isAdmin,
       needsAdminSetup,
       ownerEmailHint,
+      databaseMode,
       loadingData,
       isDatabaseSeeded,
       siteConfig,
