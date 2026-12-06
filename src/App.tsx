@@ -676,7 +676,7 @@ export default function App() {
       <section id="reviews" className="bg-slate-50 py-24 scroll-mt-20">
         <div className="max-w-7xl mx-auto px-4">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-16 items-start">
-            <div className="lg:col-span-4 space-y-8">
+            <div className="lg:col-span-4 space-y-8 lg:sticky lg:top-28">
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}

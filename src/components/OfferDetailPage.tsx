@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   Edit3,
   ExternalLink,
@@ -138,53 +139,118 @@ export function OfferDetailPage({
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch"
         >
-          {/* Left Visual Panel */}
-          <div className="lg:col-span-5 relative rounded-[2rem] overflow-hidden shadow-2xl shadow-slate-200/70 border border-slate-100 bg-white">
-            {showImage ? (
-              <img
-                src={offer.image}
-                alt={offer.name}
-                referrerPolicy="no-referrer"
-                onError={() => setImgFailed(true)}
-                className="w-full h-auto block"
-              />
-            ) : (
-              <div
-                className="w-full aspect-[16/9] p-10 flex flex-col justify-between text-white"
-                style={{
-                  background: `linear-gradient(135deg, ${offer.color || '#002868'} 0%, #0F172A 100%)`,
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold tracking-widest uppercase text-white/80">
-                    {offer.brand}
-                  </span>
-                  <Gift className="w-6 h-6 text-white/80" />
+          {/* Left Visual & Quick Summary Column */}
+          <div className="lg:col-span-5 flex flex-col gap-6 h-full">
+            <div className="relative shrink-0 rounded-[2rem] overflow-hidden shadow-2xl shadow-slate-200/70 border border-slate-100 bg-white">
+              {showImage ? (
+                <img
+                  src={offer.image}
+                  alt={offer.name}
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgFailed(true)}
+                  className="w-full h-auto block"
+                />
+              ) : (
+                <div
+                  className="w-full aspect-[16/9] p-10 flex flex-col justify-between text-white"
+                  style={{
+                    background: `linear-gradient(135deg, ${offer.color || '#002868'} 0%, #0F172A 100%)`,
+                  }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold tracking-widest uppercase text-white/80">
+                      {offer.brand}
+                    </span>
+                    <Gift className="w-6 h-6 text-white/80" />
+                  </div>
+                  <div>
+                    <div className="text-5xl font-black tracking-tight">{offer.amount}</div>
+                    <div className="text-sm text-white/80 mt-2 font-medium">{offer.name}</div>
+                  </div>
                 </div>
-                <div>
-                  <div className="text-5xl font-black tracking-tight">{offer.amount}</div>
-                  <div className="text-sm text-white/80 mt-2 font-medium">{offer.name}</div>
+              )}
+
+              <div className="absolute top-4 left-4 sm:top-5 sm:left-5 z-20 flex flex-wrap gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white text-[11px] font-bold uppercase">
+                  <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
+                  {offer.badgeText || 'HIGH DEMAND'}
+                </span>
+                {!offer.active && (
+                  <span className="px-3 py-1.5 rounded-full bg-amber-500 text-white text-[11px] font-black uppercase">
+                    HIDDEN
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex-1 bg-white rounded-[2rem] p-6 md:p-7 shadow-xl shadow-slate-200/60 border border-slate-100 flex flex-col justify-between gap-5">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-black uppercase tracking-widest text-brand-blue">
+                    Reward Snapshot
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-green-600 uppercase">
+                    <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                    Verified Live
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Reward Value
+                    </div>
+                    <div className="mt-1 text-lg font-black text-brand-red">
+                      {offer.amount}
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Total Claimed
+                    </div>
+                    <div className="mt-1 flex items-center gap-1.5 text-lg font-black text-brand-blue">
+                      <Users className="w-4 h-4 text-brand-red shrink-0" />
+                      {offer.claimed}
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Eligibility
+                    </div>
+                    <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                      <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
+                      US Residents 18+
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Entry Cost
+                    </div>
+                    <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                      <ShieldCheck className="w-4 h-4 text-brand-blue shrink-0" />
+                      100% Free Entry
+                    </div>
+                  </div>
                 </div>
               </div>
-            )}
 
-            <div className="absolute top-4 left-4 sm:top-5 sm:left-5 z-20 flex flex-wrap gap-2">
-              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white text-[11px] font-bold uppercase">
-                <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
-                {offer.badgeText || 'HIGH DEMAND'}
-              </span>
-              {!offer.active && (
-                <span className="px-3 py-1.5 rounded-full bg-amber-500 text-white text-[11px] font-black uppercase">
-                  HIDDEN
+              <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-green-600 shrink-0" />
+                  Manual Partner Audit
                 </span>
-              )}
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-brand-blue shrink-0" />
+                  24–72h Digital Dispatch
+                </span>
+              </div>
             </div>
           </div>
 
           {/* Right Details Panel */}
-          <div className="lg:col-span-7 bg-white rounded-[2rem] p-8 md:p-10 shadow-2xl shadow-slate-200/70 border border-slate-100 flex flex-col justify-between space-y-8">
+          <div className="lg:col-span-7 h-full bg-white rounded-[2rem] p-8 md:p-10 shadow-2xl shadow-slate-200/70 border border-slate-100 flex flex-col justify-between space-y-8">
             <div className="space-y-6">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="px-3 py-1 rounded-full bg-brand-blue/10 text-brand-blue text-xs font-black uppercase tracking-wider">
@@ -208,41 +274,11 @@ export function OfferDetailPage({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Total Claimed
-                  </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-lg font-black text-brand-blue">
-                    <Users className="w-4 h-4 text-brand-red" />
-                    {offer.claimed}
-                  </div>
-                </div>
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Eligibility
-                  </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-sm font-bold text-slate-800">
-                    <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
-                    US Residents 18+
-                  </div>
-                </div>
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Verification
-                  </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-sm font-bold text-slate-800">
-                    <ShieldCheck className="w-4 h-4 text-brand-blue shrink-0" />
-                    100% Free Entry
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-3">
+              <div className="p-5 md:p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-3.5">
                 <h3 className="text-xs font-black uppercase tracking-widest text-brand-blue">
                   How to Claim Your {offer.amount} Reward
                 </h3>
-                <ol className="space-y-2 text-sm text-slate-600">
+                <ol className="space-y-3 text-sm text-slate-600">
                   <li className="flex items-start gap-2.5">
                     <span className="w-5 h-5 rounded-full bg-brand-blue text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
                       1
@@ -262,6 +298,17 @@ export function OfferDetailPage({
                     <span>Receive digital dispatch confirmation within 24–72 hours of completion.</span>
                   </li>
                 </ol>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-semibold text-slate-700">
+                <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
+                  <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
+                  <span>No purchase or credit card required</span>
+                </div>
+                <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
+                  <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
+                  <span>Official {offer.brand} partner portal</span>
+                </div>
               </div>
             </div>
 
