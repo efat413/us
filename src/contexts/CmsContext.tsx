@@ -1,0 +1,573 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  DEFAULT_FAQS,
+  DEFAULT_OFFERS,
+  DEFAULT_REVIEWS,
+  DEFAULT_SITE_CONFIG,
+  DEFAULT_WINNERS,
+} from '../data/defaultContent';
+import {
+  sanitizeFaq,
+  sanitizeOffer,
+  sanitizeReview,
+  sanitizeSiteConfig,
+  sanitizeWinner,
+  type FaqItem,
+  type OfferItem,
+  type ReviewItem,
+  type SiteConfig,
+  type WinnerItem,
+} from '../types/cms';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'user' | 'admin';
+}
+
+interface CmsContextValue {
+  authReady: boolean;
+  user: AuthUser | null;
+  isAdmin: boolean;
+  needsAdminSetup: boolean;
+  ownerEmailHint: string;
+  loadingData: boolean;
+  isDatabaseSeeded: boolean;
+  siteConfig: SiteConfig;
+  offers: OfferItem[];
+  winners: WinnerItem[];
+  reviews: ReviewItem[];
+  faqs: FaqItem[];
+  refreshAll: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<boolean>;
+  registerWithEmail: (email: string, password: string, displayName: string) => Promise<void>;
+  setupOwnerAccount: (email: string, password: string, displayName: string) => Promise<boolean>;
+  requestPasswordReset: (email: string) => Promise<string>;
+  confirmPasswordReset: (params: {
+    email?: string;
+    code?: string;
+    token?: string;
+    newPassword: string;
+  }) => Promise<boolean>;
+  logout: () => Promise<void>;
+  saveSiteConfig: (nextConfig: SiteConfig) => Promise<void>;
+  upsertOffer: (offer: OfferItem) => Promise<void>;
+  deleteOffer: (id: string) => Promise<void>;
+  upsertWinner: (winner: WinnerItem) => Promise<void>;
+  deleteWinner: (id: string) => Promise<void>;
+  upsertReview: (review: ReviewItem) => Promise<void>;
+  deleteReview: (id: string) => Promise<void>;
+  upsertFaq: (faq: FaqItem) => Promise<void>;
+  deleteFaq: (id: string) => Promise<void>;
+  seedDefaultsToDatabase: () => Promise<void>;
+  grantAdminRole: (email: string) => Promise<void>;
+}
+
+const CmsContext = createContext<CmsContextValue | null>(null);
+
+async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string | null,
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const response = await fetch(path, {
+    ...options,
+    headers,
+  });
+
+  const payload = (await response.json().catch(() => ({}))) as { error?: string } & T;
+  if (!response.ok) {
+    throw new Error(payload.error || `Request failed (${response.status})`);
+  }
+  return payload;
+}
+
+export function CmsProvider({ children }: { children: ReactNode }) {
+  const [authReady, setAuthReady] = useState(false);
+  // Bearer token stored strictly in React state memory (never persisted to browser storage)
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
+  const [ownerEmailHint, setOwnerEmailHint] = useState('adnan76541ashik@gmail.com');
+  const [loadingData, setLoadingData] = useState(true);
+  const [isDatabaseSeeded, setIsDatabaseSeeded] = useState(true);
+
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
+  const [offers, setOffers] = useState<OfferItem[]>(DEFAULT_OFFERS);
+  const [winners, setWinners] = useState<WinnerItem[]>(DEFAULT_WINNERS);
+  const [reviews, setReviews] = useState<ReviewItem[]>(DEFAULT_REVIEWS);
+  const [faqs, setFaqs] = useState<FaqItem[]>(DEFAULT_FAQS);
+
+  const isAdmin = user?.role === 'admin';
+
+  const loadSiteContent = useCallback(async (tokenOverride?: string | null) => {
+    setLoadingData(true);
+    try {
+      const data = await apiRequest<{
+        siteConfig: SiteConfig;
+        offers: OfferItem[];
+        winners: WinnerItem[];
+        reviews: ReviewItem[];
+        faqs: FaqItem[];
+        isDatabaseSeeded: boolean;
+      }>('/api/content', { method: 'GET' }, tokenOverride);
+
+      if (data.siteConfig) {
+        setSiteConfig(sanitizeSiteConfig({ ...DEFAULT_SITE_CONFIG, ...data.siteConfig }));
+      }
+      if (Array.isArray(data.offers)) {
+        setOffers(data.offers);
+      }
+      if (Array.isArray(data.winners)) {
+        setWinners(data.winners);
+      }
+      if (Array.isArray(data.reviews)) {
+        setReviews(data.reviews);
+      }
+      if (Array.isArray(data.faqs)) {
+        setFaqs(data.faqs);
+      }
+      setIsDatabaseSeeded(Boolean(data.isDatabaseSeeded));
+    } catch (err) {
+      console.error('Failed to load site content:', err);
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const init = async () => {
+      try {
+        const authInfo = await apiRequest<{
+          user: AuthUser | null;
+          needsAdminSetup: boolean;
+          ownerEmailHint?: string;
+        }>('/api/auth/me', { method: 'GET' }, null);
+        if (!active) return;
+        setUser(authInfo.user ?? null);
+        setNeedsAdminSetup(Boolean(authInfo.needsAdminSetup));
+        if (authInfo.ownerEmailHint) {
+          setOwnerEmailHint(authInfo.ownerEmailHint);
+        }
+      } catch (err) {
+        console.error('Failed to check auth state:', err);
+      } finally {
+        if (active) {
+          setAuthReady(true);
+        }
+      }
+      await loadSiteContent(null);
+    };
+    void init();
+    return () => {
+      active = false;
+    };
+  }, [loadSiteContent]);
+
+  const refreshAll = useCallback(async () => {
+    await loadSiteContent(authToken);
+  }, [authToken, loadSiteContent]);
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      const res = await apiRequest<{ token: string; user: AuthUser }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      setAuthToken(res.token);
+      setUser(res.user);
+      if (res.user.role === 'admin') {
+        setNeedsAdminSetup(false);
+      }
+      await loadSiteContent(res.token);
+      return res.user.role === 'admin';
+    },
+    [loadSiteContent],
+  );
+
+  const registerWithEmail = useCallback(
+    async (email: string, password: string, displayName: string) => {
+      const res = await apiRequest<{ token: string; user: AuthUser }>('/api/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          displayName: displayName.trim(),
+        }),
+      });
+      setAuthToken(res.token);
+      setUser(res.user);
+      await loadSiteContent(res.token);
+    },
+    [loadSiteContent],
+  );
+
+  const setupOwnerAccount = useCallback(
+    async (email: string, password: string, displayName: string): Promise<boolean> => {
+      const res = await apiRequest<{ token: string; user: AuthUser }>('/api/auth/setup-owner', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          displayName: displayName.trim(),
+        }),
+      });
+      setAuthToken(res.token);
+      setUser(res.user);
+      setNeedsAdminSetup(false);
+      await loadSiteContent(res.token);
+      return res.user.role === 'admin';
+    },
+    [loadSiteContent],
+  );
+
+  const requestPasswordReset = useCallback(async (email: string): Promise<string> => {
+    const res = await apiRequest<{ ok: boolean; message: string }>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim() }),
+    });
+    return res.message || 'If an account exists for that email, a reset code has been sent.';
+  }, []);
+
+  const confirmPasswordReset = useCallback(
+    async (params: {
+      email?: string;
+      code?: string;
+      token?: string;
+      newPassword: string;
+    }): Promise<boolean> => {
+      const res = await apiRequest<{ ok: boolean; token: string; user: AuthUser }>(
+        '/api/auth/reset-password',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            email: params.email?.trim(),
+            code: params.code?.trim(),
+            token: params.token?.trim(),
+            newPassword: params.newPassword,
+          }),
+        },
+      );
+      setAuthToken(res.token);
+      setUser(res.user);
+      await loadSiteContent(res.token);
+      return res.user.role === 'admin';
+    },
+    [loadSiteContent],
+  );
+
+  const logout = useCallback(async () => {
+    setAuthToken(null);
+    setUser(null);
+    await loadSiteContent(null);
+  }, [loadSiteContent]);
+
+  const saveSiteConfig = useCallback(
+    async (nextConfig: SiteConfig) => {
+      const sanitized = sanitizeSiteConfig(nextConfig);
+      const res = await apiRequest<{ siteConfig: SiteConfig }>(
+        '/api/admin/site-config',
+        {
+          method: 'PUT',
+          body: JSON.stringify(sanitized),
+        },
+        authToken,
+      );
+      setSiteConfig(res.siteConfig);
+      setIsDatabaseSeeded(true);
+    },
+    [authToken],
+  );
+
+  const upsertOffer = useCallback(
+    async (offer: OfferItem) => {
+      const sanitized = sanitizeOffer(offer);
+      const isEdit = Boolean(offer.id);
+      const endpoint = isEdit ? `/api/admin/offers/${encodeURIComponent(offer.id)}` : '/api/admin/offers';
+      const method = isEdit ? 'PUT' : 'POST';
+
+      const res = await apiRequest<{ offer: OfferItem }>(
+        endpoint,
+        {
+          method,
+          body: JSON.stringify({ ...sanitized, id: offer.id }),
+        },
+        authToken,
+      );
+
+      setOffers((prev) => {
+        const filtered = prev.filter((item) => item.id !== res.offer.id);
+        return [...filtered, res.offer].sort((a, b) => a.sortOrder - b.sortOrder);
+      });
+    },
+    [authToken],
+  );
+
+  const deleteOffer = useCallback(
+    async (id: string) => {
+      await apiRequest(
+        `/api/admin/offers/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+        authToken,
+      );
+      setOffers((prev) => prev.filter((item) => item.id !== id));
+    },
+    [authToken],
+  );
+
+  const upsertWinner = useCallback(
+    async (winner: WinnerItem) => {
+      const sanitized = sanitizeWinner(winner);
+      const isEdit = Boolean(winner.id);
+      const endpoint = isEdit ? `/api/admin/winners/${encodeURIComponent(winner.id)}` : '/api/admin/winners';
+      const method = isEdit ? 'PUT' : 'POST';
+
+      const res = await apiRequest<{ winner: WinnerItem }>(
+        endpoint,
+        {
+          method,
+          body: JSON.stringify({ ...sanitized, id: winner.id }),
+        },
+        authToken,
+      );
+
+      setWinners((prev) => {
+        const filtered = prev.filter((item) => item.id !== res.winner.id);
+        return [...filtered, res.winner].sort((a, b) => a.sortOrder - b.sortOrder);
+      });
+    },
+    [authToken],
+  );
+
+  const deleteWinner = useCallback(
+    async (id: string) => {
+      await apiRequest(
+        `/api/admin/winners/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+        authToken,
+      );
+      setWinners((prev) => prev.filter((item) => item.id !== id));
+    },
+    [authToken],
+  );
+
+  const upsertReview = useCallback(
+    async (review: ReviewItem) => {
+      const sanitized = sanitizeReview({
+        ...review,
+        authorId: review.authorId || user?.id || 'user',
+      });
+
+      if (isAdmin) {
+        const isEdit = Boolean(review.id);
+        const endpoint = isEdit
+          ? `/api/admin/reviews/${encodeURIComponent(review.id)}`
+          : '/api/admin/reviews';
+        const method = isEdit ? 'PUT' : 'POST';
+
+        const res = await apiRequest<{ review: ReviewItem }>(
+          endpoint,
+          {
+            method,
+            body: JSON.stringify({ ...sanitized, id: review.id }),
+          },
+          authToken,
+        );
+
+        setReviews((prev) => {
+          const filtered = prev.filter((item) => item.id !== res.review.id);
+          return [res.review, ...filtered];
+        });
+        return;
+      }
+
+      const res = await apiRequest<{ review: ReviewItem }>(
+        '/api/reviews',
+        {
+          method: 'POST',
+          body: JSON.stringify(sanitized),
+        },
+        authToken,
+      );
+      if (res.review.approved) {
+        setReviews((prev) => [res.review, ...prev]);
+      }
+    },
+    [authToken, isAdmin, user?.id],
+  );
+
+  const deleteReview = useCallback(
+    async (id: string) => {
+      await apiRequest(
+        `/api/admin/reviews/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+        authToken,
+      );
+      setReviews((prev) => prev.filter((item) => item.id !== id));
+    },
+    [authToken],
+  );
+
+  const upsertFaq = useCallback(
+    async (faq: FaqItem) => {
+      const sanitized = sanitizeFaq(faq);
+      const isEdit = Boolean(faq.id);
+      const endpoint = isEdit ? `/api/admin/faqs/${encodeURIComponent(faq.id)}` : '/api/admin/faqs';
+      const method = isEdit ? 'PUT' : 'POST';
+
+      const res = await apiRequest<{ faq: FaqItem }>(
+        endpoint,
+        {
+          method,
+          body: JSON.stringify({ ...sanitized, id: faq.id }),
+        },
+        authToken,
+      );
+
+      setFaqs((prev) => {
+        const filtered = prev.filter((item) => item.id !== res.faq.id);
+        return [...filtered, res.faq].sort((a, b) => a.sortOrder - b.sortOrder);
+      });
+    },
+    [authToken],
+  );
+
+  const deleteFaq = useCallback(
+    async (id: string) => {
+      await apiRequest(
+        `/api/admin/faqs/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+        authToken,
+      );
+      setFaqs((prev) => prev.filter((item) => item.id !== id));
+    },
+    [authToken],
+  );
+
+  const seedDefaultsToDatabase = useCallback(async () => {
+    await apiRequest(
+      '/api/admin/seed',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          siteConfig,
+          offers,
+          winners,
+          reviews,
+          faqs,
+        }),
+      },
+      authToken,
+    );
+    await loadSiteContent(authToken);
+  }, [authToken, faqs, loadSiteContent, offers, reviews, siteConfig, winners]);
+
+  const grantAdminRole = useCallback(
+    async (email: string) => {
+      await apiRequest(
+        '/api/admin/users/grant-admin',
+        {
+          method: 'POST',
+          body: JSON.stringify({ email: email.trim() }),
+        },
+        authToken,
+      );
+    },
+    [authToken],
+  );
+
+  const value = useMemo<CmsContextValue>(
+    () => ({
+      authReady,
+      user,
+      isAdmin,
+      needsAdminSetup,
+      ownerEmailHint,
+      loadingData,
+      isDatabaseSeeded,
+      siteConfig,
+      offers,
+      winners,
+      reviews,
+      faqs,
+      refreshAll,
+      signInWithEmail,
+      registerWithEmail,
+      setupOwnerAccount,
+      requestPasswordReset,
+      confirmPasswordReset,
+      logout,
+      saveSiteConfig,
+      upsertOffer,
+      deleteOffer,
+      upsertWinner,
+      deleteWinner,
+      upsertReview,
+      deleteReview,
+      upsertFaq,
+      deleteFaq,
+      seedDefaultsToDatabase,
+      grantAdminRole,
+    }),
+    [
+      authReady,
+      user,
+      isAdmin,
+      needsAdminSetup,
+      ownerEmailHint,
+      loadingData,
+      isDatabaseSeeded,
+      siteConfig,
+      offers,
+      winners,
+      reviews,
+      faqs,
+      refreshAll,
+      signInWithEmail,
+      registerWithEmail,
+      setupOwnerAccount,
+      requestPasswordReset,
+      confirmPasswordReset,
+      logout,
+      saveSiteConfig,
+      upsertOffer,
+      deleteOffer,
+      upsertWinner,
+      deleteWinner,
+      upsertReview,
+      deleteReview,
+      upsertFaq,
+      deleteFaq,
+      seedDefaultsToDatabase,
+      grantAdminRole,
+    ],
+  );
+
+  return <CmsContext.Provider value={value}>{children}</CmsContext.Provider>;
+}
+
+export function useCms(): CmsContextValue {
+  const ctx = useContext(CmsContext);
+  if (!ctx) {
+    throw new Error('useCms must be used inside CmsProvider');
+  }
+  return ctx;
+}

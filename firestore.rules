@@ -1,0 +1,310 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Core helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'adnan76541ashik@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // SiteConfig validation split into modular helpers to keep expression depth low
+    function isValidSiteConfigKeys(data) {
+      return data.keys().hasAll([
+        'brandName', 'brandAccent', 'brandTagline', 'logoUrl',
+        'topBannerPrefix', 'topBannerBadge', 'bannerAnnouncements',
+        'heroEyebrow', 'heroTitleLine1', 'heroTitleLine2', 'heroSubtitle',
+        'heroCtaLabel', 'heroImageUrl', 'trustBadges',
+        'offersHeading', 'offersSubheading',
+        'aboutHeading', 'aboutSubheading',
+        'aboutFeature1Title', 'aboutFeature1Desc',
+        'aboutFeature2Title', 'aboutFeature2Desc',
+        'winnersHeading', 'winnersSubheading',
+        'reviewsHeading', 'reviewsSubheading', 'ratingScore', 'totalReviewsText',
+        'faqHeading',
+        'footerDisclaimer', 'footerCopyright', 'footerRegion',
+        'updatedAt', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'brandName', 'brandAccent', 'brandTagline', 'logoUrl',
+        'topBannerPrefix', 'topBannerBadge', 'bannerAnnouncements',
+        'heroEyebrow', 'heroTitleLine1', 'heroTitleLine2', 'heroSubtitle',
+        'heroCtaLabel', 'heroImageUrl', 'trustBadges',
+        'offersHeading', 'offersSubheading',
+        'aboutHeading', 'aboutSubheading',
+        'aboutFeature1Title', 'aboutFeature1Desc',
+        'aboutFeature2Title', 'aboutFeature2Desc',
+        'winnersHeading', 'winnersSubheading',
+        'reviewsHeading', 'reviewsSubheading', 'ratingScore', 'totalReviewsText',
+        'faqHeading',
+        'footerDisclaimer', 'footerCopyright', 'footerRegion',
+        'updatedAt', 'updatedBy'
+      ]);
+    }
+
+    function isValidSiteBrandAndHero(data) {
+      return data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 60 &&
+      data.brandAccent is string && data.brandAccent.size() <= 30 &&
+      data.brandTagline is string && data.brandTagline.size() >= 1 && data.brandTagline.size() <= 80 &&
+      data.logoUrl is string && data.logoUrl.size() <= 1000 &&
+      data.topBannerPrefix is string && data.topBannerPrefix.size() >= 1 && data.topBannerPrefix.size() <= 30 &&
+      data.topBannerBadge is string && data.topBannerBadge.size() >= 1 && data.topBannerBadge.size() <= 40 &&
+      data.bannerAnnouncements is list && data.bannerAnnouncements.size() <= 10 &&
+      (data.bannerAnnouncements.size() == 0 || (data.bannerAnnouncements[0] is string && data.bannerAnnouncements[0].size() <= 160)) &&
+      data.heroEyebrow is string && data.heroEyebrow.size() >= 1 && data.heroEyebrow.size() <= 60 &&
+      data.heroTitleLine1 is string && data.heroTitleLine1.size() >= 1 && data.heroTitleLine1.size() <= 80 &&
+      data.heroTitleLine2 is string && data.heroTitleLine2.size() >= 1 && data.heroTitleLine2.size() <= 80 &&
+      data.heroSubtitle is string && data.heroSubtitle.size() >= 1 && data.heroSubtitle.size() <= 320 &&
+      data.heroCtaLabel is string && data.heroCtaLabel.size() >= 1 && data.heroCtaLabel.size() <= 40 &&
+      data.heroImageUrl is string && data.heroImageUrl.size() <= 1000 &&
+      data.trustBadges is list && data.trustBadges.size() <= 6 &&
+      (data.trustBadges.size() == 0 || (data.trustBadges[0] is string && data.trustBadges[0].size() <= 50));
+    }
+
+    function isValidSiteSections(data) {
+      return data.offersHeading is string && data.offersHeading.size() >= 1 && data.offersHeading.size() <= 80 &&
+      data.offersSubheading is string && data.offersSubheading.size() >= 1 && data.offersSubheading.size() <= 160 &&
+      data.aboutHeading is string && data.aboutHeading.size() >= 1 && data.aboutHeading.size() <= 100 &&
+      data.aboutSubheading is string && data.aboutSubheading.size() >= 1 && data.aboutSubheading.size() <= 240 &&
+      data.aboutFeature1Title is string && data.aboutFeature1Title.size() >= 1 && data.aboutFeature1Title.size() <= 80 &&
+      data.aboutFeature1Desc is string && data.aboutFeature1Desc.size() >= 1 && data.aboutFeature1Desc.size() <= 260 &&
+      data.aboutFeature2Title is string && data.aboutFeature2Title.size() >= 1 && data.aboutFeature2Title.size() <= 80 &&
+      data.aboutFeature2Desc is string && data.aboutFeature2Desc.size() >= 1 && data.aboutFeature2Desc.size() <= 260 &&
+      data.winnersHeading is string && data.winnersHeading.size() >= 1 && data.winnersHeading.size() <= 80 &&
+      data.winnersSubheading is string && data.winnersSubheading.size() >= 1 && data.winnersSubheading.size() <= 200;
+    }
+
+    function isValidSiteFooter(data) {
+      return data.reviewsHeading is string && data.reviewsHeading.size() >= 1 && data.reviewsHeading.size() <= 80 &&
+      data.reviewsSubheading is string && data.reviewsSubheading.size() >= 1 && data.reviewsSubheading.size() <= 160 &&
+      data.ratingScore is string && data.ratingScore.size() >= 1 && data.ratingScore.size() <= 10 &&
+      data.totalReviewsText is string && data.totalReviewsText.size() >= 1 && data.totalReviewsText.size() <= 60 &&
+      data.faqHeading is string && data.faqHeading.size() >= 1 && data.faqHeading.size() <= 100 &&
+      data.footerDisclaimer is string && data.footerDisclaimer.size() >= 1 && data.footerDisclaimer.size() <= 500 &&
+      data.footerCopyright is string && data.footerCopyright.size() >= 1 && data.footerCopyright.size() <= 120 &&
+      data.footerRegion is string && data.footerRegion.size() >= 1 && data.footerRegion.size() <= 60 &&
+      data.updatedAt is timestamp && data.updatedAt == request.time &&
+      data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy);
+    }
+
+    function isValidSiteConfig(data) {
+      return isValidSiteConfigKeys(data) &&
+      isValidSiteBrandAndHero(data) &&
+      isValidSiteSections(data) &&
+      isValidSiteFooter(data);
+    }
+
+    function isValidOffer(data) {
+      return data.keys().hasAll([
+        'name', 'brand', 'url', 'amount', 'color', 'image',
+        'desc', 'claimed', 'badgeText', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'name', 'brand', 'url', 'amount', 'color', 'image',
+        'desc', 'claimed', 'badgeText', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+      data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 80 &&
+      data.url is string && data.url.size() >= 1 && data.url.size() <= 500 && data.url.matches('^https?://.+') &&
+      data.amount is string && data.amount.size() >= 1 && data.amount.size() <= 40 &&
+      data.color is string && data.color.size() >= 1 && data.color.size() <= 20 && data.color.matches('^#[0-9a-fA-F]{3,8}$') &&
+      data.image is string && data.image.size() <= 1000 &&
+      data.desc is string && data.desc.size() >= 1 && data.desc.size() <= 400 &&
+      data.claimed is string && data.claimed.size() >= 1 && data.claimed.size() <= 40 &&
+      data.badgeText is string && data.badgeText.size() <= 40 &&
+      data.active is bool &&
+      (data.sortOrder is int || data.sortOrder is float) && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidWinner(data) {
+      return data.keys().hasAll([
+        'name', 'location', 'item', 'status', 'avatarUrl', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'name', 'location', 'item', 'status', 'avatarUrl', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+      data.location is string && data.location.size() >= 1 && data.location.size() <= 80 &&
+      data.item is string && data.item.size() >= 1 && data.item.size() <= 100 &&
+      data.status is string && data.status in ['Verified', 'Dispatched', 'Pending'] &&
+      data.avatarUrl is string && data.avatarUrl.size() <= 1000 &&
+      (data.sortOrder is int || data.sortOrder is float) && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+        'name', 'city', 'comment', 'rating', 'approved', 'authorId', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'name', 'city', 'comment', 'rating', 'approved', 'authorId', 'createdAt', 'updatedAt'
+      ]) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+      data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+      data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 600 &&
+      (data.rating is int || data.rating is float) && data.rating >= 1 && data.rating <= 5 &&
+      data.approved is bool &&
+      data.authorId is string && isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidFaq(data) {
+      return data.keys().hasAll([
+        'question', 'answer', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'question', 'answer', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      data.question is string && data.question.size() >= 1 && data.question.size() <= 200 &&
+      data.answer is string && data.answer.size() >= 1 && data.answer.size() <= 1000 &&
+      data.active is bool &&
+      (data.sortOrder is int || data.sortOrder is float) && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'addedBy', 'createdAt']) &&
+      data.keys().hasOnly(['email', 'role', 'addedBy', 'createdAt']) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+      data.role is string && data.role == 'admin' &&
+      data.addedBy is string && data.addedBy == request.auth.uid && isValidId(data.addedBy) &&
+      data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Site configuration (canonical document 'main')
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow create: if isSignedIn() && isValidId(configId) && isValidSiteConfig(incoming()) && isAdmin();
+      allow update: if isSignedIn() && isValidId(configId) && isValidSiteConfig(incoming()) && (
+        isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandName', 'brandAccent', 'brandTagline', 'logoUrl',
+          'topBannerPrefix', 'topBannerBadge', 'bannerAnnouncements',
+          'heroEyebrow', 'heroTitleLine1', 'heroTitleLine2', 'heroSubtitle',
+          'heroCtaLabel', 'heroImageUrl', 'trustBadges',
+          'offersHeading', 'offersSubheading',
+          'aboutHeading', 'aboutSubheading',
+          'aboutFeature1Title', 'aboutFeature1Desc',
+          'aboutFeature2Title', 'aboutFeature2Desc',
+          'winnersHeading', 'winnersSubheading',
+          'reviewsHeading', 'reviewsSubheading', 'ratingScore', 'totalReviewsText',
+          'faqHeading',
+          'footerDisclaimer', 'footerCopyright', 'footerRegion',
+          'updatedAt', 'updatedBy'
+        ])
+      );
+      allow delete: if isSignedIn() && isValidId(configId) && isAdmin();
+    }
+
+    // Reward Offers
+    match /offers/{offerId} {
+      allow get: if isValidId(offerId) && (existing().active == true || isAdmin());
+      allow list: if resource.data.active == true || isAdmin();
+      allow create: if isSignedIn() && isValidId(offerId) && isValidOffer(incoming()) &&
+        incoming().createdAt == request.time && isAdmin();
+      allow update: if isSignedIn() && isValidId(offerId) && isValidOffer(incoming()) && (
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'brand', 'url', 'amount', 'color', 'image',
+          'desc', 'claimed', 'badgeText', 'active', 'sortOrder', 'updatedAt'
+        ])
+      );
+      allow delete: if isSignedIn() && isValidId(offerId) && isAdmin();
+    }
+
+    // Verified Winners
+    match /winners/{winnerId} {
+      allow get: if isValidId(winnerId) && (existing().status in ['Verified', 'Dispatched'] || isAdmin());
+      allow list: if resource.data.status in ['Verified', 'Dispatched'] || isAdmin();
+      allow create: if isSignedIn() && isValidId(winnerId) && isValidWinner(incoming()) &&
+        incoming().createdAt == request.time && isAdmin();
+      allow update: if isSignedIn() && isValidId(winnerId) && isValidWinner(incoming()) && (
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'location', 'item', 'status', 'avatarUrl', 'sortOrder', 'updatedAt'
+        ])
+      );
+      allow delete: if isSignedIn() && isValidId(winnerId) && isAdmin();
+    }
+
+    // Customer Reviews
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().approved == true || isAdmin() || (isSignedIn() && existing().authorId == request.auth.uid));
+      allow list: if resource.data.approved == true || isAdmin();
+      allow create: if isSignedIn() && isValidId(reviewId) && isValidReview(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().authorId == request.auth.uid && (
+          isAdmin() ||
+          (isVerifiedUser() && incoming().approved == false)
+        );
+      allow update: if isSignedIn() && isValidId(reviewId) && isValidReview(incoming()) && (
+        (
+          isAdmin() &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().authorId == existing().authorId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'comment', 'rating', 'approved', 'updatedAt'])
+        ) || (
+          isVerifiedUser() &&
+          existing().authorId == request.auth.uid &&
+          existing().approved == false &&
+          incoming().approved == false &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().authorId == existing().authorId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'comment', 'rating', 'updatedAt'])
+        )
+      );
+      allow delete: if isSignedIn() && isValidId(reviewId) && isAdmin();
+    }
+
+    // FAQ Items
+    match /faqs/{faqId} {
+      allow get: if isValidId(faqId) && (existing().active == true || isAdmin());
+      allow list: if resource.data.active == true || isAdmin();
+      allow create: if isSignedIn() && isValidId(faqId) && isValidFaq(incoming()) &&
+        incoming().createdAt == request.time && isAdmin();
+      allow update: if isSignedIn() && isValidId(faqId) && isValidFaq(incoming()) && (
+        isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['question', 'answer', 'active', 'sortOrder', 'updatedAt'])
+      );
+      allow delete: if isSignedIn() && isValidId(faqId) && isAdmin();
+    }
+
+    // Admin Users Registry (PII restricted)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(adminId) && isValidAdminUser(incoming()) && isAdmin();
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
+    }
+  }
+}

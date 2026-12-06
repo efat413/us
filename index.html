@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reward Radar US | Verified Rewards Platform</title>
+  <meta name="description" content="Verified rewards platform for finding unclaimed funds and premium US giveaways." />
+  <meta property="og:title" content="Reward Radar US" />
+  <meta property="og:description" content="Verified rewards platform for finding unclaimed funds and premium US giveaways." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    (function() {
+      try {
+        const originalFetch = window.fetch;
+        if (originalFetch && Object.getOwnPropertyDescriptor(window, 'fetch')?.set === undefined) {
+          Object.defineProperty(window, 'fetch', {
+            get: function() { return originalFetch; },
+            set: function() { console.warn("Prevented attempt to overwrite window.fetch"); },
+            configurable: true
+          });
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body class="bg-[#F3F4F6] text-slate-900 selection:bg-red-100 overflow-x-hidden">
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

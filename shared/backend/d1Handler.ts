@@ -1,0 +1,1723 @@
+import {
+  BLUEPRINT_LIMITS,
+  sanitizeFaq,
+  sanitizeOffer,
+  sanitizeReview,
+  sanitizeSiteConfig,
+  sanitizeWinner,
+  type FaqItem,
+  type OfferItem,
+  type ReviewItem,
+  type SiteConfig,
+  type WinnerItem,
+  type WinnerStatus,
+} from '../../src/types/cms.ts';
+import {
+  DEFAULT_SEED_FAQS,
+  DEFAULT_SEED_OFFERS,
+  DEFAULT_SEED_REVIEWS,
+  DEFAULT_SEED_SITE_CONFIG,
+  DEFAULT_SEED_WINNERS,
+} from './defaultSeed.ts';
+
+export interface D1Meta {
+  changes?: number;
+  last_row_id?: number;
+}
+
+export interface D1Result<T = Record<string, unknown>> {
+  results: T[];
+  success: boolean;
+  meta?: D1Meta;
+}
+
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  run(): Promise<D1Result>;
+}
+
+export interface D1DatabaseLike {
+  prepare(query: string): D1PreparedStatement;
+  batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
+}
+
+export interface EnvBindings {
+  DB: D1DatabaseLike;
+  AUTH_SECRET?: string;
+  ADMIN_EMAIL?: string;
+  ADMIN_PASSCODE?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM_EMAIL?: string;
+  APP_URL?: string;
+}
+
+export type UserRole = 'user' | 'admin';
+
+export interface AuthUserPayload {
+  id: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+}
+
+interface TokenClaims {
+  sub: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  iat: number;
+  exp: number;
+}
+
+interface UserRow {
+  id: string;
+  email: string;
+  display_name: string;
+  password_hash: string;
+  role: string;
+}
+
+interface OfferRow {
+  id: string;
+  name: string;
+  brand: string;
+  url: string;
+  amount: string;
+  color: string;
+  image: string;
+  desc: string;
+  claimed: string;
+  badge_text: string;
+  active: number;
+  sort_order: number;
+}
+
+interface WinnerRow {
+  id: string;
+  name: string;
+  location: string;
+  item: string;
+  status: string;
+  avatar_url: string;
+  sort_order: number;
+}
+
+interface ReviewRow {
+  id: string;
+  name: string;
+  city: string;
+  comment: string;
+  rating: number;
+  approved: number;
+  author_id: string;
+}
+
+interface FaqRow {
+  id: string;
+  question: string;
+  answer: string;
+  active: number;
+  sort_order: number;
+}
+
+const DEFAULT_ADMIN_EMAIL = 'adnan76541ashik@gmail.com';
+const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const PBKDF2_ITERATIONS = 100000;
+
+let fallbackSecretHex: string | null = null;
+const initializedDbs = new WeakSet<object>();
+
+function getAuthSecret(env: EnvBindings): string {
+  const configured = env.AUTH_SECRET?.trim();
+  if (configured && configured.length >= 16) {
+    return configured;
+  }
+  if (!fallbackSecretHex) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    fallbackSecretHex = bytesToHex(bytes);
+  }
+  return fallbackSecretHex;
+}
+
+function getConfiguredAdminEmail(env: EnvBindings): string {
+  return (env.ADMIN_EMAIL?.trim() || DEFAULT_ADMIN_EMAIL).toLowerCase();
+}
+
+function jsonResponse(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function errorResponse(message: string, status = 400): Response {
+  return jsonResponse({ error: message }, status);
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  if (hex.length % 2 !== 0) return new Uint8Array(0);
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function fromBase64Url(input: string): Uint8Array {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (input.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+async function constantTimeStringEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [hashA, hashB] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(a)),
+    crypto.subtle.digest('SHA-256', enc.encode(b)),
+  ]);
+  return timingSafeEqualBytes(new Uint8Array(hashA), new Uint8Array(hashB));
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return bytesToHex(new Uint8Array(digest));
+}
+
+function generateSixDigitCode(): string {
+  const arr = new Uint32Array(1);
+  // Rejection sampling to avoid modulo bias (4294000000 is divisible by 1000000)
+  let val = 0xffffffff;
+  while (val >= 4294000000) {
+    crypto.getRandomValues(arr);
+    val = arr[0];
+  }
+  return String(val % 1000000).padStart(6, '0');
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function resolvePublicAppOrigin(request: Request, env: EnvBindings): string {
+  const configured = env.APP_URL?.trim();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Fall back to request origin
+    }
+  }
+  return new URL(request.url).origin;
+}
+
+async function sendResetEmailViaResend(params: {
+  apiKey: string;
+  fromEmail: string;
+  toEmail: string;
+  displayName: string;
+  code: string;
+  resetUrl: string;
+}): Promise<{ ok: boolean; status: number; detail?: string }> {
+  const safeName = escapeHtml(params.displayName || 'there');
+  const safeCode = escapeHtml(params.code);
+  const safeUrl = escapeHtml(params.resetUrl);
+
+  const html = `
+    <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #0f172a; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
+      <h2 style="margin: 0 0 12px; color: #002868; font-size: 20px;">Password Reset Request</h2>
+      <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: #334155;">
+        Hi ${safeName}, use the verification code below or click the button to reset your Reward Radar US password. This request expires in 15 minutes.
+      </p>
+      <div style="margin: 20px 0; padding: 16px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; text-align: center;">
+        <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: #64748b; margin-bottom: 6px;">Verification Code</div>
+        <div style="font-size: 28px; font-weight: 800; letter-spacing: 0.25em; color: #002868; font-family: monospace;">${safeCode}</div>
+      </div>
+      <div style="text-align: center; margin: 20px 0;">
+        <a href="${safeUrl}" style="display: inline-block; padding: 12px 24px; background: #002868; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; border-radius: 8px;">Reset Password</a>
+      </div>
+      <p style="margin: 16px 0 0; font-size: 12px; color: #64748b; line-height: 1.5;">
+        If you did not request a password reset, you can safely ignore this email.
+      </p>
+    </div>
+  `;
+
+  const text = `Hi ${params.displayName || 'there'},\n\nYour Reward Radar US password reset code is: ${params.code}\n\nOr open this link to reset your password (valid for 15 minutes):\n${params.resetUrl}\n\nIf you did not request this, you can safely ignore this email.`;
+
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${params.apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: params.fromEmail,
+      to: [params.toEmail],
+      subject: 'Your Reward Radar US password reset code',
+      html,
+      text,
+    }),
+  });
+
+  if (!res.ok) {
+    const bodyText = await res.text().catch(() => '');
+    return { ok: false, status: res.status, detail: bodyText.slice(0, 300) };
+  }
+  return { ok: true, status: res.status };
+}
+
+async function hashPassword(password: string): Promise<string> {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const derived = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt,
+      iterations: PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256,
+  );
+  return `pbkdf2_sha256$${PBKDF2_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(derived))}`;
+}
+
+async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+  const parts = storedHash.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256') {
+    return false;
+  }
+  const iterations = Number.parseInt(parts[1], 10);
+  if (!Number.isFinite(iterations) || iterations < 10000 || iterations > 500000) {
+    return false;
+  }
+  const salt = hexToBytes(parts[2]);
+  const expected = hexToBytes(parts[3]);
+  if (salt.length < 8 || expected.length !== 32) {
+    return false;
+  }
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const derived = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt,
+      iterations,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256,
+  );
+  return timingSafeEqualBytes(new Uint8Array(derived), expected);
+}
+
+async function importHmacKey(secret: string, usages: ('sign' | 'verify')[]): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    usages,
+  );
+}
+
+async function signAuthToken(user: AuthUserPayload, env: EnvBindings): Promise<string> {
+  const now = Date.now();
+  const claims: TokenClaims = {
+    sub: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role,
+    iat: now,
+    exp: now + TOKEN_TTL_MS,
+  };
+  const payloadBytes = new TextEncoder().encode(JSON.stringify(claims));
+  const payloadPart = toBase64Url(payloadBytes);
+  const key = await importHmacKey(getAuthSecret(env), ['sign']);
+  const sigBuf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payloadPart));
+  const sigPart = toBase64Url(new Uint8Array(sigBuf));
+  return `${payloadPart}.${sigPart}`;
+}
+
+async function verifyAuthToken(token: string, env: EnvBindings): Promise<AuthUserPayload | null> {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payloadPart, sigPart] = parts;
+  if (!payloadPart || !sigPart) return null;
+
+  try {
+    const sigBytes = fromBase64Url(sigPart);
+    const key = await importHmacKey(getAuthSecret(env), ['verify']);
+    const ok = await crypto.subtle.verify('HMAC', key, sigBytes, new TextEncoder().encode(payloadPart));
+    if (!ok) return null;
+
+    const claims = JSON.parse(new TextDecoder().decode(fromBase64Url(payloadPart))) as Partial<TokenClaims>;
+    if (
+      !claims.sub ||
+      !claims.email ||
+      typeof claims.exp !== 'number' ||
+      claims.exp <= Date.now()
+    ) {
+      return null;
+    }
+
+    const role: UserRole = claims.role === 'admin' ? 'admin' : 'user';
+    return {
+      id: String(claims.sub),
+      email: String(claims.email),
+      displayName: String(claims.displayName || claims.email),
+      role,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function sanitizeSafeMediaUrl(raw: unknown, maxLen = BLUEPRINT_LIMITS.imageUrlMax): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, maxLen);
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  if (/^https?:\/\/.+/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+function sanitizeSiteConfigServer(input: unknown): SiteConfig {
+  const raw = (typeof input === 'object' && input !== null ? input : {}) as Partial<SiteConfig>;
+  const merged = sanitizeSiteConfig({ ...DEFAULT_SEED_SITE_CONFIG, ...raw });
+  return {
+    ...merged,
+    logoUrl: sanitizeSafeMediaUrl(merged.logoUrl, BLUEPRINT_LIMITS.imageUrlMax),
+    heroImageUrl: sanitizeSafeMediaUrl(merged.heroImageUrl, BLUEPRINT_LIMITS.imageUrlMax),
+  };
+}
+
+function sanitizeOfferServer(input: unknown): Omit<OfferItem, 'id'> {
+  const raw = (typeof input === 'object' && input !== null ? input : {}) as Partial<OfferItem>;
+  const clean = sanitizeOffer({
+    name: String(raw.name ?? ''),
+    brand: String(raw.brand ?? ''),
+    url: String(raw.url ?? 'https://example.com'),
+    amount: String(raw.amount ?? '$100'),
+    color: String(raw.color ?? '#002868'),
+    image: sanitizeSafeMediaUrl(raw.image, BLUEPRINT_LIMITS.imageUrlMax),
+    desc: String(raw.desc ?? ''),
+    claimed: String(raw.claimed ?? '1.0k+'),
+    badgeText: String(raw.badgeText ?? ''),
+    active: raw.active !== undefined ? Boolean(raw.active) : true,
+    sortOrder: Number(raw.sortOrder ?? 100),
+  });
+  return {
+    ...clean,
+    image: sanitizeSafeMediaUrl(clean.image, BLUEPRINT_LIMITS.imageUrlMax),
+  };
+}
+
+function sanitizeWinnerServer(input: unknown): Omit<WinnerItem, 'id'> {
+  const raw = (typeof input === 'object' && input !== null ? input : {}) as Partial<WinnerItem>;
+  const clean = sanitizeWinner({
+    name: String(raw.name ?? ''),
+    location: String(raw.location ?? ''),
+    item: String(raw.item ?? ''),
+    status: (raw.status as WinnerStatus) ?? 'Verified',
+    avatarUrl: sanitizeSafeMediaUrl(raw.avatarUrl, BLUEPRINT_LIMITS.imageUrlMax),
+    sortOrder: Number(raw.sortOrder ?? 100),
+  });
+  return {
+    ...clean,
+    avatarUrl: sanitizeSafeMediaUrl(clean.avatarUrl, BLUEPRINT_LIMITS.imageUrlMax),
+  };
+}
+
+function sanitizeReviewServer(input: unknown, authorId: string, forceApproved?: boolean): Omit<ReviewItem, 'id'> {
+  const raw = (typeof input === 'object' && input !== null ? input : {}) as Partial<ReviewItem>;
+  return sanitizeReview({
+    name: String(raw.name ?? ''),
+    city: String(raw.city ?? ''),
+    comment: String(raw.comment ?? ''),
+    rating: Number(raw.rating ?? 5),
+    approved: forceApproved !== undefined ? forceApproved : Boolean(raw.approved),
+    authorId,
+  });
+}
+
+function sanitizeFaqServer(input: unknown): Omit<FaqItem, 'id'> {
+  const raw = (typeof input === 'object' && input !== null ? input : {}) as Partial<FaqItem>;
+  return sanitizeFaq({
+    question: String(raw.question ?? ''),
+    answer: String(raw.answer ?? ''),
+    active: raw.active !== undefined ? Boolean(raw.active) : true,
+    sortOrder: Number(raw.sortOrder ?? 100),
+  });
+}
+
+function makeId(prefix: string): string {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return `${prefix}-${Date.now().toString(36)}-${bytesToHex(bytes)}`;
+}
+
+function normalizeId(rawId: unknown, prefix: string): string {
+  if (typeof rawId === 'string') {
+    const trimmed = rawId.trim().slice(0, 128);
+    if (trimmed && BLUEPRINT_LIMITS.idRegex.test(trimmed)) {
+      return trimmed;
+    }
+  }
+  return makeId(prefix);
+}
+
+async function seedDefaultRowsIfEmpty(db: D1DatabaseLike): Promise<void> {
+  const existingConfig = await db
+    .prepare('SELECT id FROM site_config WHERE id = ?')
+    .bind('main')
+    .first<{ id: string }>();
+  const offerCount = await db
+    .prepare('SELECT COUNT(*) AS cnt FROM offers')
+    .first<{ cnt: number }>();
+
+  if (existingConfig || Number(offerCount?.cnt ?? 0) > 0) {
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const statements: D1PreparedStatement[] = [
+    db
+      .prepare('INSERT OR IGNORE INTO site_config (id, config_json, updated_at, updated_by) VALUES (?, ?, ?, ?)')
+      .bind('main', JSON.stringify(DEFAULT_SEED_SITE_CONFIG), now, 'seed'),
+  ];
+
+  for (const offer of DEFAULT_SEED_OFFERS) {
+    statements.push(
+      db
+        .prepare(
+          'INSERT OR IGNORE INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .bind(
+          offer.id,
+          offer.name,
+          offer.brand,
+          offer.url,
+          offer.amount,
+          offer.color,
+          offer.image,
+          offer.desc,
+          offer.claimed,
+          offer.badgeText,
+          offer.active ? 1 : 0,
+          offer.sortOrder,
+          now,
+          now,
+        ),
+    );
+  }
+
+  for (const winner of DEFAULT_SEED_WINNERS) {
+    statements.push(
+      db
+        .prepare(
+          'INSERT OR IGNORE INTO winners (id, name, location, item, status, avatar_url, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .bind(
+          winner.id,
+          winner.name,
+          winner.location,
+          winner.item,
+          winner.status,
+          winner.avatarUrl,
+          winner.sortOrder,
+          now,
+          now,
+        ),
+    );
+  }
+
+  for (const rev of DEFAULT_SEED_REVIEWS) {
+    statements.push(
+      db
+        .prepare(
+          'INSERT OR IGNORE INTO reviews (id, name, city, comment, rating, approved, author_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .bind(
+          rev.id,
+          rev.name,
+          rev.city,
+          rev.comment,
+          rev.rating,
+          rev.approved ? 1 : 0,
+          rev.authorId,
+          now,
+          now,
+        ),
+    );
+  }
+
+  for (const faq of DEFAULT_SEED_FAQS) {
+    statements.push(
+      db
+        .prepare(
+          'INSERT OR IGNORE INTO faqs (id, question, answer, active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        )
+        .bind(
+          faq.id,
+          faq.question,
+          faq.answer,
+          faq.active ? 1 : 0,
+          faq.sortOrder,
+          now,
+          now,
+        ),
+    );
+  }
+
+  await db.batch(statements);
+}
+
+async function ensureInitialized(db: D1DatabaseLike): Promise<void> {
+  if (initializedDbs.has(db)) {
+    return;
+  }
+
+  const ddlStatements = [
+    `CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT UNIQUE NOT NULL,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS site_config (
+      id TEXT PRIMARY KEY,
+      config_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      updated_by TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS offers (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      brand TEXT NOT NULL,
+      url TEXT NOT NULL,
+      amount TEXT NOT NULL,
+      color TEXT NOT NULL,
+      image TEXT NOT NULL,
+      desc TEXT NOT NULL,
+      claimed TEXT NOT NULL,
+      badge_text TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 100,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS winners (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      location TEXT NOT NULL,
+      item TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Verified',
+      avatar_url TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 100,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS reviews (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      city TEXT NOT NULL,
+      comment TEXT NOT NULL,
+      rating INTEGER NOT NULL DEFAULT 5,
+      approved INTEGER NOT NULL DEFAULT 0,
+      author_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS faqs (
+      id TEXT PRIMARY KEY,
+      question TEXT NOT NULL,
+      answer TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 100,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS password_resets (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      email TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      token_hash TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_offers_active_sort ON offers (active, sort_order)`,
+    `CREATE INDEX IF NOT EXISTS idx_winners_status_sort ON winners (status, sort_order)`,
+    `CREATE INDEX IF NOT EXISTS idx_reviews_approved ON reviews (approved, created_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_faqs_active_sort ON faqs (active, sort_order)`,
+    `CREATE INDEX IF NOT EXISTS idx_password_resets_email_created ON password_resets (email, created_at)`,
+    `CREATE INDEX IF NOT EXISTS idx_password_resets_token_hash ON password_resets (token_hash)`,
+  ];
+
+  await db.batch(ddlStatements.map((sql) => db.prepare(sql)));
+  await seedDefaultRowsIfEmpty(db);
+  initializedDbs.add(db);
+}
+
+async function getNeedsAdminSetup(db: D1DatabaseLike, env: EnvBindings): Promise<boolean> {
+  if (env.ADMIN_PASSCODE?.trim()) {
+    return false;
+  }
+  const row = await db
+    .prepare('SELECT COUNT(*) AS cnt FROM users WHERE role = ?')
+    .bind('admin')
+    .first<{ cnt: number }>();
+  return Number(row?.cnt ?? 0) === 0;
+}
+
+async function authenticateRequest(request: Request, env: EnvBindings): Promise<AuthUserPayload | null> {
+  const authHeader = request.headers.get('Authorization') || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+
+  const tokenUser = await verifyAuthToken(token, env);
+  if (!tokenUser) return null;
+
+  const dbUser = await env.DB
+    .prepare('SELECT id, email, display_name, role FROM users WHERE id = ?')
+    .bind(tokenUser.id)
+    .first<{ id: string; email: string; display_name: string; role: string }>();
+
+  if (!dbUser) {
+    return null;
+  }
+
+  return {
+    id: dbUser.id,
+    email: dbUser.email,
+    displayName: dbUser.display_name,
+    role: dbUser.role === 'admin' ? 'admin' : 'user',
+  };
+}
+
+async function parseJsonBody<T>(request: Request): Promise<T | null> {
+  try {
+    const parsed = (await request.json()) as unknown;
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as T;
+  } catch {
+    return null;
+  }
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 160;
+}
+
+function mapOfferRow(row: OfferRow): OfferItem {
+  return {
+    id: row.id,
+    name: row.name,
+    brand: row.brand,
+    url: row.url,
+    amount: row.amount,
+    color: row.color,
+    image: row.image,
+    desc: row.desc,
+    claimed: row.claimed,
+    badgeText: row.badge_text,
+    active: Boolean(row.active),
+    sortOrder: Number(row.sort_order ?? 100),
+  };
+}
+
+function mapWinnerRow(row: WinnerRow): WinnerItem {
+  const status: WinnerStatus = ['Verified', 'Dispatched', 'Pending'].includes(row.status)
+    ? (row.status as WinnerStatus)
+    : 'Verified';
+  return {
+    id: row.id,
+    name: row.name,
+    location: row.location,
+    item: row.item,
+    status,
+    avatarUrl: row.avatar_url,
+    sortOrder: Number(row.sort_order ?? 100),
+  };
+}
+
+function mapReviewRow(row: ReviewRow): ReviewItem {
+  return {
+    id: row.id,
+    name: row.name,
+    city: row.city,
+    comment: row.comment,
+    rating: Number(row.rating ?? 5),
+    approved: Boolean(row.approved),
+    authorId: row.author_id,
+  };
+}
+
+function mapFaqRow(row: FaqRow): FaqItem {
+  return {
+    id: row.id,
+    question: row.question,
+    answer: row.answer,
+    active: Boolean(row.active),
+    sortOrder: Number(row.sort_order ?? 100),
+  };
+}
+
+export async function handleApiRequest(request: Request, env: EnvBindings): Promise<Response> {
+  if (!env?.DB) {
+    return errorResponse('Database binding "DB" is not configured.', 500);
+  }
+
+  try {
+    await ensureInitialized(env.DB);
+  } catch (err) {
+    console.error('D1 initialization error:', err);
+    return errorResponse('Database initialization failed.', 500);
+  }
+
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const method = request.method.toUpperCase();
+
+  // Health Check
+  if (method === 'GET' && path === '/api/health') {
+    return jsonResponse({ ok: true, database: 'cloudflare-d1' });
+  }
+
+  // Auth Status
+  if (method === 'GET' && path === '/api/auth/me') {
+    const [user, needsAdminSetup] = await Promise.all([
+      authenticateRequest(request, env),
+      getNeedsAdminSetup(env.DB, env),
+    ]);
+    return jsonResponse({
+      user,
+      needsAdminSetup,
+      ownerEmailHint: getConfiguredAdminEmail(env),
+      passwordResetConfigured: Boolean(env.RESEND_API_KEY?.trim()),
+    });
+  }
+
+  // First-Run Owner Claim (Atomic; only succeeds when no admin exists and ADMIN_PASSCODE is unset)
+  if (method === 'POST' && path === '/api/auth/setup-owner') {
+    if (env.ADMIN_PASSCODE?.trim()) {
+      return errorResponse('Owner setup is managed via server environment configuration.', 403);
+    }
+
+    const body = await parseJsonBody<{ email?: string; password?: string; displayName?: string }>(request);
+    if (!body) return errorResponse('Invalid request payload.');
+
+    const configuredAdminEmail = getConfiguredAdminEmail(env);
+    const email = (body.email ?? '').trim().toLowerCase();
+    const password = String(body.password ?? '');
+    const displayName = (body.displayName ?? 'Site Owner').trim().slice(0, 80) || 'Site Owner';
+
+    if (!isValidEmail(email)) {
+      return errorResponse('Please provide a valid email address.');
+    }
+    if (email !== configuredAdminEmail) {
+      return errorResponse(`Initial owner setup must use the configured owner email (${configuredAdminEmail}).`, 403);
+    }
+    if (password.length < 8 || password.length > 128) {
+      return errorResponse('Owner password must be between 8 and 128 characters.');
+    }
+
+    const existingEmail = await env.DB
+      .prepare('SELECT id FROM users WHERE email = ?')
+      .bind(email)
+      .first<{ id: string }>();
+
+    if (existingEmail) {
+      return errorResponse('An account with this email already exists.', 409);
+    }
+
+    const id = makeId('usr');
+    const now = new Date().toISOString();
+    const passwordHash = await hashPassword(password);
+
+    const insertResult = await env.DB
+      .prepare(
+        `INSERT INTO users (id, email, display_name, password_hash, role, created_at, updated_at)
+         SELECT ?, ?, ?, ?, 'admin', ?, ?
+         WHERE NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')`,
+      )
+      .bind(id, email, displayName, passwordHash, now, now)
+      .run();
+
+    if ((insertResult.meta?.changes ?? 0) !== 1) {
+      return errorResponse('Owner account is already configured.', 403);
+    }
+
+    const user: AuthUserPayload = { id, email, displayName, role: 'admin' };
+    const token = await signAuthToken(user, env);
+    return jsonResponse({ token, user }, 201);
+  }
+
+  // Public Registration (Always creates standard 'user' role)
+  if (method === 'POST' && path === '/api/auth/register') {
+    const body = await parseJsonBody<{ email?: string; password?: string; displayName?: string }>(request);
+    if (!body) return errorResponse('Invalid request payload.');
+
+    const email = (body.email ?? '').trim().toLowerCase();
+    const password = String(body.password ?? '');
+    const displayName = (body.displayName ?? '').trim().slice(0, 80);
+
+    if (!isValidEmail(email)) {
+      return errorResponse('Please enter a valid email address.');
+    }
+    if (!displayName) {
+      return errorResponse('Please enter your full name.');
+    }
+    if (password.length < 6 || password.length > 128) {
+      return errorResponse('Password must be between 6 and 128 characters.');
+    }
+
+    const existing = await env.DB
+      .prepare('SELECT id FROM users WHERE email = ?')
+      .bind(email)
+      .first<{ id: string }>();
+
+    if (existing) {
+      return errorResponse('An account with this email already exists. Switch to Sign In to log in.', 409);
+    }
+
+    const id = makeId('usr');
+    const now = new Date().toISOString();
+    const passwordHash = await hashPassword(password);
+
+    await env.DB
+      .prepare(
+        'INSERT INTO users (id, email, display_name, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .bind(id, email, displayName, passwordHash, 'user', now, now)
+      .run();
+
+    const user: AuthUserPayload = { id, email, displayName, role: 'user' };
+    const token = await signAuthToken(user, env);
+    return jsonResponse({ token, user }, 201);
+  }
+
+  // Sign In (Handles both regular users and admin login with their own email & password)
+  if (method === 'POST' && path === '/api/auth/login') {
+    const body = await parseJsonBody<{ email?: string; password?: string }>(request);
+    if (!body) return errorResponse('Invalid request payload.');
+
+    const email = (body.email ?? '').trim().toLowerCase();
+    const password = String(body.password ?? '');
+
+    if (!isValidEmail(email) || !password) {
+      return errorResponse('Please enter both email and password.', 400);
+    }
+
+    const envPasscode = env.ADMIN_PASSCODE?.trim();
+    const configuredAdminEmail = getConfiguredAdminEmail(env);
+
+    // Optional env override for admin passcode
+    if (envPasscode && email === configuredAdminEmail) {
+      const matched = await constantTimeStringEqual(password, envPasscode);
+      if (!matched) {
+        return errorResponse('Incorrect email or password.', 401);
+      }
+
+      const existing = await env.DB
+        .prepare('SELECT id, email, display_name, role FROM users WHERE email = ?')
+        .bind(email)
+        .first<{ id: string; email: string; display_name: string; role: string }>();
+
+      const now = new Date().toISOString();
+      let user: AuthUserPayload;
+      if (existing) {
+        if (existing.role !== 'admin') {
+          await env.DB
+            .prepare('UPDATE users SET role = ?, updated_at = ? WHERE id = ?')
+            .bind('admin', now, existing.id)
+            .run();
+        }
+        user = {
+          id: existing.id,
+          email: existing.email,
+          displayName: existing.display_name,
+          role: 'admin',
+        };
+      } else {
+        const id = makeId('usr');
+        const placeholderHash = await hashPassword(password);
+        await env.DB
+          .prepare(
+            'INSERT INTO users (id, email, display_name, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          )
+          .bind(id, email, 'Site Owner', placeholderHash, 'admin', now, now)
+          .run();
+        user = { id, email, displayName: 'Site Owner', role: 'admin' };
+      }
+
+      const token = await signAuthToken(user, env);
+      return jsonResponse({ token, user });
+    }
+
+    const dbUser = await env.DB
+      .prepare('SELECT id, email, display_name, password_hash, role FROM users WHERE email = ?')
+      .bind(email)
+      .first<UserRow>();
+
+    if (!dbUser) {
+      return errorResponse('Incorrect email or password.', 401);
+    }
+
+    const passwordOk = await verifyPassword(password, dbUser.password_hash);
+    if (!passwordOk) {
+      return errorResponse('Incorrect email or password.', 401);
+    }
+
+    const user: AuthUserPayload = {
+      id: dbUser.id,
+      email: dbUser.email,
+      displayName: dbUser.display_name,
+      role: dbUser.role === 'admin' ? 'admin' : 'user',
+    };
+    const token = await signAuthToken(user, env);
+    return jsonResponse({ token, user });
+  }
+
+  // Request Password Reset via Resend
+  if (method === 'POST' && path === '/api/auth/forgot-password') {
+    const body = await parseJsonBody<{ email?: string }>(request);
+    if (!body) return errorResponse('Invalid request payload.');
+
+    const email = (body.email ?? '').trim().toLowerCase();
+    if (!isValidEmail(email)) {
+      return errorResponse('Please enter a valid email address.');
+    }
+
+    const resendApiKey = env.RESEND_API_KEY?.trim();
+    if (!resendApiKey) {
+      return errorResponse(
+        'Password reset email is not configured yet. Add RESEND_API_KEY to your server environment secrets.',
+        503,
+      );
+    }
+
+    const configuredAdminEmail = getConfiguredAdminEmail(env);
+    if (env.ADMIN_PASSCODE?.trim() && email === configuredAdminEmail) {
+      return errorResponse(
+        'This account uses the server ADMIN_PASSCODE environment secret. Update ADMIN_PASSCODE in your deployment settings to change it.',
+        400,
+      );
+    }
+
+    const dbUser = await env.DB
+      .prepare('SELECT id, email, display_name FROM users WHERE email = ?')
+      .bind(email)
+      .first<{ id: string; email: string; display_name: string }>();
+
+    const genericSuccess = {
+      ok: true,
+      message: 'If an account exists for that email, a password reset code and link have been sent.',
+    };
+
+    if (!dbUser) {
+      return jsonResponse(genericSuccess);
+    }
+
+    const recentReset = await env.DB
+      .prepare(
+        'SELECT created_at FROM password_resets WHERE user_id = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1',
+      )
+      .bind(dbUser.id)
+      .first<{ created_at: string }>();
+
+    if (recentReset?.created_at) {
+      const elapsedMs = Date.now() - Date.parse(recentReset.created_at);
+      if (Number.isFinite(elapsedMs) && elapsedMs < 45 * 1000) {
+        return jsonResponse(genericSuccess);
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const expiresIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    const resetId = makeId('rst');
+    const code = generateSixDigitCode();
+    const tokenBytes = new Uint8Array(24);
+    crypto.getRandomValues(tokenBytes);
+    const rawToken = toBase64Url(tokenBytes);
+
+    const [codeHash, tokenHash] = await Promise.all([
+      sha256Hex(`${resetId}:${code}`),
+      sha256Hex(rawToken),
+    ]);
+
+    await env.DB
+      .prepare('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL')
+      .bind(nowIso, dbUser.id)
+      .run();
+
+    await env.DB
+      .prepare(
+        'INSERT INTO password_resets (id, user_id, email, code_hash, token_hash, attempts, expires_at, used_at, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, NULL, ?)',
+      )
+      .bind(resetId, dbUser.id, dbUser.email, codeHash, tokenHash, expiresIso, nowIso)
+      .run();
+
+    const origin = resolvePublicAppOrigin(request, env);
+    const resetUrl = `${origin}/?reset_token=${encodeURIComponent(rawToken)}`;
+    const fromEmail = env.RESEND_FROM_EMAIL?.trim() || 'Reward Radar US <onboarding@resend.dev>';
+
+    const sent = await sendResetEmailViaResend({
+      apiKey: resendApiKey,
+      fromEmail,
+      toEmail: dbUser.email,
+      displayName: dbUser.display_name,
+      code,
+      resetUrl,
+    });
+
+    if (!sent.ok) {
+      console.error('Resend API delivery failed:', sent.status, sent.detail);
+      await env.DB
+        .prepare('UPDATE password_resets SET used_at = ? WHERE id = ?')
+        .bind(nowIso, resetId)
+        .run();
+      return errorResponse(
+        'Unable to send reset email right now. Please verify your RESEND_API_KEY and RESEND_FROM_EMAIL settings.',
+        502,
+      );
+    }
+
+    return jsonResponse(genericSuccess);
+  }
+
+  // Complete Password Reset with 6-digit Code or Email Reset Token
+  if (method === 'POST' && path === '/api/auth/reset-password') {
+    const body = await parseJsonBody<{
+      email?: string;
+      code?: string;
+      token?: string;
+      newPassword?: string;
+    }>(request);
+    if (!body) return errorResponse('Invalid request payload.');
+
+    const newPassword = String(body.newPassword ?? '');
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      return errorResponse('New password must be between 6 and 128 characters.');
+    }
+
+    const rawToken = typeof body.token === 'string' ? body.token.trim() : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const code = typeof body.code === 'string' ? body.code.trim() : '';
+
+    interface ResetRow {
+      id: string;
+      user_id: string;
+      email: string;
+      code_hash: string;
+      expires_at: string;
+      used_at: string | null;
+      attempts: number;
+    }
+
+    let resetRow: ResetRow | null = null;
+    if (rawToken) {
+      if (rawToken.length < 16 || rawToken.length > 256) {
+        return errorResponse('Reset link is invalid or has expired.', 400);
+      }
+      const tokenHash = await sha256Hex(rawToken);
+      resetRow = await env.DB
+        .prepare(
+          'SELECT id, user_id, email, code_hash, expires_at, used_at, attempts FROM password_resets WHERE token_hash = ? LIMIT 1',
+        )
+        .bind(tokenHash)
+        .first<ResetRow>();
+    } else {
+      if (!isValidEmail(email) || !/^\d{6}$/.test(code)) {
+        return errorResponse('Please enter your email address and the 6-digit verification code.', 400);
+      }
+      resetRow = await env.DB
+        .prepare(
+          'SELECT id, user_id, email, code_hash, expires_at, used_at, attempts FROM password_resets WHERE email = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1',
+        )
+        .bind(email)
+        .first<ResetRow>();
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    if (
+      !resetRow ||
+      resetRow.used_at !== null ||
+      Date.parse(resetRow.expires_at) <= nowMs ||
+      Number(resetRow.attempts ?? 0) >= 5
+    ) {
+      return errorResponse('Reset code or link is invalid or has expired. Please request a new one.', 400);
+    }
+
+    if (!rawToken) {
+      const candidateHash = await sha256Hex(`${resetRow.id}:${code}`);
+      const codeOk = await constantTimeStringEqual(candidateHash, resetRow.code_hash);
+      if (!codeOk) {
+        await env.DB
+          .prepare('UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?')
+          .bind(resetRow.id)
+          .run();
+        return errorResponse('Incorrect verification code. Please check your email and try again.', 400);
+      }
+    }
+
+    const targetUser = await env.DB
+      .prepare('SELECT id, email, display_name, role FROM users WHERE id = ?')
+      .bind(resetRow.user_id)
+      .first<{ id: string; email: string; display_name: string; role: string }>();
+
+    if (!targetUser) {
+      return errorResponse('Account not found.', 404);
+    }
+
+    if (targetUser.role === 'admin' && newPassword.length < 8) {
+      return errorResponse('Owner password must be at least 8 characters long.');
+    }
+
+    const consumeResult = await env.DB
+      .prepare('UPDATE password_resets SET used_at = ? WHERE id = ? AND used_at IS NULL')
+      .bind(nowIso, resetRow.id)
+      .run();
+
+    if ((consumeResult.meta?.changes ?? 0) !== 1) {
+      return errorResponse('This reset link or code has already been used.', 400);
+    }
+
+    const newHash = await hashPassword(newPassword);
+    await env.DB
+      .prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?')
+      .bind(newHash, nowIso, targetUser.id)
+      .run();
+
+    const user: AuthUserPayload = {
+      id: targetUser.id,
+      email: targetUser.email,
+      displayName: targetUser.display_name,
+      role: targetUser.role === 'admin' ? 'admin' : 'user',
+    };
+    const token = await signAuthToken(user, env);
+    return jsonResponse({ ok: true, token, user });
+  }
+
+  // Public + Admin Content Read
+  if (method === 'GET' && path === '/api/content') {
+    const authUser = await authenticateRequest(request, env);
+    const adminMode = authUser?.role === 'admin';
+
+    const configRow = await env.DB
+      .prepare('SELECT config_json FROM site_config WHERE id = ?')
+      .bind('main')
+      .first<{ config_json: string }>();
+
+    let siteConfig = DEFAULT_SEED_SITE_CONFIG;
+    if (configRow?.config_json) {
+      try {
+        siteConfig = sanitizeSiteConfigServer(JSON.parse(configRow.config_json));
+      } catch {
+        siteConfig = DEFAULT_SEED_SITE_CONFIG;
+      }
+    }
+
+    const offersResult = adminMode
+      ? await env.DB
+          .prepare('SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, active, sort_order FROM offers ORDER BY sort_order ASC, created_at ASC LIMIT 100')
+          .all<OfferRow>()
+      : await env.DB
+          .prepare('SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, active, sort_order FROM offers WHERE active = 1 ORDER BY sort_order ASC, created_at ASC LIMIT 100')
+          .all<OfferRow>();
+
+    const winnersResult = adminMode
+      ? await env.DB
+          .prepare('SELECT id, name, location, item, status, avatar_url, sort_order FROM winners ORDER BY sort_order ASC, created_at ASC LIMIT 100')
+          .all<WinnerRow>()
+      : await env.DB
+          .prepare("SELECT id, name, location, item, status, avatar_url, sort_order FROM winners WHERE status IN ('Verified', 'Dispatched') ORDER BY sort_order ASC, created_at ASC LIMIT 100")
+          .all<WinnerRow>();
+
+    const reviewsResult = adminMode
+      ? await env.DB
+          .prepare('SELECT id, name, city, comment, rating, approved, author_id FROM reviews ORDER BY created_at DESC LIMIT 100')
+          .all<ReviewRow>()
+      : await env.DB
+          .prepare('SELECT id, name, city, comment, rating, approved, author_id FROM reviews WHERE approved = 1 ORDER BY created_at DESC LIMIT 100')
+          .all<ReviewRow>();
+
+    const faqsResult = adminMode
+      ? await env.DB
+          .prepare('SELECT id, question, answer, active, sort_order FROM faqs ORDER BY sort_order ASC, created_at ASC LIMIT 100')
+          .all<FaqRow>()
+      : await env.DB
+          .prepare('SELECT id, question, answer, active, sort_order FROM faqs WHERE active = 1 ORDER BY sort_order ASC, created_at ASC LIMIT 100')
+          .all<FaqRow>();
+
+    return jsonResponse({
+      siteConfig,
+      offers: (offersResult.results || []).map(mapOfferRow),
+      winners: (winnersResult.results || []).map(mapWinnerRow),
+      reviews: (reviewsResult.results || []).map(mapReviewRow),
+      faqs: (faqsResult.results || []).map(mapFaqRow),
+      isDatabaseSeeded: Boolean(configRow),
+    });
+  }
+
+  // Authenticated Review Submission (Regular users create pending reviews; admins can auto-approve)
+  if (method === 'POST' && path === '/api/reviews') {
+    const authUser = await authenticateRequest(request, env);
+    if (!authUser) {
+      return errorResponse('Please sign in to submit a review.', 401);
+    }
+
+    const body = await parseJsonBody<Partial<ReviewItem>>(request);
+    if (!body) return errorResponse('Invalid review payload.');
+
+    const id = makeId('rev');
+    const approved = authUser.role === 'admin' ? Boolean(body.approved) : false;
+    const sanitized = sanitizeReviewServer(body, authUser.id, approved);
+    const now = new Date().toISOString();
+
+    await env.DB
+      .prepare(
+        'INSERT INTO reviews (id, name, city, comment, rating, approved, author_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .bind(
+        id,
+        sanitized.name,
+        sanitized.city,
+        sanitized.comment,
+        sanitized.rating,
+        sanitized.approved ? 1 : 0,
+        authUser.id,
+        now,
+        now,
+      )
+      .run();
+
+    return jsonResponse({ review: { ...sanitized, id } }, 201);
+  }
+
+  // Admin Guard for all /api/admin/* endpoints
+  if (path.startsWith('/api/admin/')) {
+    const authUser = await authenticateRequest(request, env);
+    if (!authUser) {
+      return errorResponse('Authentication required.', 401);
+    }
+    if (authUser.role !== 'admin') {
+      return errorResponse('Forbidden: admin access required.', 403);
+    }
+
+    // Update Site Config
+    if (method === 'PUT' && path === '/api/admin/site-config') {
+      const body = await parseJsonBody<SiteConfig>(request);
+      if (!body) return errorResponse('Invalid site configuration payload.');
+
+      const sanitized = sanitizeSiteConfigServer(body);
+      const now = new Date().toISOString();
+      await env.DB
+        .prepare(
+          `INSERT INTO site_config (id, config_json, updated_at, updated_by)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+        )
+        .bind('main', JSON.stringify(sanitized), now, authUser.id)
+        .run();
+
+      return jsonResponse({ siteConfig: sanitized });
+    }
+
+    // Offers CRUD
+    if ((method === 'POST' && path === '/api/admin/offers') || (method === 'PUT' && path.startsWith('/api/admin/offers/'))) {
+      const body = await parseJsonBody<Partial<OfferItem>>(request);
+      if (!body) return errorResponse('Invalid offer payload.');
+
+      const pathId = path.startsWith('/api/admin/offers/') ? path.slice('/api/admin/offers/'.length) : '';
+      const id = normalizeId(pathId || body.id, 'offer');
+      const sanitized = sanitizeOfferServer(body);
+      const now = new Date().toISOString();
+
+      await env.DB
+        .prepare(
+          `INSERT INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, active, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             brand = excluded.brand,
+             url = excluded.url,
+             amount = excluded.amount,
+             color = excluded.color,
+             image = excluded.image,
+             desc = excluded.desc,
+             claimed = excluded.claimed,
+             badge_text = excluded.badge_text,
+             active = excluded.active,
+             sort_order = excluded.sort_order,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          id,
+          sanitized.name,
+          sanitized.brand,
+          sanitized.url,
+          sanitized.amount,
+          sanitized.color,
+          sanitized.image,
+          sanitized.desc,
+          sanitized.claimed,
+          sanitized.badgeText,
+          sanitized.active ? 1 : 0,
+          sanitized.sortOrder,
+          now,
+          now,
+        )
+        .run();
+
+      return jsonResponse({ offer: { ...sanitized, id } });
+    }
+
+    if (method === 'DELETE' && path.startsWith('/api/admin/offers/')) {
+      const id = path.slice('/api/admin/offers/'.length);
+      if (!BLUEPRINT_LIMITS.idRegex.test(id)) return errorResponse('Invalid offer ID.');
+      await env.DB.prepare('DELETE FROM offers WHERE id = ?').bind(id).run();
+      return jsonResponse({ deleted: id });
+    }
+
+    // Winners CRUD
+    if ((method === 'POST' && path === '/api/admin/winners') || (method === 'PUT' && path.startsWith('/api/admin/winners/'))) {
+      const body = await parseJsonBody<Partial<WinnerItem>>(request);
+      if (!body) return errorResponse('Invalid winner payload.');
+
+      const pathId = path.startsWith('/api/admin/winners/') ? path.slice('/api/admin/winners/'.length) : '';
+      const id = normalizeId(pathId || body.id, 'win');
+      const sanitized = sanitizeWinnerServer(body);
+      const now = new Date().toISOString();
+
+      await env.DB
+        .prepare(
+          `INSERT INTO winners (id, name, location, item, status, avatar_url, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             location = excluded.location,
+             item = excluded.item,
+             status = excluded.status,
+             avatar_url = excluded.avatar_url,
+             sort_order = excluded.sort_order,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          id,
+          sanitized.name,
+          sanitized.location,
+          sanitized.item,
+          sanitized.status,
+          sanitized.avatarUrl,
+          sanitized.sortOrder,
+          now,
+          now,
+        )
+        .run();
+
+      return jsonResponse({ winner: { ...sanitized, id } });
+    }
+
+    if (method === 'DELETE' && path.startsWith('/api/admin/winners/')) {
+      const id = path.slice('/api/admin/winners/'.length);
+      if (!BLUEPRINT_LIMITS.idRegex.test(id)) return errorResponse('Invalid winner ID.');
+      await env.DB.prepare('DELETE FROM winners WHERE id = ?').bind(id).run();
+      return jsonResponse({ deleted: id });
+    }
+
+    // Reviews Admin CRUD
+    if ((method === 'POST' && path === '/api/admin/reviews') || (method === 'PUT' && path.startsWith('/api/admin/reviews/'))) {
+      const body = await parseJsonBody<Partial<ReviewItem>>(request);
+      if (!body) return errorResponse('Invalid review payload.');
+
+      const pathId = path.startsWith('/api/admin/reviews/') ? path.slice('/api/admin/reviews/'.length) : '';
+      const id = normalizeId(pathId || body.id, 'rev');
+      const sanitized = sanitizeReviewServer(body, authUser.id);
+      const now = new Date().toISOString();
+
+      await env.DB
+        .prepare(
+          `INSERT INTO reviews (id, name, city, comment, rating, approved, author_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             city = excluded.city,
+             comment = excluded.comment,
+             rating = excluded.rating,
+             approved = excluded.approved,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          id,
+          sanitized.name,
+          sanitized.city,
+          sanitized.comment,
+          sanitized.rating,
+          sanitized.approved ? 1 : 0,
+          sanitized.authorId,
+          now,
+          now,
+        )
+        .run();
+
+      return jsonResponse({ review: { ...sanitized, id } });
+    }
+
+    if (method === 'DELETE' && path.startsWith('/api/admin/reviews/')) {
+      const id = path.slice('/api/admin/reviews/'.length);
+      if (!BLUEPRINT_LIMITS.idRegex.test(id)) return errorResponse('Invalid review ID.');
+      await env.DB.prepare('DELETE FROM reviews WHERE id = ?').bind(id).run();
+      return jsonResponse({ deleted: id });
+    }
+
+    // FAQs CRUD
+    if ((method === 'POST' && path === '/api/admin/faqs') || (method === 'PUT' && path.startsWith('/api/admin/faqs/'))) {
+      const body = await parseJsonBody<Partial<FaqItem>>(request);
+      if (!body) return errorResponse('Invalid FAQ payload.');
+
+      const pathId = path.startsWith('/api/admin/faqs/') ? path.slice('/api/admin/faqs/'.length) : '';
+      const id = normalizeId(pathId || body.id, 'faq');
+      const sanitized = sanitizeFaqServer(body);
+      const now = new Date().toISOString();
+
+      await env.DB
+        .prepare(
+          `INSERT INTO faqs (id, question, answer, active, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             question = excluded.question,
+             answer = excluded.answer,
+             active = excluded.active,
+             sort_order = excluded.sort_order,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          id,
+          sanitized.question,
+          sanitized.answer,
+          sanitized.active ? 1 : 0,
+          sanitized.sortOrder,
+          now,
+          now,
+        )
+        .run();
+
+      return jsonResponse({ faq: { ...sanitized, id } });
+    }
+
+    if (method === 'DELETE' && path.startsWith('/api/admin/faqs/')) {
+      const id = path.slice('/api/admin/faqs/'.length);
+      if (!BLUEPRINT_LIMITS.idRegex.test(id)) return errorResponse('Invalid FAQ ID.');
+      await env.DB.prepare('DELETE FROM faqs WHERE id = ?').bind(id).run();
+      return jsonResponse({ deleted: id });
+    }
+
+    // Grant Admin by Email
+    if (method === 'POST' && path === '/api/admin/users/grant-admin') {
+      const body = await parseJsonBody<{ email?: string }>(request);
+      const email = (body?.email ?? '').trim().toLowerCase();
+      if (!isValidEmail(email)) {
+        return errorResponse('Please enter a valid user email address.');
+      }
+
+      const targetUser = await env.DB
+        .prepare('SELECT id, email, display_name, role FROM users WHERE email = ?')
+        .bind(email)
+        .first<{ id: string; email: string; display_name: string; role: string }>();
+
+      if (!targetUser) {
+        return errorResponse('No registered account found with that email. Have them register first, then grant admin access.', 404);
+      }
+
+      const now = new Date().toISOString();
+      await env.DB
+        .prepare('UPDATE users SET role = ?, updated_at = ? WHERE id = ?')
+        .bind('admin', now, targetUser.id)
+        .run();
+
+      return jsonResponse({
+        promoted: {
+          id: targetUser.id,
+          email: targetUser.email,
+          displayName: targetUser.display_name,
+          role: 'admin',
+        },
+      });
+    }
+
+    // Seed / Sync Snapshot to D1
+    if (method === 'POST' && path === '/api/admin/seed') {
+      const body = await parseJsonBody<{
+        siteConfig?: SiteConfig;
+        offers?: OfferItem[];
+        winners?: WinnerItem[];
+        reviews?: ReviewItem[];
+        faqs?: FaqItem[];
+      }>(request);
+
+      const now = new Date().toISOString();
+      const nextConfig = sanitizeSiteConfigServer(body?.siteConfig ?? DEFAULT_SEED_SITE_CONFIG);
+      const nextOffers = (Array.isArray(body?.offers) && body.offers.length > 0 ? body.offers : DEFAULT_SEED_OFFERS).slice(0, 50);
+      const nextWinners = (Array.isArray(body?.winners) && body.winners.length > 0 ? body.winners : DEFAULT_SEED_WINNERS).slice(0, 50);
+      const nextReviews = (Array.isArray(body?.reviews) && body.reviews.length > 0 ? body.reviews : DEFAULT_SEED_REVIEWS).slice(0, 50);
+      const nextFaqs = (Array.isArray(body?.faqs) && body.faqs.length > 0 ? body.faqs : DEFAULT_SEED_FAQS).slice(0, 50);
+
+      const statements: D1PreparedStatement[] = [
+        env.DB
+          .prepare(
+            `INSERT INTO site_config (id, config_json, updated_at, updated_by)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+          )
+          .bind('main', JSON.stringify(nextConfig), now, authUser.id),
+      ];
+
+      for (const offer of nextOffers) {
+        const id = normalizeId(offer.id, 'offer');
+        const s = sanitizeOfferServer(offer);
+        statements.push(
+          env.DB
+            .prepare(
+              `INSERT INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, active, sort_order, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 name = excluded.name, brand = excluded.brand, url = excluded.url, amount = excluded.amount,
+                 color = excluded.color, image = excluded.image, desc = excluded.desc, claimed = excluded.claimed,
+                 badge_text = excluded.badge_text, active = excluded.active, sort_order = excluded.sort_order,
+                 updated_at = excluded.updated_at`,
+            )
+            .bind(id, s.name, s.brand, s.url, s.amount, s.color, s.image, s.desc, s.claimed, s.badgeText, s.active ? 1 : 0, s.sortOrder, now, now),
+        );
+      }
+
+      for (const winner of nextWinners) {
+        const id = normalizeId(winner.id, 'win');
+        const s = sanitizeWinnerServer(winner);
+        statements.push(
+          env.DB
+            .prepare(
+              `INSERT INTO winners (id, name, location, item, status, avatar_url, sort_order, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 name = excluded.name, location = excluded.location, item = excluded.item,
+                 status = excluded.status, avatar_url = excluded.avatar_url, sort_order = excluded.sort_order,
+                 updated_at = excluded.updated_at`,
+            )
+            .bind(id, s.name, s.location, s.item, s.status, s.avatarUrl, s.sortOrder, now, now),
+        );
+      }
+
+      for (const rev of nextReviews) {
+        const id = normalizeId(rev.id, 'rev');
+        const s = sanitizeReviewServer(rev, rev.authorId || authUser.id);
+        statements.push(
+          env.DB
+            .prepare(
+              `INSERT INTO reviews (id, name, city, comment, rating, approved, author_id, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 name = excluded.name, city = excluded.city, comment = excluded.comment,
+                 rating = excluded.rating, approved = excluded.approved, updated_at = excluded.updated_at`,
+            )
+            .bind(id, s.name, s.city, s.comment, s.rating, s.approved ? 1 : 0, s.authorId, now, now),
+        );
+      }
+
+      for (const faq of nextFaqs) {
+        const id = normalizeId(faq.id, 'faq');
+        const s = sanitizeFaqServer(faq);
+        statements.push(
+          env.DB
+            .prepare(
+              `INSERT INTO faqs (id, question, answer, active, sort_order, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 question = excluded.question, answer = excluded.answer, active = excluded.active,
+                 sort_order = excluded.sort_order, updated_at = excluded.updated_at`,
+            )
+            .bind(id, s.question, s.answer, s.active ? 1 : 0, s.sortOrder, now, now),
+        );
+      }
+
+      await env.DB.batch(statements);
+      return jsonResponse({ ok: true });
+    }
+  }
+
+  return errorResponse('API endpoint not found.', 404);
+}
