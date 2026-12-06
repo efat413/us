@@ -44,7 +44,7 @@ export interface D1DatabaseLike {
 }
 
 export interface EnvBindings {
-  DB: D1DatabaseLike;
+  DB?: D1DatabaseLike;
   AUTH_SECRET?: string;
   ADMIN_EMAIL?: string;
   ADMIN_PASSCODE?: string;
@@ -748,6 +748,8 @@ async function authenticateRequest(request: Request, env: EnvBindings): Promise<
   const tokenUser = await verifyAuthToken(token, env);
   if (!tokenUser) return null;
 
+  if (!env.DB) return null;
+
   const dbUser = await env.DB
     .prepare('SELECT id, email, display_name, role FROM users WHERE id = ?')
     .bind(tokenUser.id)
@@ -836,20 +838,47 @@ function mapFaqRow(row: FaqRow): FaqItem {
 }
 
 export async function handleApiRequest(request: Request, env: EnvBindings): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const method = request.method.toUpperCase();
+
   if (!env?.DB) {
-    return errorResponse('Database binding "DB" is not configured.', 500);
+    if (method === 'GET' && path === '/api/health') {
+      return jsonResponse({ ok: true, database: 'default-seed-fallback' });
+    }
+    if (method === 'GET' && path === '/api/auth/me') {
+      return jsonResponse({
+        user: null,
+        needsAdminSetup: false,
+        ownerEmailHint: getConfiguredAdminEmail(env || {}),
+        passwordResetConfigured: false,
+        databaseConfigured: false,
+      });
+    }
+    if (method === 'GET' && path === '/api/content') {
+      return jsonResponse({
+        siteConfig: DEFAULT_SEED_SITE_CONFIG,
+        offers: DEFAULT_SEED_OFFERS.filter((o) => o.active),
+        winners: DEFAULT_SEED_WINNERS.filter((w) => w.status === 'Verified' || w.status === 'Dispatched'),
+        reviews: DEFAULT_SEED_REVIEWS.filter((r) => r.approved),
+        faqs: DEFAULT_SEED_FAQS.filter((f) => f.active),
+        isDatabaseSeeded: false,
+      });
+    }
+    return errorResponse(
+      'Database binding "DB" is not configured. Bind a Cloudflare D1 database named "DB" to enable accounts and CMS writes.',
+      503,
+    );
   }
 
+  const db = env.DB;
+
   try {
-    await ensureInitialized(env.DB);
+    await ensureInitialized(db);
   } catch (err) {
     console.error('D1 initialization error:', err);
     return errorResponse('Database initialization failed.', 500);
   }
-
-  const url = new URL(request.url);
-  const path = url.pathname.replace(/\/+$/, '') || '/';
-  const method = request.method.toUpperCase();
 
   // Health Check
   if (method === 'GET' && path === '/api/health') {

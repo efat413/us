@@ -5,7 +5,7 @@ interface AssetsBinding {
 }
 
 interface WorkerEnv {
-  DB: D1DatabaseLike;
+  DB?: D1DatabaseLike;
   ASSETS: AssetsBinding;
   AUTH_SECRET?: string;
   ADMIN_EMAIL?: string;

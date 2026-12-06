@@ -162,7 +162,7 @@ function createRemoteCloudflareD1Adapter(
 function createD1Database(): D1DatabaseLike {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
-  const databaseId = (process.env.CLOUDFLARE_D1_DATABASE_ID || '87f3086d-0654-45d5-ac7d-6a248c9c3b98').trim();
+  const databaseId = process.env.CLOUDFLARE_D1_DATABASE_ID?.trim();
 
   if (accountId && apiToken && databaseId) {
     return createRemoteCloudflareD1Adapter(accountId, apiToken, databaseId);

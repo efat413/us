@@ -1,7 +1,7 @@
 import { handleApiRequest, type D1DatabaseLike } from '../../shared/backend/d1Handler.ts';
 
 interface PagesEnv {
-  DB: D1DatabaseLike;
+  DB?: D1DatabaseLike;
   AUTH_SECRET?: string;
   ADMIN_EMAIL?: string;
   ADMIN_PASSCODE?: string;
