@@ -252,7 +252,8 @@ export function AdminPanelDrawer({
     setSaving(true);
     setStatusBanner(null);
     try {
-      await saveSiteConfig(configDraft);
+      const saved = await saveSiteConfig(configDraft);
+      setConfigDraft(saved);
       notify('ok', 'Website copy and theme configuration saved.');
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Failed to save site settings.');

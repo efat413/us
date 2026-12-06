@@ -96,6 +96,17 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!legalModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLegalModal(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [legalModal]);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const token = params.get('reset_token');
     if (token) {
@@ -242,6 +253,14 @@ export default function App() {
       toPublicImageUrl(siteConfig.logoUrl) ||
       toPublicImageUrl(siteConfig.faviconUrl);
 
+    const isNotFound = Boolean(selectedOfferKey && !selectedOffer);
+    upsertMeta(
+      'name',
+      'robots',
+      isNotFound
+        ? 'noindex, follow'
+        : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    );
     upsertMeta('name', 'description', pageDescription);
     upsertMeta('name', 'application-name', brandName);
     upsertMeta('property', 'og:type', selectedOffer ? 'article' : 'website');
@@ -718,7 +737,11 @@ export default function App() {
             className="max-w-5xl mx-auto mt-10"
           >
             <a
-              href="#offers"
+              href="/#offers"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToHome('#offers');
+              }}
               className="block rounded-2xl md:rounded-[2rem] overflow-hidden shadow-2xl shadow-slate-300/60 border border-slate-200/80"
             >
               <img

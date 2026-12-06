@@ -1636,7 +1636,7 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
       const body = await parseJsonBody<SiteConfig>(request);
       if (!body) return errorResponse('Invalid site configuration payload.');
 
-      const sanitized = sanitizeSiteConfigServer(body);
+      const sanitized = sanitizeSiteConfigServer(body, true);
       const now = new Date().toISOString();
       await env.DB
         .prepare(
@@ -1655,7 +1655,15 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
       const body = await parseJsonBody<Partial<OfferItem>>(request);
       if (!body) return errorResponse('Invalid offer payload.');
 
-      const pathId = path.startsWith('/api/admin/offers/') ? path.slice('/api/admin/offers/'.length) : '';
+      let pathId = '';
+      if (path.startsWith('/api/admin/offers/')) {
+        try {
+          pathId = decodeURIComponent(path.slice('/api/admin/offers/'.length));
+        } catch {
+          return errorResponse('Invalid offer ID.');
+        }
+        if (!BLUEPRINT_LIMITS.idRegex.test(pathId)) return errorResponse('Invalid offer ID.');
+      }
       const id = normalizeId(pathId || body.id, 'offer');
       const sanitized = sanitizeOfferServer(body);
       const now = new Date().toISOString();
@@ -1711,7 +1719,15 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
       const body = await parseJsonBody<Partial<WinnerItem>>(request);
       if (!body) return errorResponse('Invalid winner payload.');
 
-      const pathId = path.startsWith('/api/admin/winners/') ? path.slice('/api/admin/winners/'.length) : '';
+      let pathId = '';
+      if (path.startsWith('/api/admin/winners/')) {
+        try {
+          pathId = decodeURIComponent(path.slice('/api/admin/winners/'.length));
+        } catch {
+          return errorResponse('Invalid winner ID.');
+        }
+        if (!BLUEPRINT_LIMITS.idRegex.test(pathId)) return errorResponse('Invalid winner ID.');
+      }
       const id = normalizeId(pathId || body.id, 'win');
       const sanitized = sanitizeWinnerServer(body);
       const now = new Date().toISOString();
@@ -1757,7 +1773,15 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
       const body = await parseJsonBody<Partial<ReviewItem>>(request);
       if (!body) return errorResponse('Invalid review payload.');
 
-      const pathId = path.startsWith('/api/admin/reviews/') ? path.slice('/api/admin/reviews/'.length) : '';
+      let pathId = '';
+      if (path.startsWith('/api/admin/reviews/')) {
+        try {
+          pathId = decodeURIComponent(path.slice('/api/admin/reviews/'.length));
+        } catch {
+          return errorResponse('Invalid review ID.');
+        }
+        if (!BLUEPRINT_LIMITS.idRegex.test(pathId)) return errorResponse('Invalid review ID.');
+      }
       const id = normalizeId(pathId || body.id, 'rev');
       const sanitized = sanitizeReviewServer(body, authUser.id);
       const now = new Date().toISOString();
@@ -1802,7 +1826,15 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
       const body = await parseJsonBody<Partial<FaqItem>>(request);
       if (!body) return errorResponse('Invalid FAQ payload.');
 
-      const pathId = path.startsWith('/api/admin/faqs/') ? path.slice('/api/admin/faqs/'.length) : '';
+      let pathId = '';
+      if (path.startsWith('/api/admin/faqs/')) {
+        try {
+          pathId = decodeURIComponent(path.slice('/api/admin/faqs/'.length));
+        } catch {
+          return errorResponse('Invalid FAQ ID.');
+        }
+        if (!BLUEPRINT_LIMITS.idRegex.test(pathId)) return errorResponse('Invalid FAQ ID.');
+      }
       const id = normalizeId(pathId || body.id, 'faq');
       const sanitized = sanitizeFaqServer(body);
       const now = new Date().toISOString();
@@ -1883,7 +1915,9 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
       }>(request);
 
       const now = new Date().toISOString();
-      const nextConfig = sanitizeSiteConfigServer(body?.siteConfig ?? DEFAULT_SEED_SITE_CONFIG);
+      const nextConfig = body?.siteConfig
+        ? sanitizeSiteConfigServer(body.siteConfig, true)
+        : DEFAULT_SEED_SITE_CONFIG;
       const nextOffers = (Array.isArray(body?.offers) && body.offers.length > 0 ? body.offers : DEFAULT_SEED_OFFERS).slice(0, 50);
       const nextWinners = (Array.isArray(body?.winners) && body.winners.length > 0 ? body.winners : DEFAULT_SEED_WINNERS).slice(0, 50);
       const nextReviews = (Array.isArray(body?.reviews) && body.reviews.length > 0 ? body.reviews : DEFAULT_SEED_REVIEWS).slice(0, 50);

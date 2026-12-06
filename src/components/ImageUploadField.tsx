@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { ImagePlus, Link2, Loader2, Trash2, Upload } from 'lucide-react';
 import { BLUEPRINT_LIMITS } from '../types/cms';
 
@@ -146,6 +146,10 @@ export function ImageUploadField({
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+
+  useEffect(() => {
+    setPreviewFailed(false);
+  }, [value]);
 
   const processFile = async (file: File) => {
     setUploadError(null);

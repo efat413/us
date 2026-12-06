@@ -55,7 +55,7 @@ interface CmsContextValue {
     newPassword: string;
   }) => Promise<boolean>;
   logout: () => Promise<void>;
-  saveSiteConfig: (nextConfig: SiteConfig) => Promise<void>;
+  saveSiteConfig: (nextConfig: SiteConfig) => Promise<SiteConfig>;
   upsertOffer: (offer: OfferItem) => Promise<void>;
   deleteOffer: (id: string) => Promise<void>;
   upsertWinner: (winner: WinnerItem) => Promise<void>;
@@ -330,7 +330,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   }, [loadSiteContent]);
 
   const saveSiteConfig = useCallback(
-    async (nextConfig: SiteConfig) => {
+    async (nextConfig: SiteConfig): Promise<SiteConfig> => {
       const sanitized = sanitizeSiteConfig(nextConfig);
       const res = await apiRequest<{ siteConfig: SiteConfig }>(
         '/api/admin/site-config',
@@ -342,6 +342,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       );
       setSiteConfig(res.siteConfig);
       setIsDatabaseSeeded(true);
+      return res.siteConfig;
     },
     [authToken],
   );
