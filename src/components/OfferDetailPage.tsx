@@ -141,15 +141,24 @@ export function OfferDetailPage({
           className="bg-white rounded-[2.5rem] overflow-hidden shadow-2xl shadow-slate-200/70 border border-slate-100 grid grid-cols-1 lg:grid-cols-12"
         >
           {/* Left Visual Panel */}
-          <div className="lg:col-span-5 relative min-h-[300px] lg:min-h-[460px] bg-slate-900">
+          <div className="lg:col-span-5 relative aspect-[4/3] lg:aspect-auto lg:min-h-[440px] flex items-center justify-center overflow-hidden bg-slate-900">
             {showImage ? (
-              <img
-                src={offer.image}
-                alt={offer.name}
-                referrerPolicy="no-referrer"
-                onError={() => setImgFailed(true)}
-                className="w-full h-full object-cover"
-              />
+              <>
+                <img
+                  src={offer.image}
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-40 pointer-events-none select-none"
+                />
+                <img
+                  src={offer.image}
+                  alt={offer.name}
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgFailed(true)}
+                  className="relative z-10 w-full h-full object-contain p-3 sm:p-4"
+                />
+              </>
             ) : (
               <div
                 className="w-full h-full p-10 flex flex-col justify-between text-white"
@@ -170,7 +179,7 @@ export function OfferDetailPage({
               </div>
             )}
 
-            <div className="absolute top-6 left-6 flex flex-wrap gap-2">
+            <div className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 flex flex-wrap gap-2">
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white text-[11px] font-bold uppercase">
                 <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
                 {offer.badgeText || 'HIGH DEMAND'}

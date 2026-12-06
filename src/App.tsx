@@ -255,17 +255,17 @@ export default function App() {
   return (
     <div className="bg-[#F3F4F6] text-slate-900 selection:bg-red-100 overflow-x-hidden pt-0">
       {/* Top Bar */}
-      <div className="bg-brand-blue text-white py-2 overflow-hidden border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 flex justify-between items-center text-xs md:text-sm font-medium">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="flex h-2 w-2 rounded-full bg-green-400 animate-pulse shrink-0"></span>
-            <span className="transition-all duration-300 truncate">
+      <div className="bg-brand-blue text-white py-2.5 border-b border-white/10">
+        <div className="max-w-7xl mx-auto px-4 flex flex-wrap justify-between items-center gap-x-6 gap-y-1.5 text-xs md:text-sm font-medium">
+          <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+            <span className="flex h-2 w-2 rounded-full bg-green-400 animate-pulse shrink-0 mt-1.5 sm:mt-0"></span>
+            <span className="transition-all duration-300 leading-snug break-words">
               {siteConfig.topBannerPrefix}: {currentAnnouncement}
             </span>
           </div>
-          <div className="hidden md:flex gap-6 shrink-0">
+          <div className="flex items-center gap-4 md:gap-6 shrink-0 text-[11px] md:text-sm">
             <span className="flex items-center gap-1">
-              <ShieldCheck className="w-4 h-4 text-green-400" /> SECURE SITE
+              <ShieldCheck className="w-3.5 h-3.5 md:w-4 md:h-4 text-green-400" /> SECURE SITE
             </span>
             <span className="flex items-center gap-1 font-bold">{siteConfig.topBannerBadge}</span>
           </div>

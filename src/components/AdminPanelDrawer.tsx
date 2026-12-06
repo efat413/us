@@ -671,14 +671,14 @@ export function AdminPanelDrawer({
 
                     {/* Live Preview */}
                     <div className="rounded-xl overflow-hidden border border-neutral-200 bg-white">
-                      <div className="h-28 relative overflow-hidden">
+                      <div className="h-32 relative overflow-hidden bg-neutral-100 flex items-center justify-center">
                         {offerDraft.image && !previewImgFailed ? (
                           <img
                             src={offerDraft.image}
                             alt={offerDraft.name || 'Offer preview'}
                             referrerPolicy="no-referrer"
                             onError={() => setPreviewImgFailed(true)}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-contain"
                           />
                         ) : (
                           <div
