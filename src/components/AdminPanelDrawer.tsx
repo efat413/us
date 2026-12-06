@@ -1092,7 +1092,7 @@ export function AdminPanelDrawer({
                         maxDimension={128}
                         preserveTransparency
                         previewShape="favicon"
-                        helperText="Site tab icon (ICO, PNG, WebP — 32×32 or 64×64)"
+                        helperText="Site tab & footer icon (ICO, PNG, WebP — 32×32 or 64×64)"
                       />
                     </div>
                   </div>

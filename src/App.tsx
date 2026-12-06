@@ -90,6 +90,7 @@ export default function App() {
   const [adminTab, setAdminTab] = useState<AdminTab>('offers');
   const [editingOfferId, setEditingOfferId] = useState<string | null>(null);
   const [logoImgFailed, setLogoImgFailed] = useState(false);
+  const [footerIconFailed, setFooterIconFailed] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
 
@@ -126,6 +127,10 @@ export default function App() {
   useEffect(() => {
     setLogoImgFailed(false);
   }, [siteConfig.logoUrl]);
+
+  useEffect(() => {
+    setFooterIconFailed(false);
+  }, [siteConfig.faviconUrl, siteConfig.logoUrl]);
 
   useEffect(() => {
     setHeroImgFailed(false);
@@ -1015,8 +1020,27 @@ export default function App() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-20">
             <div className="md:col-span-2 space-y-6">
               <div className="flex items-center gap-3">
-                <ShieldCheck className="w-10 h-10 text-brand-red" />
+                {(siteConfig.faviconUrl || siteConfig.logoUrl) && !footerIconFailed ? (
+                  <img
+                    src={siteConfig.faviconUrl || siteConfig.logoUrl}
+                    alt={siteConfig.brandName}
+                    onError={() => setFooterIconFailed(true)}
+                    referrerPolicy="no-referrer"
+                    className="h-10 w-10 rounded-xl object-contain shrink-0"
+                  />
+                ) : (
+                  <ShieldCheck className="w-10 h-10 text-brand-red shrink-0" />
+                )}
                 <h4 className="text-2xl font-black tracking-tight">{renderBrandWordmark()}</h4>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => openEditor('hero')}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-white transition-colors ml-1"
+                  >
+                    <Edit3 className="w-3 h-3" /> Edit
+                  </button>
+                )}
               </div>
               <p className="text-slate-400 text-sm max-w-md leading-relaxed">{siteConfig.footerDisclaimer}</p>
             </div>
@@ -1100,13 +1124,6 @@ export default function App() {
               </ul>
             </div>
             <div className="space-y-6">
-              <div className="inline-flex items-center gap-2 p-4 bg-slate-800 rounded-2xl border border-slate-700">
-                <ShieldCheck className="w-8 h-8 text-brand-red" />
-                <div className="text-left">
-                  <p className="text-xs font-bold font-mono">ENCRYPTED</p>
-                  <p className="text-[10px] text-slate-500 font-mono">TLS 1.3 | 256-BIT</p>
-                </div>
-              </div>
               <a
                 href="/#offers"
                 onClick={(e) => {
