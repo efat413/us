@@ -9,7 +9,6 @@ import {
   Edit3,
   ExternalLink,
   Gift,
-  Lock,
   ShieldCheck,
   Sparkles,
   Users,
@@ -306,19 +305,15 @@ export function OfferDetailPage({
                 </ol>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-semibold text-slate-700">
+              <div className="text-xs font-semibold text-slate-700">
                 <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
                   <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
                   <span>No purchase or credit card required</span>
                 </div>
-                <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
-                  <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
-                  <span>Official {offer.brand} partner portal</span>
-                </div>
               </div>
             </div>
 
-            <div className="space-y-3 pt-2">
+            <div className="pt-2">
               <a
                 href={offer.url}
                 target="_blank"
@@ -327,12 +322,6 @@ export function OfferDetailPage({
               >
                 CLAIM {offer.amount} REWARD NOW <ExternalLink className="w-5 h-5" />
               </a>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-slate-400 px-1">
-                <span className="inline-flex items-center gap-1">
-                  <Lock className="w-3.5 h-3.5 text-green-600" /> 256-Bit SSL Encrypted Redirect
-                </span>
-                <span className="font-mono truncate max-w-full">{offerPath}</span>
-              </div>
             </div>
           </div>
         </motion.div>
