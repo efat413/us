@@ -138,30 +138,21 @@ export function OfferDetailPage({
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="bg-white rounded-[2.5rem] overflow-hidden shadow-2xl shadow-slate-200/70 border border-slate-100 grid grid-cols-1 lg:grid-cols-12"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
         >
           {/* Left Visual Panel */}
-          <div className="lg:col-span-5 relative aspect-[4/3] lg:aspect-auto lg:min-h-[440px] flex items-center justify-center overflow-hidden bg-slate-900">
+          <div className="lg:col-span-5 relative rounded-[2rem] overflow-hidden shadow-2xl shadow-slate-200/70 border border-slate-100 bg-white">
             {showImage ? (
-              <>
-                <img
-                  src={offer.image}
-                  alt=""
-                  aria-hidden="true"
-                  referrerPolicy="no-referrer"
-                  className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-40 pointer-events-none select-none"
-                />
-                <img
-                  src={offer.image}
-                  alt={offer.name}
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed(true)}
-                  className="relative z-10 w-full h-full object-contain p-3 sm:p-4"
-                />
-              </>
+              <img
+                src={offer.image}
+                alt={offer.name}
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="w-full h-auto block"
+              />
             ) : (
               <div
-                className="w-full h-full p-10 flex flex-col justify-between text-white"
+                className="w-full aspect-[16/9] p-10 flex flex-col justify-between text-white"
                 style={{
                   background: `linear-gradient(135deg, ${offer.color || '#002868'} 0%, #0F172A 100%)`,
                 }}
@@ -179,7 +170,7 @@ export function OfferDetailPage({
               </div>
             )}
 
-            <div className="absolute top-4 left-4 sm:top-6 sm:left-6 z-20 flex flex-wrap gap-2">
+            <div className="absolute top-4 left-4 sm:top-5 sm:left-5 z-20 flex flex-wrap gap-2">
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white text-[11px] font-bold uppercase">
                 <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
                 {offer.badgeText || 'HIGH DEMAND'}
@@ -193,7 +184,7 @@ export function OfferDetailPage({
           </div>
 
           {/* Right Details Panel */}
-          <div className="lg:col-span-7 p-8 md:p-12 flex flex-col justify-between space-y-8">
+          <div className="lg:col-span-7 bg-white rounded-[2rem] p-8 md:p-10 shadow-2xl shadow-slate-200/70 border border-slate-100 flex flex-col justify-between space-y-8">
             <div className="space-y-6">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="px-3 py-1 rounded-full bg-brand-blue/10 text-brand-blue text-xs font-black uppercase tracking-wider">

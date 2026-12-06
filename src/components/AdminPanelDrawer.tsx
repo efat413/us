@@ -671,18 +671,18 @@ export function AdminPanelDrawer({
 
                     {/* Live Preview */}
                     <div className="rounded-xl overflow-hidden border border-neutral-200 bg-white">
-                      <div className="h-32 relative overflow-hidden bg-neutral-100 flex items-center justify-center">
+                      <div className="w-full relative overflow-hidden">
                         {offerDraft.image && !previewImgFailed ? (
                           <img
                             src={offerDraft.image}
                             alt={offerDraft.name || 'Offer preview'}
                             referrerPolicy="no-referrer"
                             onError={() => setPreviewImgFailed(true)}
-                            className="w-full h-full object-contain"
+                            className="w-full h-auto block"
                           />
                         ) : (
                           <div
-                            className="w-full h-full p-4 flex flex-col justify-between text-white"
+                            className="w-full aspect-[16/9] p-4 flex flex-col justify-between text-white"
                             style={{
                               background: `linear-gradient(135deg, ${
                                 BLUEPRINT_LIMITS.hexColorRegex.test(offerDraft.color)
@@ -1242,6 +1242,57 @@ export function AdminPanelDrawer({
                         onChange={(e) => setConfigDraft({ ...configDraft, heroSubtitle: e.target.value })}
                         className={INPUT_CLASS}
                       />
+                    </div>
+
+                    <div className="space-y-2.5 pt-2">
+                      <label className={LABEL_CLASS}>
+                        Hero Banner Image URL (optional — recommended 1600×900 px 16:9 WebP/JPG/PNG)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={BLUEPRINT_LIMITS.imageUrlMax}
+                        value={configDraft.heroImageUrl}
+                        onChange={(e) => setConfigDraft({ ...configDraft, heroImageUrl: e.target.value })}
+                        placeholder="https://... (leave blank to hide hero banner)"
+                        className={INPUT_CLASS}
+                      />
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setConfigDraft({ ...configDraft, heroImageUrl: '' })}
+                          className={`px-2.5 py-1 text-xs rounded-md border transition-colors ${
+                            !configDraft.heroImageUrl
+                              ? 'bg-neutral-950 text-white border-neutral-950'
+                              : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
+                          }`}
+                        >
+                          No Banner
+                        </button>
+                        {PRESET_IMAGES.map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => setConfigDraft({ ...configDraft, heroImageUrl: preset.url })}
+                            className={`px-2.5 py-1 text-xs rounded-md border transition-colors ${
+                              configDraft.heroImageUrl === preset.url
+                                ? 'bg-neutral-950 text-white border-neutral-950'
+                                : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                      {configDraft.heroImageUrl && (
+                        <div className="rounded-xl overflow-hidden border border-neutral-200 max-w-md">
+                          <img
+                            src={configDraft.heroImageUrl}
+                            alt="Hero banner preview"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-auto block"
+                          />
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-2 pt-2">

@@ -20,30 +20,18 @@ export function OfferVisual({ image, brand, amount, color, name, badgeText }: Of
   const showImage = Boolean(image && !imgFailed);
 
   return (
-    <div
-      className="w-full aspect-[16/10] sm:aspect-[4/3] relative overflow-hidden flex items-center justify-center bg-slate-100"
-      style={{ backgroundColor: color ? `${color}14` : undefined }}
-    >
+    <div className="w-full relative overflow-hidden">
       {showImage ? (
-        <>
-          <img
-            src={image}
-            alt=""
-            aria-hidden="true"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-35 pointer-events-none select-none"
-          />
-          <img
-            src={image}
-            alt={name}
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className="relative z-10 w-full h-full object-contain transition-transform duration-500 group-hover:scale-[1.03]"
-          />
-        </>
+        <img
+          src={image}
+          alt={name}
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="w-full h-auto block transition-opacity duration-300 group-hover:opacity-95"
+        />
       ) : (
         <div
-          className="w-full h-full p-7 flex flex-col justify-between text-white"
+          className="w-full aspect-[16/9] p-7 flex flex-col justify-between text-white"
           style={{
             background: `linear-gradient(135deg, ${color || '#002868'} 0%, #0F172A 100%)`,
           }}

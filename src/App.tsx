@@ -59,6 +59,7 @@ export default function App() {
   const [adminTab, setAdminTab] = useState<AdminTab>('offers');
   const [editingOfferId, setEditingOfferId] = useState<string | null>(null);
   const [logoImgFailed, setLogoImgFailed] = useState(false);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -102,6 +103,10 @@ export default function App() {
   useEffect(() => {
     setLogoImgFailed(false);
   }, [siteConfig.logoUrl]);
+
+  useEffect(() => {
+    setHeroImgFailed(false);
+  }, [siteConfig.heroImageUrl]);
 
   const visibleOffers = useMemo(
     () => (isAdmin ? offers : offers.filter((o) => o.active)),
@@ -442,6 +447,29 @@ export default function App() {
             })}
           </motion.div>
         </div>
+
+        {siteConfig.heroImageUrl && !heroImgFailed && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6, delay: 0.25 }}
+            className="max-w-5xl mx-auto mt-10"
+          >
+            <a
+              href="#offers"
+              className="block rounded-2xl md:rounded-[2rem] overflow-hidden shadow-2xl shadow-slate-300/60 border border-slate-200/80"
+            >
+              <img
+                src={siteConfig.heroImageUrl}
+                alt={siteConfig.brandName}
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgFailed(true)}
+                className="w-full h-auto block"
+              />
+            </a>
+          </motion.div>
+        )}
       </section>
 
       {/* Offers Grid */}
