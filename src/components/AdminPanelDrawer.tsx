@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useCms } from '../contexts/CmsContext';
 import { PRESET_IMAGES } from '../data/defaultContent';
+import { ImageUploadField } from './ImageUploadField';
 import {
   BLUEPRINT_LIMITS,
   type FaqItem,
@@ -123,6 +124,7 @@ export function AdminPanelDrawer({
     deleteFaq,
     seedDefaultsToDatabase,
     grantAdminRole,
+    uploadMedia,
     logout,
   } = useCms();
 
@@ -804,44 +806,17 @@ export function AdminPanelDrawer({
                       />
                     </div>
 
-                    <div className="space-y-2">
-                      <label className={LABEL_CLASS}>Image URL (leave blank for gradient card)</label>
-                      <input
-                        type="text"
-                        maxLength={BLUEPRINT_LIMITS.imageUrlMax}
-                        value={offerDraft.image}
-                        onChange={(e) => setOfferDraft({ ...offerDraft, image: e.target.value })}
-                        placeholder="https://... or choose a preset"
-                        className={INPUT_CLASS}
-                      />
-                      <div className="flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setOfferDraft({ ...offerDraft, image: '' })}
-                          className={`px-2.5 py-1 text-xs rounded-md border transition-colors ${
-                            !offerDraft.image
-                              ? 'bg-neutral-950 text-white border-neutral-950'
-                              : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
-                          }`}
-                        >
-                          Card Style
-                        </button>
-                        {PRESET_IMAGES.map((preset) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() => setOfferDraft({ ...offerDraft, image: preset.url })}
-                            className={`px-2.5 py-1 text-xs rounded-md border transition-colors ${
-                              offerDraft.image === preset.url
-                                ? 'bg-neutral-950 text-white border-neutral-950'
-                                : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <ImageUploadField
+                      label="Offer Banner / Image (leave blank for gradient card)"
+                      value={offerDraft.image}
+                      onChange={(nextUrl) => setOfferDraft({ ...offerDraft, image: nextUrl })}
+                      onUpload={uploadMedia}
+                      maxDimension={1200}
+                      presets={PRESET_IMAGES}
+                      emptyLabel="Card Style"
+                      hidePreview
+                      helperText="Upload banner/card image (auto-optimized) or pick a preset"
+                    />
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                       <div>
@@ -1077,17 +1052,29 @@ export function AdminPanelDrawer({
                           className={INPUT_CLASS}
                         />
                       </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Logo Image URL</label>
-                        <input
-                          type="text"
-                          maxLength={BLUEPRINT_LIMITS.imageUrlMax}
-                          value={configDraft.logoUrl}
-                          onChange={(e) => setConfigDraft({ ...configDraft, logoUrl: e.target.value })}
-                          placeholder="https://... or /assets/..."
-                          className={INPUT_CLASS}
-                        />
-                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                      <ImageUploadField
+                        label="Site Logo"
+                        value={configDraft.logoUrl}
+                        onChange={(nextUrl) => setConfigDraft({ ...configDraft, logoUrl: nextUrl })}
+                        onUpload={uploadMedia}
+                        maxDimension={512}
+                        preserveTransparency
+                        previewShape="square"
+                        helperText="Square logo recommended (PNG, WebP, JPG)"
+                      />
+                      <ImageUploadField
+                        label="Browser Favicon"
+                        value={configDraft.faviconUrl}
+                        onChange={(nextUrl) => setConfigDraft({ ...configDraft, faviconUrl: nextUrl })}
+                        onUpload={uploadMedia}
+                        maxDimension={128}
+                        preserveTransparency
+                        previewShape="favicon"
+                        helperText="Site tab icon (ICO, PNG, WebP — 32×32 or 64×64)"
+                      />
                     </div>
                   </div>
 
@@ -1152,55 +1139,18 @@ export function AdminPanelDrawer({
                       />
                     </div>
 
-                    <div className="space-y-2.5 pt-2">
-                      <label className={LABEL_CLASS}>
-                        Hero Banner Image URL (optional — recommended 1600×900 px 16:9 WebP/JPG/PNG)
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={BLUEPRINT_LIMITS.imageUrlMax}
+                    <div className="pt-2">
+                      <ImageUploadField
+                        label="Hero Banner Image (optional — recommended 1600×900 px 16:9)"
                         value={configDraft.heroImageUrl}
-                        onChange={(e) => setConfigDraft({ ...configDraft, heroImageUrl: e.target.value })}
-                        placeholder="https://... (leave blank to hide hero banner)"
-                        className={INPUT_CLASS}
+                        onChange={(nextUrl) => setConfigDraft({ ...configDraft, heroImageUrl: nextUrl })}
+                        onUpload={uploadMedia}
+                        maxDimension={1600}
+                        previewShape="wide"
+                        presets={PRESET_IMAGES}
+                        emptyLabel="No Banner"
+                        helperText="Upload a wide hero banner or choose a preset (leave empty to hide)"
                       />
-                      <div className="flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setConfigDraft({ ...configDraft, heroImageUrl: '' })}
-                          className={`px-2.5 py-1 text-xs rounded-md border transition-colors ${
-                            !configDraft.heroImageUrl
-                              ? 'bg-neutral-950 text-white border-neutral-950'
-                              : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
-                          }`}
-                        >
-                          No Banner
-                        </button>
-                        {PRESET_IMAGES.map((preset) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() => setConfigDraft({ ...configDraft, heroImageUrl: preset.url })}
-                            className={`px-2.5 py-1 text-xs rounded-md border transition-colors ${
-                              configDraft.heroImageUrl === preset.url
-                                ? 'bg-neutral-950 text-white border-neutral-950'
-                                : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                      {configDraft.heroImageUrl && (
-                        <div className="rounded-xl overflow-hidden border border-neutral-200 max-w-md">
-                          <img
-                            src={configDraft.heroImageUrl}
-                            alt="Hero banner preview"
-                            referrerPolicy="no-referrer"
-                            className="w-full h-auto block"
-                          />
-                        </div>
-                      )}
                     </div>
                   </div>
 
@@ -1502,17 +1452,15 @@ export function AdminPanelDrawer({
                         className={INPUT_CLASS}
                       />
                     </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Avatar URL (optional)</label>
-                      <input
-                        type="text"
-                        maxLength={BLUEPRINT_LIMITS.imageUrlMax}
-                        value={winnerDraft.avatarUrl}
-                        onChange={(e) => setWinnerDraft({ ...winnerDraft, avatarUrl: e.target.value })}
-                        placeholder="https://..."
-                        className={INPUT_CLASS}
-                      />
-                    </div>
+                    <ImageUploadField
+                      label="Winner Avatar (optional)"
+                      value={winnerDraft.avatarUrl}
+                      onChange={(nextUrl) => setWinnerDraft({ ...winnerDraft, avatarUrl: nextUrl })}
+                      onUpload={uploadMedia}
+                      maxDimension={512}
+                      previewShape="circle"
+                      helperText="Upload winner photo (optional)"
+                    />
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className={LABEL_CLASS}>Status</label>

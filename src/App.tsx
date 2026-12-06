@@ -205,6 +205,25 @@ export default function App() {
     }
   }, [selectedOffer, siteConfig.brandName, siteConfig.brandTagline]);
 
+  useEffect(() => {
+    const iconHref = siteConfig.faviconUrl || siteConfig.logoUrl || '';
+    const updateIconLink = (rel: string) => {
+      let linkEl = document.head.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+      if (!iconHref) {
+        if (linkEl) linkEl.remove();
+        return;
+      }
+      if (!linkEl) {
+        linkEl = document.createElement('link');
+        linkEl.rel = rel;
+        document.head.appendChild(linkEl);
+      }
+      linkEl.href = iconHref;
+    };
+    updateIconLink('icon');
+    updateIconLink('apple-touch-icon');
+  }, [siteConfig.faviconUrl, siteConfig.logoUrl]);
+
   const navigateToOffer = (offerId: string) => {
     const targetPath = getOfferPath(offerId);
     if (window.location.pathname !== targetPath) {

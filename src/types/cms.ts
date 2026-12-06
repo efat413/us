@@ -49,6 +49,7 @@ export interface SiteConfig {
   brandAccent: string;
   brandTagline: string;
   logoUrl: string;
+  faviconUrl: string;
   topBannerPrefix: string;
   topBannerBadge: string;
   bannerAnnouncements: string[];
@@ -135,7 +136,7 @@ export function sanitizeMediaUrl(val: string | undefined | null, max = BLUEPRINT
   if (!trimmed) return '';
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
   if (/^https?:\/\/.+/i.test(trimmed)) return trimmed;
-  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) return trimmed;
+  if (/^data:image\/(png|jpe?g|webp|gif|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) return trimmed;
   return '';
 }
 
@@ -155,6 +156,7 @@ export function sanitizeSiteConfig(input: SiteConfig): SiteConfig {
     brandAccent: (input.brandAccent ?? '').trim().slice(0, BLUEPRINT_LIMITS.brandAccentMax),
     brandTagline: clampStr(input.brandTagline, BLUEPRINT_LIMITS.brandTaglineMax, 'Verified Rewards Platform'),
     logoUrl: sanitizeMediaUrl(input.logoUrl, BLUEPRINT_LIMITS.imageUrlMax),
+    faviconUrl: sanitizeMediaUrl(input.faviconUrl, BLUEPRINT_LIMITS.imageUrlMax),
     topBannerPrefix: clampStr(input.topBannerPrefix, BLUEPRINT_LIMITS.topBannerPrefixMax, 'LIVE'),
     topBannerBadge: clampStr(input.topBannerBadge, BLUEPRINT_LIMITS.topBannerBadgeMax, 'US ONLY'),
     bannerAnnouncements: announcements,

@@ -5,6 +5,7 @@ export const DEFAULT_SEED_SITE_CONFIG: SiteConfig = {
   brandAccent: 'RADAR',
   brandTagline: 'Verified Dispatch',
   logoUrl: 'https://i.pinimg.com/736x/21/f7/bd/21f7bd5188d9f07f8f9103c626146adf.jpg',
+  faviconUrl: '',
   topBannerPrefix: 'LIVE',
   topBannerBadge: 'US ONLY',
   bannerAnnouncements: [

@@ -185,7 +185,7 @@ async function startServer() {
     APP_URL: process.env.APP_URL,
   };
 
-  app.all('/api/*', express.raw({ type: '*/*', limit: '1mb' }), async (req: ExpressRequest, res: ExpressResponse) => {
+  app.all('/api/*', express.raw({ type: '*/*', limit: '2mb' }), async (req: ExpressRequest, res: ExpressResponse) => {
     try {
       const host = req.headers.host || `localhost:${port}`;
       const protocol = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';

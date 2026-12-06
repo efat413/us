@@ -70,6 +70,7 @@ interface CmsContextValue {
   deleteFaq: (id: string) => Promise<void>;
   seedDefaultsToDatabase: () => Promise<void>;
   grantAdminRole: (email: string) => Promise<void>;
+  uploadMedia: (dataUrl: string) => Promise<string>;
 }
 
 const CmsContext = createContext<CmsContextValue | null>(null);
@@ -494,6 +495,21 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     [authToken],
   );
 
+  const uploadMedia = useCallback(
+    async (dataUrl: string): Promise<string> => {
+      const res = await apiRequest<{ url: string }>(
+        '/api/admin/media',
+        {
+          method: 'POST',
+          body: JSON.stringify({ dataUrl }),
+        },
+        authToken,
+      );
+      return res.url;
+    },
+    [authToken],
+  );
+
   const value = useMemo<CmsContextValue>(
     () => ({
       authReady,
@@ -526,6 +542,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       deleteFaq,
       seedDefaultsToDatabase,
       grantAdminRole,
+      uploadMedia,
     }),
     [
       authReady,
@@ -558,6 +575,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       deleteFaq,
       seedDefaultsToDatabase,
       grantAdminRole,
+      uploadMedia,
     ],
   );
 

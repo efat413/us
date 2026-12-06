@@ -193,6 +193,15 @@ function fromBase64Url(input: string): Uint8Array {
   return bytes;
 }
 
+function decodeStandardBase64(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
 function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -437,7 +446,7 @@ export function sanitizeSafeMediaUrl(raw: unknown, maxLen = BLUEPRINT_LIMITS.ima
   if (/^https?:\/\/.+/i.test(trimmed)) {
     return trimmed;
   }
-  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+  if (/^data:image\/(png|jpe?g|webp|gif|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
     return trimmed;
   }
   return '';
@@ -449,6 +458,7 @@ function sanitizeSiteConfigServer(input: unknown): SiteConfig {
   return {
     ...merged,
     logoUrl: sanitizeSafeMediaUrl(merged.logoUrl, BLUEPRINT_LIMITS.imageUrlMax),
+    faviconUrl: sanitizeSafeMediaUrl(merged.faviconUrl, BLUEPRINT_LIMITS.imageUrlMax),
     heroImageUrl: sanitizeSafeMediaUrl(merged.heroImageUrl, BLUEPRINT_LIMITS.imageUrlMax),
   };
 }
@@ -711,6 +721,14 @@ async function ensureInitialized(db: D1DatabaseLike): Promise<void> {
       attempts INTEGER NOT NULL DEFAULT 0,
       expires_at TEXT NOT NULL,
       used_at TEXT,
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS media_assets (
+      id TEXT PRIMARY KEY,
+      mime_type TEXT NOT NULL,
+      data_base64 TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      created_by TEXT NOT NULL,
       created_at TEXT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS idx_offers_active_sort ON offers (active, sort_order)`,
@@ -1398,6 +1416,38 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
     return jsonResponse({ review: { ...sanitized, id } }, 201);
   }
 
+  // Public Uploaded Media Asset Serve
+  if (method === 'GET' && path.startsWith('/api/media/')) {
+    const id = path.slice('/api/media/'.length);
+    if (!id || !BLUEPRINT_LIMITS.idRegex.test(id)) {
+      return errorResponse('Invalid media asset ID.', 400);
+    }
+
+    const mediaRow = await env.DB
+      .prepare('SELECT mime_type, data_base64 FROM media_assets WHERE id = ? LIMIT 1')
+      .bind(id)
+      .first<{ mime_type: string; data_base64: string }>();
+
+    if (!mediaRow) {
+      return errorResponse('Media asset not found.', 404);
+    }
+
+    try {
+      const bytes = decodeStandardBase64(mediaRow.data_base64);
+      const bodyBuffer = bytes.slice().buffer;
+      return new Response(bodyBuffer, {
+        status: 200,
+        headers: {
+          'Content-Type': mediaRow.mime_type,
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    } catch {
+      return errorResponse('Corrupted media asset.', 500);
+    }
+  }
+
   // Admin Guard for all /api/admin/* endpoints
   if (path.startsWith('/api/admin/')) {
     const authUser = await authenticateRequest(request, env);
@@ -1406,6 +1456,54 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
     }
     if (authUser.role !== 'admin') {
       return errorResponse('Forbidden: admin access required.', 403);
+    }
+
+    // Upload Image Asset
+    if (method === 'POST' && path === '/api/admin/media') {
+      const body = await parseJsonBody<{ dataUrl?: string }>(request);
+      const dataUrl = typeof body?.dataUrl === 'string' ? body.dataUrl.trim() : '';
+      const match = dataUrl.match(
+        /^data:(image\/(?:png|jpe?g|webp|gif|x-icon|vnd\.microsoft\.icon));base64,([A-Za-z0-9+/=]+)$/i,
+      );
+
+      if (!match) {
+        return errorResponse('Please upload a valid PNG, JPG, WebP, GIF, or ICO image.');
+      }
+
+      const rawMime = match[1].toLowerCase();
+      const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+      const base64Payload = match[2];
+
+      let bytes: Uint8Array;
+      try {
+        bytes = decodeStandardBase64(base64Payload);
+      } catch {
+        return errorResponse('Invalid image encoding.');
+      }
+
+      const MAX_UPLOAD_BYTES = 700 * 1024;
+      if (bytes.byteLength === 0 || bytes.byteLength > MAX_UPLOAD_BYTES) {
+        return errorResponse('Uploaded image must be under 700 KB after optimization.');
+      }
+
+      const id = makeId('img');
+      const now = new Date().toISOString();
+      await env.DB
+        .prepare(
+          'INSERT INTO media_assets (id, mime_type, data_base64, size_bytes, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .bind(id, mimeType, base64Payload, bytes.byteLength, authUser.id, now)
+        .run();
+
+      return jsonResponse(
+        {
+          id,
+          url: `/api/media/${id}`,
+          mimeType,
+          sizeBytes: bytes.byteLength,
+        },
+        201,
+      );
     }
 
     // Update Site Config
