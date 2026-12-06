@@ -103,6 +103,13 @@ const EMPTY_SITE_CONFIG: SiteConfig = {
   footerDisclaimer: '',
   footerCopyright: '',
   footerRegion: '',
+  footerLinksHeading: '',
+  privacyPolicyLabel: '',
+  privacyPolicyUrl: '',
+  privacyPolicyContent: '',
+  termsOfServiceLabel: '',
+  termsOfServiceUrl: '',
+  termsOfServiceContent: '',
 };
 
 const CmsContext = createContext<CmsContextValue | null>(null);

@@ -1389,16 +1389,108 @@ export function AdminPanelDrawer({
                         className={INPUT_CLASS}
                       />
                     </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Footer Copyright</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.footerCopyrightMax}
-                        value={configDraft.footerCopyright}
-                        onChange={(e) => setConfigDraft({ ...configDraft, footerCopyright: e.target.value })}
-                        className={INPUT_CLASS}
-                      />
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Footer Copyright</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.footerCopyrightMax}
+                          value={configDraft.footerCopyright}
+                          onChange={(e) => setConfigDraft({ ...configDraft, footerCopyright: e.target.value })}
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Legal Column Heading</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.legalHeadingMax}
+                          value={configDraft.footerLinksHeading}
+                          onChange={(e) => setConfigDraft({ ...configDraft, footerLinksHeading: e.target.value })}
+                          placeholder="Legal & Account"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                      <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-3">
+                        <h4 className="text-xs font-semibold text-neutral-950">Privacy Policy</h4>
+                        <div>
+                          <label className={LABEL_CLASS}>Link Label</label>
+                          <input
+                            type="text"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.legalLabelMax}
+                            value={configDraft.privacyPolicyLabel}
+                            onChange={(e) => setConfigDraft({ ...configDraft, privacyPolicyLabel: e.target.value })}
+                            placeholder="Privacy Policy"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>Custom URL (optional — leave blank to open modal)</label>
+                          <input
+                            type="text"
+                            maxLength={BLUEPRINT_LIMITS.urlMax}
+                            value={configDraft.privacyPolicyUrl}
+                            onChange={(e) => setConfigDraft({ ...configDraft, privacyPolicyUrl: e.target.value })}
+                            placeholder="https://... or leave blank"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>Privacy Policy Content</label>
+                          <textarea
+                            rows={4}
+                            maxLength={BLUEPRINT_LIMITS.legalContentMax}
+                            value={configDraft.privacyPolicyContent}
+                            onChange={(e) => setConfigDraft({ ...configDraft, privacyPolicyContent: e.target.value })}
+                            placeholder="Enter your privacy policy text..."
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-3">
+                        <h4 className="text-xs font-semibold text-neutral-950">Terms of Service</h4>
+                        <div>
+                          <label className={LABEL_CLASS}>Link Label</label>
+                          <input
+                            type="text"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.legalLabelMax}
+                            value={configDraft.termsOfServiceLabel}
+                            onChange={(e) => setConfigDraft({ ...configDraft, termsOfServiceLabel: e.target.value })}
+                            placeholder="Terms of Service"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>Custom URL (optional — leave blank to open modal)</label>
+                          <input
+                            type="text"
+                            maxLength={BLUEPRINT_LIMITS.urlMax}
+                            value={configDraft.termsOfServiceUrl}
+                            onChange={(e) => setConfigDraft({ ...configDraft, termsOfServiceUrl: e.target.value })}
+                            placeholder="https://... or leave blank"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>Terms of Service Content</label>
+                          <textarea
+                            rows={4}
+                            maxLength={BLUEPRINT_LIMITS.legalContentMax}
+                            value={configDraft.termsOfServiceContent}
+                            onChange={(e) => setConfigDraft({ ...configDraft, termsOfServiceContent: e.target.value })}
+                            placeholder="Enter your terms of service text..."
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
 

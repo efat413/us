@@ -42,6 +42,9 @@ export const BLUEPRINT_LIMITS = {
   reviewCommentMax: 600,
   faqQuestionMax: 200,
   faqAnswerMax: 1000,
+  legalHeadingMax: 60,
+  legalLabelMax: 60,
+  legalContentMax: 5000,
 } as const;
 
 export interface SiteConfig {
@@ -78,6 +81,13 @@ export interface SiteConfig {
   footerDisclaimer: string;
   footerCopyright: string;
   footerRegion: string;
+  footerLinksHeading: string;
+  privacyPolicyLabel: string;
+  privacyPolicyUrl: string;
+  privacyPolicyContent: string;
+  termsOfServiceLabel: string;
+  termsOfServiceUrl: string;
+  termsOfServiceContent: string;
 }
 
 export interface OfferItem {
@@ -140,6 +150,15 @@ export function sanitizeMediaUrl(val: string | undefined | null, max = BLUEPRINT
   return '';
 }
 
+export function sanitizeLinkUrl(val: string | undefined | null, max = BLUEPRINT_LIMITS.urlMax): string {
+  const trimmed = (val ?? '').trim().slice(0, max);
+  if (!trimmed) return '';
+  if (trimmed.startsWith('#') && trimmed.length > 1) return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (/^https?:\/\/.+/i.test(trimmed)) return trimmed;
+  return '';
+}
+
 export function sanitizeSiteConfig(input: SiteConfig): SiteConfig {
   const announcements = (input.bannerAnnouncements || [])
     .map((item) => item.trim().slice(0, BLUEPRINT_LIMITS.bannerAnnouncementMaxLen))
@@ -185,6 +204,21 @@ export function sanitizeSiteConfig(input: SiteConfig): SiteConfig {
     footerDisclaimer: clampStr(input.footerDisclaimer, BLUEPRINT_LIMITS.footerDisclaimerMax, 'Independent reward discovery platform.'),
     footerCopyright: clampStr(input.footerCopyright, BLUEPRINT_LIMITS.footerCopyrightMax, '2026 Reward Radar US. All rights reserved.'),
     footerRegion: clampStr(input.footerRegion, BLUEPRINT_LIMITS.footerRegionMax, 'United States'),
+    footerLinksHeading: clampStr(input.footerLinksHeading, BLUEPRINT_LIMITS.legalHeadingMax, 'Legal & Account'),
+    privacyPolicyLabel: clampStr(input.privacyPolicyLabel, BLUEPRINT_LIMITS.legalLabelMax, 'Privacy Policy'),
+    privacyPolicyUrl: sanitizeLinkUrl(input.privacyPolicyUrl, BLUEPRINT_LIMITS.urlMax),
+    privacyPolicyContent: clampStr(
+      input.privacyPolicyContent,
+      BLUEPRINT_LIMITS.legalContentMax,
+      'We respect your privacy and use 256-bit SSL encryption to protect your information. We never sell your personal registration details to unauthorized third parties.',
+    ),
+    termsOfServiceLabel: clampStr(input.termsOfServiceLabel, BLUEPRINT_LIMITS.legalLabelMax, 'Terms of Service'),
+    termsOfServiceUrl: sanitizeLinkUrl(input.termsOfServiceUrl, BLUEPRINT_LIMITS.urlMax),
+    termsOfServiceContent: clampStr(
+      input.termsOfServiceContent,
+      BLUEPRINT_LIMITS.legalContentMax,
+      'Participation is open to legal residents of the United States aged 18 or older. Offers are subject to partner availability and verification rules.',
+    ),
   };
 }
 

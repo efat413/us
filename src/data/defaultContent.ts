@@ -58,6 +58,15 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     'Reward Radar US is an independent platform for reward discovery. We are not endorsed by, sponsored by, or affiliated with Netflix, Amazon, Walmart, or CashApp. All trademarks and logos are the property of their respective owners.',
   footerCopyright: '2026 REWARD RADAR US. ALL RIGHTS RESERVED.',
   footerRegion: 'OFFICIAL DISPATCH 2026.4',
+  footerLinksHeading: 'Legal & Account',
+  privacyPolicyLabel: 'Privacy Policy',
+  privacyPolicyUrl: '',
+  privacyPolicyContent:
+    'We respect your privacy and protect submitted information with 256-bit SSL encryption. We never sell your personal registration data to unauthorized third parties.',
+  termsOfServiceLabel: 'Terms of Service',
+  termsOfServiceUrl: '',
+  termsOfServiceContent:
+    'All listed offers are free to browse and open to legal US residents aged 18 and older. Completion and reward fulfillment are subject to each partner’s verification requirements.',
 };
 
 export const DEFAULT_OFFERS: OfferItem[] = [
