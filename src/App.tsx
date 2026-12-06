@@ -58,6 +58,14 @@ function parseOfferKeyFromPath(pathname: string): string | null {
   return segment;
 }
 
+function getShortDescription(text: string, wordLimit = 4): { preview: string; truncated: boolean } {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= wordLimit) {
+    return { preview: words.join(' '), truncated: false };
+  }
+  return { preview: words.slice(0, wordLimit).join(' '), truncated: true };
+}
+
 export default function App() {
   const {
     user,
@@ -846,7 +854,18 @@ export default function App() {
                         </span>
                       )}
                     </div>
-                    <p className="text-slate-500 text-sm leading-relaxed">{offer.desc}</p>
+                    {(() => {
+                      const { preview, truncated } = getShortDescription(offer.desc);
+                      return (
+                        <p className="text-slate-500 text-sm leading-relaxed">
+                          {preview}
+                          {truncated ? '...' : ''}{' '}
+                          <span className="font-semibold text-brand-blue group-hover:text-brand-red transition-colors">
+                            See more
+                          </span>
+                        </p>
+                      );
+                    })()}
                   </a>
                   <div className="space-y-4">
                     <div className="flex items-center justify-between text-xs font-bold text-slate-400">
