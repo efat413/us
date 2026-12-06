@@ -11,5 +11,4 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "rewardradar"
-database_id = "87f3086d-0654-45d5-ac7d-6a248c9c3b98"
 migrations_dir = "migrations"

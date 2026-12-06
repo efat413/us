@@ -1921,8 +1921,8 @@ export function AdminPanelDrawer({
                     <h3 className="text-sm font-semibold text-neutral-950">Cloudflare D1 Synchronization</h3>
                     <p className="text-xs text-neutral-600 leading-relaxed">
                       {databaseMode === 'cloudflare-d1'
-                        ? 'Connected to Cloudflare D1 (`87f3086d-0654-45d5-ac7d-6a248c9c3b98`). All favicon, logo, offer, winner, review, and FAQ updates are pulled from and written directly to D1.'
-                        : 'Currently running on the local SQLite fallback (`.data/local-d1.sqlite`) because `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_D1_DATABASE_ID` are not configured in the server environment. Add those environment variables to connect this preview directly to Cloudflare D1 (`87f3086d-0654-45d5-ac7d-6a248c9c3b98`).'}
+                        ? 'Connected to Cloudflare D1. All favicon, logo, offer, winner, review, and FAQ updates are pulled from and written directly to D1.'
+                        : 'Currently running on the local SQLite fallback (`.data/local-d1.sqlite`) because `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_D1_DATABASE_ID` are not configured in the server environment. Add those environment variables to connect this preview directly to your Cloudflare D1 database.'}
                     </p>
                     <div>
                       <button
