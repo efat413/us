@@ -141,8 +141,6 @@ export function AdminPanelDrawer({
 
   // Draft SiteConfig
   const [configDraft, setConfigDraft] = useState<SiteConfig>(siteConfig);
-  const [newAnnouncement, setNewAnnouncement] = useState('');
-  const [newBadge, setNewBadge] = useState('');
   const [previewImgFailed, setPreviewImgFailed] = useState(false);
 
   // Draft Entities
@@ -456,7 +454,7 @@ export function AdminPanelDrawer({
 
   const sectionSubtitle: Record<AdminTab, string> = {
     offers: 'Create, reorder, hide, or edit reward cards displayed on your site.',
-    hero: 'Manage your wordmark, top announcement ticker, hero copy, and trust highlights.',
+    hero: 'Manage your wordmark, hero copy, and hero banner image.',
     sections: 'Edit section headings, verification pillars, rating summary, and footer legal copy.',
     winners: 'Curate recipient payouts and dispatch statuses in the Hall of Fame table.',
     reviews: 'Approve submitted participant testimonials or publish verified reviews.',
@@ -1094,97 +1092,7 @@ export function AdminPanelDrawer({
                   </div>
 
                   <div className="border-t border-neutral-200 pt-6 space-y-4">
-                    <h3 className="text-sm font-semibold text-neutral-950">Top Announcement Ticker</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className={LABEL_CLASS}>Prefix Label</label>
-                        <input
-                          type="text"
-                          required
-                          maxLength={BLUEPRINT_LIMITS.topBannerPrefixMax}
-                          value={configDraft.topBannerPrefix}
-                          onChange={(e) => setConfigDraft({ ...configDraft, topBannerPrefix: e.target.value })}
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Regional Label</label>
-                        <input
-                          type="text"
-                          required
-                          maxLength={BLUEPRINT_LIMITS.topBannerBadgeMax}
-                          value={configDraft.topBannerBadge}
-                          onChange={(e) => setConfigDraft({ ...configDraft, topBannerBadge: e.target.value })}
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <label className={LABEL_CLASS}>
-                        Rotating Messages ({configDraft.bannerAnnouncements.length}/10)
-                      </label>
-                      <div className="space-y-2">
-                        {configDraft.bannerAnnouncements.map((item, idx) => (
-                          <div key={idx} className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              maxLength={BLUEPRINT_LIMITS.bannerAnnouncementMaxLen}
-                              value={item}
-                              onChange={(e) => {
-                                const updated = [...configDraft.bannerAnnouncements];
-                                updated[idx] = e.target.value;
-                                setConfigDraft({ ...configDraft, bannerAnnouncements: updated });
-                              }}
-                              className={INPUT_CLASS}
-                            />
-                            <button
-                              type="button"
-                              aria-label="Remove announcement"
-                              onClick={() =>
-                                setConfigDraft({
-                                  ...configDraft,
-                                  bannerAnnouncements: configDraft.bannerAnnouncements.filter((_, i) => i !== idx),
-                                })
-                              }
-                              className="p-2 text-neutral-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors shrink-0"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                      {configDraft.bannerAnnouncements.length < BLUEPRINT_LIMITS.bannerAnnouncementsMaxItems && (
-                        <div className="flex gap-2 pt-1">
-                          <input
-                            type="text"
-                            value={newAnnouncement}
-                            maxLength={BLUEPRINT_LIMITS.bannerAnnouncementMaxLen}
-                            onChange={(e) => setNewAnnouncement(e.target.value)}
-                            placeholder="Add announcement message..."
-                            className={INPUT_CLASS}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!newAnnouncement.trim()) return;
-                              setConfigDraft({
-                                ...configDraft,
-                                bannerAnnouncements: [...configDraft.bannerAnnouncements, newAnnouncement.trim()],
-                              });
-                              setNewAnnouncement('');
-                            }}
-                            className="px-4 py-2 text-xs font-semibold bg-neutral-100 text-neutral-900 border border-neutral-200 rounded-lg hover:bg-neutral-200 whitespace-nowrap shrink-0"
-                          >
-                            Add Line
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="border-t border-neutral-200 pt-6 space-y-4">
-                    <h3 className="text-sm font-semibold text-neutral-950">Hero Copy & Trust Strip</h3>
+                    <h3 className="text-sm font-semibold text-neutral-950">Hero Copy & Banner</h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
                         <label className={LABEL_CLASS}>Hero Eyebrow</label>
@@ -1291,68 +1199,6 @@ export function AdminPanelDrawer({
                             referrerPolicy="no-referrer"
                             className="w-full h-auto block"
                           />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="space-y-2 pt-2">
-                      <label className={LABEL_CLASS}>
-                        Trust Statements ({configDraft.trustBadges.length}/6)
-                      </label>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {configDraft.trustBadges.map((badge, idx) => (
-                          <div key={idx} className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              maxLength={BLUEPRINT_LIMITS.trustBadgeMaxLen}
-                              value={badge}
-                              onChange={(e) => {
-                                const updated = [...configDraft.trustBadges];
-                                updated[idx] = e.target.value;
-                                setConfigDraft({ ...configDraft, trustBadges: updated });
-                              }}
-                              className={INPUT_CLASS}
-                            />
-                            <button
-                              type="button"
-                              aria-label="Remove trust statement"
-                              onClick={() =>
-                                setConfigDraft({
-                                  ...configDraft,
-                                  trustBadges: configDraft.trustBadges.filter((_, i) => i !== idx),
-                                })
-                              }
-                              className="p-2 text-neutral-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors shrink-0"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                      {configDraft.trustBadges.length < BLUEPRINT_LIMITS.trustBadgesMaxItems && (
-                        <div className="flex gap-2 pt-1">
-                          <input
-                            type="text"
-                            value={newBadge}
-                            maxLength={BLUEPRINT_LIMITS.trustBadgeMaxLen}
-                            onChange={(e) => setNewBadge(e.target.value)}
-                            placeholder="Add trust statement..."
-                            className={INPUT_CLASS}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!newBadge.trim()) return;
-                              setConfigDraft({
-                                ...configDraft,
-                                trustBadges: [...configDraft.trustBadges, newBadge.trim()],
-                              });
-                              setNewBadge('');
-                            }}
-                            className="px-4 py-2 text-xs font-semibold bg-neutral-100 text-neutral-900 border border-neutral-200 rounded-lg hover:bg-neutral-200 whitespace-nowrap shrink-0"
-                          >
-                            Add Statement
-                          </button>
                         </div>
                       )}
                     </div>

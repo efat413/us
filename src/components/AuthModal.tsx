@@ -56,13 +56,18 @@ export function AuthModal({
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open && initialResetToken) {
+    if (!open) return;
+    if (initialResetToken) {
       setMode('reset');
       setResetToken(initialResetToken);
       setPassword('');
       setConfirmPassword('');
       setErrorMsg(null);
       setInfoMsg('Reset link detected. Choose your new password below.');
+    } else {
+      setMode('login');
+      setErrorMsg(null);
+      setInfoMsg(null);
     }
   }, [open, initialResetToken]);
 
@@ -153,7 +158,11 @@ export function AuthModal({
     ? 'Your Account'
     : mode === 'forgot' || mode === 'reset'
     ? 'Reset Password'
-    : 'Sign In or Register';
+    : mode === 'register'
+    ? 'Create Account'
+    : mode === 'setup-owner'
+    ? 'Owner Setup'
+    : 'Sign In';
 
   return (
     <div
@@ -279,38 +288,6 @@ export function AuthModal({
                 </div>
               )}
 
-              {(mode === 'login' || mode === 'register') && (
-                <div className="flex p-1 bg-neutral-100 border border-neutral-200/70 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('login');
-                      setErrorMsg(null);
-                    }}
-                    className={`flex-1 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                      mode === 'login'
-                        ? 'bg-white text-neutral-950 shadow-xs'
-                        : 'text-neutral-500 hover:text-neutral-950'
-                    }`}
-                  >
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('register');
-                      setErrorMsg(null);
-                    }}
-                    className={`flex-1 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                      mode === 'register'
-                        ? 'bg-white text-neutral-950 shadow-xs'
-                        : 'text-neutral-500 hover:text-neutral-950'
-                    }`}
-                  >
-                    Register
-                  </button>
-                </div>
-              )}
 
               {mode === 'setup-owner' && (
                 <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 text-xs text-neutral-700 flex items-center justify-between gap-2">
@@ -529,6 +506,42 @@ export function AuthModal({
                     : 'Create Account'}
                 </button>
               </form>
+
+              {(mode === 'login' || mode === 'register') && (
+                <div className="pt-3 border-t border-neutral-100 text-center text-xs text-neutral-600">
+                  {mode === 'login' ? (
+                    <span>
+                      New here?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('register');
+                          setErrorMsg(null);
+                          setInfoMsg(null);
+                        }}
+                        className="font-semibold text-neutral-950 hover:underline"
+                      >
+                        Register
+                      </button>
+                    </span>
+                  ) : (
+                    <span>
+                      Already have an account?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('login');
+                          setErrorMsg(null);
+                          setInfoMsg(null);
+                        }}
+                        className="font-semibold text-neutral-950 hover:underline"
+                      >
+                        Sign In
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>

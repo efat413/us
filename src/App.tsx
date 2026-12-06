@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
-  Award,
-  CheckCircle,
   ChevronDown,
   Edit3,
   Gift,
@@ -52,7 +50,6 @@ export default function App() {
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(() =>
     parseOfferIdFromPath(window.location.pathname),
   );
-  const [bannerIndex, setBannerIndex] = useState(0);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [resetTokenFromUrl, setResetTokenFromUrl] = useState<string | null>(null);
   const [adminDrawerOpen, setAdminDrawerOpen] = useState(false);
@@ -90,15 +87,6 @@ export default function App() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewFeedback, setReviewFeedback] = useState<string | null>(null);
   const [submittingReview, setSubmittingReview] = useState(false);
-
-  const announcements = siteConfig.bannerAnnouncements;
-  useEffect(() => {
-    if (announcements.length <= 1) return;
-    const timer = setInterval(() => {
-      setBannerIndex((prev) => (prev + 1) % announcements.length);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [announcements.length]);
 
   useEffect(() => {
     setLogoImgFailed(false);
@@ -251,61 +239,37 @@ export default function App() {
     return text;
   };
 
-  const currentAnnouncement =
-    announcements[bannerIndex % Math.max(1, announcements.length)] ||
-    'Sarah M. from Texas just won $850 CashApp!';
-
-  const trustIcons = [ShieldCheck, CheckCircle, Users, Award];
-
   return (
     <div className="bg-[#F3F4F6] text-slate-900 selection:bg-red-100 overflow-x-hidden pt-0">
-      {/* Top Bar */}
-      <div className="bg-brand-blue text-white py-2.5 border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 flex flex-wrap justify-between items-center gap-x-6 gap-y-1.5 text-xs md:text-sm font-medium">
-          <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
-            <span className="flex h-2 w-2 rounded-full bg-green-400 animate-pulse shrink-0 mt-1.5 sm:mt-0"></span>
-            <span className="transition-all duration-300 leading-snug break-words">
-              {siteConfig.topBannerPrefix}: {currentAnnouncement}
-            </span>
-          </div>
-          <div className="flex items-center gap-4 md:gap-6 shrink-0 text-[11px] md:text-sm">
-            <span className="flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 md:w-4 md:h-4 text-green-400" /> SECURE SITE
-            </span>
-            <span className="flex items-center gap-1 font-bold">{siteConfig.topBannerBadge}</span>
-          </div>
-        </div>
-      </div>
-
       {/* Navigation */}
       <nav className="bg-white sticky top-0 z-50 shadow-sm border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 h-20 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 min-h-20 py-2 flex items-center justify-between gap-2 sm:gap-4">
           <a
             href="/"
             onClick={(e) => {
               e.preventDefault();
               navigateToHome();
             }}
-            className="flex items-center gap-3 min-w-0"
+            className="flex items-center gap-2 sm:gap-3 min-w-0"
           >
             {siteConfig.logoUrl && !logoImgFailed ? (
               <img
                 src={siteConfig.logoUrl}
                 alt="Logo"
                 onError={() => setLogoImgFailed(true)}
-                className="h-12 w-12 rounded-xl object-cover shadow-md border-2 border-brand-blue shrink-0"
+                className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl object-cover shadow-md border-2 border-brand-blue shrink-0"
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="h-12 w-12 rounded-xl bg-brand-blue text-white flex items-center justify-center shadow-md border-2 border-brand-blue shrink-0">
-                <ShieldCheck className="w-6 h-6" />
+              <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-brand-blue text-white flex items-center justify-center shadow-md border-2 border-brand-blue shrink-0">
+                <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
             )}
             <div className="min-w-0">
-              <h1 className="text-xl md:text-2xl font-black tracking-tight text-brand-blue truncate">
+              <h1 className="text-[15px] sm:text-xl md:text-2xl font-black tracking-tight text-brand-blue leading-tight break-words">
                 {renderBrandWordmark()}
               </h1>
-              <p className="text-[10px] font-bold text-slate-400 tracking-[0.2em] uppercase truncate">
+              <p className="text-[9px] sm:text-[10px] font-bold text-slate-400 tracking-[0.14em] sm:tracking-[0.2em] uppercase leading-tight break-words">
                 {siteConfig.brandTagline}
               </p>
             </div>
@@ -358,22 +322,22 @@ export default function App() {
             <button
               type="button"
               onClick={handleHeaderAction}
-              className="px-4 py-2.5 bg-brand-blue text-white text-xs font-bold rounded-xl hover:bg-brand-red transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 shadow-sm"
+              className="px-2.5 sm:px-4 py-2 sm:py-2.5 bg-brand-blue text-white text-[11px] sm:text-xs font-bold rounded-xl hover:bg-brand-red transition-colors inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 shadow-sm"
             >
               {isAdmin ? (
                 <>
-                  <Settings2 className="w-4 h-4" />
-                  <span>CUSTOMIZE SITE</span>
+                  <Settings2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>CUSTOMIZE</span>
                 </>
               ) : user ? (
                 <>
-                  <UserIcon className="w-4 h-4" />
-                  <span>MY ACCOUNT</span>
+                  <UserIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>ACCOUNT</span>
                 </>
               ) : (
                 <>
-                  <UserIcon className="w-4 h-4" />
-                  <span>SIGN IN / REGISTER</span>
+                  <UserIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>SIGN IN</span>
                 </>
               )}
             </button>
@@ -425,26 +389,6 @@ export default function App() {
                 </button>
               </div>
             )}
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: 0.2 }}
-            className="flex flex-wrap justify-center gap-4 pt-4"
-          >
-            {siteConfig.trustBadges.map((text, i) => {
-              const IconComp = trustIcons[i % trustIcons.length];
-              return (
-                <div
-                  key={i}
-                  className="flex items-center gap-2 px-4 py-2 bg-white rounded-lg shadow-sm border border-slate-200 text-sm font-semibold text-slate-700"
-                >
-                  <IconComp className="w-5 h-5 text-brand-blue" /> {text}
-                </div>
-              );
-            })}
           </motion.div>
         </div>
 

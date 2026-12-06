@@ -20,12 +20,7 @@ export const DEFAULT_SEED_SITE_CONFIG: SiteConfig = {
     'Reward Radar US identifies verified federal unclaimed funds and private giveaways. Claim yours today—all opportunities are 100% free to enter.',
   heroCtaLabel: 'CLAIM REWARD',
   heroImageUrl: '',
-  trustBadges: [
-    'Verified US Offers',
-    '100% Free Entry',
-    '47.6k+ Winners',
-    'SECURE SSL',
-  ],
+  trustBadges: [],
   offersHeading: 'Current Openings',
   offersSubheading: 'Active Today',
   aboutHeading: 'Why Americans Trust Reward Radar.',
