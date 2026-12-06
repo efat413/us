@@ -70,11 +70,14 @@ export default function App() {
     user,
     isAdmin,
     loadingData,
+    hasLoadedContent,
+    contentError,
     siteConfig,
     offers,
     winners,
     reviews,
     faqs,
+    refreshAll,
     upsertReview,
   } = useCms();
 
@@ -198,14 +201,16 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (!hasLoadedContent) return;
     if (selectedOffer) {
       document.title = `${selectedOffer.name} | ${siteConfig.brandName}`;
     } else {
       document.title = `${siteConfig.brandName} | ${siteConfig.brandTagline}`;
     }
-  }, [selectedOffer, siteConfig.brandName, siteConfig.brandTagline]);
+  }, [hasLoadedContent, selectedOffer, siteConfig.brandName, siteConfig.brandTagline]);
 
   useEffect(() => {
+    if (!hasLoadedContent) return;
     const iconHref = siteConfig.faviconUrl || siteConfig.logoUrl || '';
     const updateIconLink = (rel: string) => {
       let linkEl = document.head.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
@@ -223,7 +228,7 @@ export default function App() {
     updateIconLink('icon');
     updateIconLink('shortcut icon');
     updateIconLink('apple-touch-icon');
-  }, [siteConfig.faviconUrl, siteConfig.logoUrl]);
+  }, [hasLoadedContent, siteConfig.faviconUrl, siteConfig.logoUrl]);
 
   const navigateToOffer = (offerId: string) => {
     const targetPath = getOfferPath(offerId);
@@ -334,6 +339,28 @@ export default function App() {
     }
     return text;
   };
+
+  if (!hasLoadedContent) {
+    return (
+      <div className="min-h-screen bg-[#F3F4F6] text-slate-900 flex items-center justify-center p-6">
+        {contentError ? (
+          <div className="max-w-md w-full bg-white rounded-3xl p-8 shadow-xl border border-slate-200 text-center space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">Unable to load site content</h2>
+            <p className="text-sm text-slate-600">{contentError}</p>
+            <button
+              type="button"
+              onClick={() => void refreshAll()}
+              className="px-5 py-2.5 bg-brand-blue text-white text-xs font-bold rounded-xl hover:bg-brand-red transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          <div className="w-8 h-8 border-4 border-slate-300 border-t-brand-blue rounded-full animate-spin" aria-label="Loading" />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="bg-[#F3F4F6] text-slate-900 selection:bg-red-100 overflow-x-hidden pt-0">

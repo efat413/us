@@ -1,19 +1,12 @@
 import {
-  createContext,
   useCallback,
   useContext,
+  createContext,
   useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
-import {
-  DEFAULT_FAQS,
-  DEFAULT_OFFERS,
-  DEFAULT_REVIEWS,
-  DEFAULT_SITE_CONFIG,
-  DEFAULT_WINNERS,
-} from '../data/defaultContent';
 import {
   sanitizeFaq,
   sanitizeOffer,
@@ -42,6 +35,8 @@ interface CmsContextValue {
   ownerEmailHint: string;
   databaseMode: 'cloudflare-d1' | 'local-sqlite';
   loadingData: boolean;
+  hasLoadedContent: boolean;
+  contentError: string | null;
   isDatabaseSeeded: boolean;
   siteConfig: SiteConfig;
   offers: OfferItem[];
@@ -74,6 +69,42 @@ interface CmsContextValue {
   uploadMedia: (dataUrl: string) => Promise<string>;
 }
 
+const EMPTY_SITE_CONFIG: SiteConfig = {
+  brandName: '',
+  brandAccent: '',
+  brandTagline: '',
+  logoUrl: '',
+  faviconUrl: '',
+  topBannerPrefix: '',
+  topBannerBadge: '',
+  bannerAnnouncements: [],
+  heroEyebrow: '',
+  heroTitleLine1: '',
+  heroTitleLine2: '',
+  heroSubtitle: '',
+  heroCtaLabel: '',
+  heroImageUrl: '',
+  trustBadges: [],
+  offersHeading: '',
+  offersSubheading: '',
+  aboutHeading: '',
+  aboutSubheading: '',
+  aboutFeature1Title: '',
+  aboutFeature1Desc: '',
+  aboutFeature2Title: '',
+  aboutFeature2Desc: '',
+  winnersHeading: '',
+  winnersSubheading: '',
+  reviewsHeading: '',
+  reviewsSubheading: '',
+  ratingScore: '',
+  totalReviewsText: '',
+  faqHeading: '',
+  footerDisclaimer: '',
+  footerCopyright: '',
+  footerRegion: '',
+};
+
 const CmsContext = createContext<CmsContextValue | null>(null);
 
 async function apiRequest<T>(
@@ -82,6 +113,8 @@ async function apiRequest<T>(
   token?: string | null,
 ): Promise<T> {
   const headers = new Headers(options.headers);
+  headers.set('Cache-Control', 'no-cache');
+  headers.set('Pragma', 'no-cache');
   if (options.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
@@ -91,6 +124,7 @@ async function apiRequest<T>(
 
   const response = await fetch(path, {
     ...options,
+    cache: 'no-store',
     headers,
   });
 
@@ -110,18 +144,21 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   const [ownerEmailHint, setOwnerEmailHint] = useState('adnan76541ashik@gmail.com');
   const [databaseMode, setDatabaseMode] = useState<'cloudflare-d1' | 'local-sqlite'>('cloudflare-d1');
   const [loadingData, setLoadingData] = useState(true);
+  const [hasLoadedContent, setHasLoadedContent] = useState(false);
+  const [contentError, setContentError] = useState<string | null>(null);
   const [isDatabaseSeeded, setIsDatabaseSeeded] = useState(true);
 
-  const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
-  const [offers, setOffers] = useState<OfferItem[]>(DEFAULT_OFFERS);
-  const [winners, setWinners] = useState<WinnerItem[]>(DEFAULT_WINNERS);
-  const [reviews, setReviews] = useState<ReviewItem[]>(DEFAULT_REVIEWS);
-  const [faqs, setFaqs] = useState<FaqItem[]>(DEFAULT_FAQS);
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(EMPTY_SITE_CONFIG);
+  const [offers, setOffers] = useState<OfferItem[]>([]);
+  const [winners, setWinners] = useState<WinnerItem[]>([]);
+  const [reviews, setReviews] = useState<ReviewItem[]>([]);
+  const [faqs, setFaqs] = useState<FaqItem[]>([]);
 
   const isAdmin = user?.role === 'admin';
 
   const loadSiteContent = useCallback(async (tokenOverride?: string | null) => {
     setLoadingData(true);
+    setContentError(null);
     try {
       const data = await apiRequest<{
         siteConfig: SiteConfig;
@@ -130,26 +167,21 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         reviews: ReviewItem[];
         faqs: FaqItem[];
         isDatabaseSeeded: boolean;
-      }>('/api/content', { method: 'GET' }, tokenOverride);
+      }>(`/api/content?_t=${Date.now()}`, { method: 'GET' }, tokenOverride);
 
       if (data.siteConfig) {
-        setSiteConfig(sanitizeSiteConfig({ ...DEFAULT_SITE_CONFIG, ...data.siteConfig }));
+        setSiteConfig(sanitizeSiteConfig(data.siteConfig));
       }
-      if (Array.isArray(data.offers)) {
-        setOffers(data.offers);
-      }
-      if (Array.isArray(data.winners)) {
-        setWinners(data.winners);
-      }
-      if (Array.isArray(data.reviews)) {
-        setReviews(data.reviews);
-      }
-      if (Array.isArray(data.faqs)) {
-        setFaqs(data.faqs);
-      }
+      setOffers(Array.isArray(data.offers) ? data.offers : []);
+      setWinners(Array.isArray(data.winners) ? data.winners : []);
+      setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+      setFaqs(Array.isArray(data.faqs) ? data.faqs : []);
       setIsDatabaseSeeded(Boolean(data.isDatabaseSeeded));
+      setHasLoadedContent(true);
     } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load site content from database.';
       console.error('Failed to load site content:', err);
+      setContentError(message);
     } finally {
       setLoadingData(false);
     }
@@ -158,30 +190,32 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     const init = async () => {
-      try {
-        const authInfo = await apiRequest<{
-          user: AuthUser | null;
-          needsAdminSetup: boolean;
-          ownerEmailHint?: string;
-          databaseMode?: 'cloudflare-d1' | 'local-sqlite';
-        }>('/api/auth/me', { method: 'GET' }, null);
-        if (!active) return;
-        setUser(authInfo.user ?? null);
-        setNeedsAdminSetup(Boolean(authInfo.needsAdminSetup));
-        if (authInfo.ownerEmailHint) {
-          setOwnerEmailHint(authInfo.ownerEmailHint);
+      const checkAuth = async () => {
+        try {
+          const authInfo = await apiRequest<{
+            user: AuthUser | null;
+            needsAdminSetup: boolean;
+            ownerEmailHint?: string;
+            databaseMode?: 'cloudflare-d1' | 'local-sqlite';
+          }>(`/api/auth/me?_t=${Date.now()}`, { method: 'GET' }, null);
+          if (!active) return;
+          setUser(authInfo.user ?? null);
+          setNeedsAdminSetup(Boolean(authInfo.needsAdminSetup));
+          if (authInfo.ownerEmailHint) {
+            setOwnerEmailHint(authInfo.ownerEmailHint);
+          }
+          if (authInfo.databaseMode) {
+            setDatabaseMode(authInfo.databaseMode);
+          }
+        } catch (err) {
+          console.error('Failed to check auth state:', err);
+        } finally {
+          if (active) {
+            setAuthReady(true);
+          }
         }
-        if (authInfo.databaseMode) {
-          setDatabaseMode(authInfo.databaseMode);
-        }
-      } catch (err) {
-        console.error('Failed to check auth state:', err);
-      } finally {
-        if (active) {
-          setAuthReady(true);
-        }
-      }
-      await loadSiteContent(null);
+      };
+      await Promise.all([checkAuth(), loadSiteContent(null)]);
     };
     void init();
     return () => {
@@ -474,18 +508,22 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       '/api/admin/seed',
       {
         method: 'POST',
-        body: JSON.stringify({
-          siteConfig,
-          offers,
-          winners,
-          reviews,
-          faqs,
-        }),
+        body: JSON.stringify(
+          hasLoadedContent && siteConfig.brandName
+            ? {
+                siteConfig,
+                offers,
+                winners,
+                reviews,
+                faqs,
+              }
+            : {},
+        ),
       },
       authToken,
     );
     await loadSiteContent(authToken);
-  }, [authToken, faqs, loadSiteContent, offers, reviews, siteConfig, winners]);
+  }, [authToken, faqs, hasLoadedContent, loadSiteContent, offers, reviews, siteConfig, winners]);
 
   const grantAdminRole = useCallback(
     async (email: string) => {
@@ -525,6 +563,8 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       ownerEmailHint,
       databaseMode,
       loadingData,
+      hasLoadedContent,
+      contentError,
       isDatabaseSeeded,
       siteConfig,
       offers,
@@ -559,6 +599,8 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       ownerEmailHint,
       databaseMode,
       loadingData,
+      hasLoadedContent,
+      contentError,
       isDatabaseSeeded,
       siteConfig,
       offers,

@@ -152,7 +152,9 @@ function jsonResponse(data: unknown, status = 200): Response {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      Pragma: 'no-cache',
+      Expires: '0',
     },
   });
 }
@@ -453,9 +455,12 @@ export function sanitizeSafeMediaUrl(raw: unknown, maxLen = BLUEPRINT_LIMITS.ima
   return '';
 }
 
-function sanitizeSiteConfigServer(input: unknown): SiteConfig {
+function sanitizeSiteConfigServer(input: unknown, preserveEmptyMedia = false): SiteConfig {
   const raw = (typeof input === 'object' && input !== null ? input : {}) as Partial<SiteConfig>;
-  const merged = sanitizeSiteConfig({ ...DEFAULT_SEED_SITE_CONFIG, ...raw });
+  const base = preserveEmptyMedia
+    ? { ...DEFAULT_SEED_SITE_CONFIG, logoUrl: '', faviconUrl: '', heroImageUrl: '' }
+    : DEFAULT_SEED_SITE_CONFIG;
+  const merged = sanitizeSiteConfig({ ...base, ...raw });
   return {
     ...merged,
     logoUrl: sanitizeSafeMediaUrl(merged.logoUrl, BLUEPRINT_LIMITS.imageUrlMax),
@@ -863,7 +868,7 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
 
   if (!env?.DB) {
     if (method === 'GET' && path === '/api/health') {
-      return jsonResponse({ ok: true, database: 'default-seed-fallback' });
+      return jsonResponse({ ok: false, database: 'unconfigured' }, 503);
     }
     if (method === 'GET' && path === '/api/auth/me') {
       return jsonResponse({
@@ -874,18 +879,8 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
         databaseConfigured: false,
       });
     }
-    if (method === 'GET' && path === '/api/content') {
-      return jsonResponse({
-        siteConfig: DEFAULT_SEED_SITE_CONFIG,
-        offers: DEFAULT_SEED_OFFERS.filter((o) => o.active),
-        winners: DEFAULT_SEED_WINNERS.filter((w) => w.status === 'Verified' || w.status === 'Dispatched'),
-        reviews: DEFAULT_SEED_REVIEWS.filter((r) => r.approved),
-        faqs: DEFAULT_SEED_FAQS.filter((f) => f.active),
-        isDatabaseSeeded: false,
-      });
-    }
     return errorResponse(
-      'Database binding "DB" is not configured. Bind a Cloudflare D1 database named "DB" to enable accounts and CMS writes.',
+      'Database binding "DB" is not configured. Bind a Cloudflare D1 database named "DB" to load and manage site content.',
       503,
     );
   }
@@ -1335,7 +1330,7 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
     let siteConfig = DEFAULT_SEED_SITE_CONFIG;
     if (configRow?.config_json) {
       try {
-        siteConfig = sanitizeSiteConfigServer(JSON.parse(configRow.config_json));
+        siteConfig = sanitizeSiteConfigServer(JSON.parse(configRow.config_json), true);
       } catch {
         siteConfig = DEFAULT_SEED_SITE_CONFIG;
       }

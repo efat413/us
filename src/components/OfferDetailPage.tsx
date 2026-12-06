@@ -276,26 +276,32 @@ export function OfferDetailPage({
 
               <div className="p-5 md:p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-3.5">
                 <h3 className="text-xs font-black uppercase tracking-widest text-brand-blue">
-                  How to Claim Your {offer.amount} Reward
+                  How to Claim Your Reward
                 </h3>
                 <ol className="space-y-3 text-sm text-slate-600">
                   <li className="flex items-start gap-2.5">
                     <span className="w-5 h-5 rounded-full bg-brand-blue text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
                       1
                     </span>
-                    <span>Continue to the official {offer.brand} reward registration page.</span>
+                    <span>
+                      <strong className="font-bold text-slate-800">Get Started:</strong> Visit the official reward or offer registration page.
+                    </span>
                   </li>
                   <li className="flex items-start gap-2.5">
                     <span className="w-5 h-5 rounded-full bg-brand-blue text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
                       2
                     </span>
-                    <span>Enter your US email address and complete the partner verification steps.</span>
+                    <span>
+                      <strong className="font-bold text-slate-800">Complete Verification:</strong> Enter your valid email address and complete the required verification steps.
+                    </span>
                   </li>
                   <li className="flex items-start gap-2.5">
                     <span className="w-5 h-5 rounded-full bg-brand-blue text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
                       3
                     </span>
-                    <span>Receive digital dispatch confirmation within 24–72 hours of completion.</span>
+                    <span>
+                      <strong className="font-bold text-slate-800">Receive Confirmation:</strong> Get your claim confirmation and further instructions once the process is successfully completed.
+                    </span>
                   </li>
                 </ol>
               </div>
