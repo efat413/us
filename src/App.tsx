@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   ChevronDown,
@@ -20,18 +20,49 @@ import { OfferDetailPage } from './components/OfferDetailPage';
 import { OfferVisual } from './components/OfferVisual';
 import { useCms } from './contexts/CmsContext';
 
-function getOfferPath(offerId: string): string {
-  return `/offers/${encodeURIComponent(offerId)}`;
+const RESERVED_ROOT_SEGMENTS = new Set(['api', 'offers', 'assets', 'src']);
+
+function slugifyOfferTitle(title: string): string {
+  return title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[,'’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
-function parseOfferIdFromPath(pathname: string): string | null {
-  const match = pathname.match(/^\/offers\/([^/]+)\/?$/);
-  if (!match) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return match[1];
+function parseOfferKeyFromPath(pathname: string): string | null {
+  const legacyMatch = pathname.match(/^\/offers\/([^/]+)\/?$/);
+  if (legacyMatch) {
+    try {
+      return decodeURIComponent(legacyMatch[1]);
+    } catch {
+      return legacyMatch[1];
+    }
   }
+
+  const rootMatch = pathname.match(/^\/([^/]+)\/?$/);
+  if (!rootMatch) return null;
+
+  let segment = rootMatch[1];
+  try {
+    segment = decodeURIComponent(segment);
+  } catch {
+    // Keep raw segment if malformed
+  }
+
+  const lower = segment.toLowerCase();
+  if (
+    !segment ||
+    RESERVED_ROOT_SEGMENTS.has(lower) ||
+    segment.startsWith('@') ||
+    segment.includes('.')
+  ) {
+    return null;
+  }
+
+  return segment;
 }
 
 export default function App() {
@@ -47,8 +78,8 @@ export default function App() {
     upsertReview,
   } = useCms();
 
-  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(() =>
-    parseOfferIdFromPath(window.location.pathname),
+  const [selectedOfferKey, setSelectedOfferKey] = useState<string | null>(() =>
+    parseOfferKeyFromPath(window.location.pathname),
   );
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [resetTokenFromUrl, setResetTokenFromUrl] = useState<string | null>(null);
@@ -60,7 +91,7 @@ export default function App() {
 
   useEffect(() => {
     const handlePopState = () => {
-      setSelectedOfferId(parseOfferIdFromPath(window.location.pathname));
+      setSelectedOfferKey(parseOfferKeyFromPath(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -96,17 +127,62 @@ export default function App() {
     setHeroImgFailed(false);
   }, [siteConfig.heroImageUrl]);
 
+  const { offerSlugById, offerIdBySlug } = useMemo(() => {
+    const slugById = new Map<string, string>();
+    const idBySlug = new Map<string, string>();
+    const usedSlugs = new Set<string>(RESERVED_ROOT_SEGMENTS);
+
+    for (const offer of offers) {
+      const base = slugifyOfferTitle(offer.name) || offer.id.toLowerCase();
+      let candidate = base;
+      let suffix = 2;
+      while (usedSlugs.has(candidate)) {
+        candidate = `${base}-${suffix}`;
+        suffix += 1;
+      }
+      usedSlugs.add(candidate);
+      slugById.set(offer.id, candidate);
+      idBySlug.set(candidate, offer.id);
+    }
+
+    return { offerSlugById: slugById, offerIdBySlug: idBySlug };
+  }, [offers]);
+
+  const getOfferPath = useCallback(
+    (offerId: string): string => {
+      const slug = offerSlugById.get(offerId);
+      if (slug) {
+        return `/${encodeURIComponent(slug)}`;
+      }
+      const found = offers.find((o) => o.id === offerId);
+      const fallbackSlug = (found ? slugifyOfferTitle(found.name) : '') || offerId;
+      return `/${encodeURIComponent(fallbackSlug)}`;
+    },
+    [offerSlugById, offers],
+  );
+
   const visibleOffers = useMemo(
     () => (isAdmin ? offers : offers.filter((o) => o.active)),
     [isAdmin, offers],
   );
-  const selectedOffer = useMemo(
-    () => (selectedOfferId ? visibleOffers.find((o) => o.id === selectedOfferId) ?? null : null),
-    [selectedOfferId, visibleOffers],
-  );
+  const selectedOffer = useMemo(() => {
+    if (!selectedOfferKey) return null;
+    const normalizedKey = selectedOfferKey.toLowerCase();
+    const matchedId = offerIdBySlug.get(normalizedKey);
+    if (matchedId) {
+      return visibleOffers.find((o) => o.id === matchedId) ?? null;
+    }
+    return (
+      visibleOffers.find(
+        (o) =>
+          o.id === selectedOfferKey ||
+          slugifyOfferTitle(o.name) === normalizedKey,
+      ) ?? null
+    );
+  }, [offerIdBySlug, selectedOfferKey, visibleOffers]);
   const relatedOffers = useMemo(
-    () => visibleOffers.filter((o) => o.id !== selectedOfferId).slice(0, 3),
-    [selectedOfferId, visibleOffers],
+    () => visibleOffers.filter((o) => o.id !== selectedOffer?.id).slice(0, 3),
+    [selectedOffer?.id, visibleOffers],
   );
   const visibleWinners = useMemo(
     () => (isAdmin ? winners : winners.filter((w) => w.status === 'Verified' || w.status === 'Dispatched')),
@@ -134,7 +210,7 @@ export default function App() {
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
-    setSelectedOfferId(offerId);
+    setSelectedOfferKey(offerSlugById.get(offerId) ?? offerId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -143,7 +219,7 @@ export default function App() {
     if (window.location.pathname !== '/' || window.location.hash !== (hash || '')) {
       window.history.pushState({}, '', targetUrl);
     }
-    setSelectedOfferId(null);
+    setSelectedOfferKey(null);
     if (hash) {
       const targetId = hash.replace(/^#/, '');
       setTimeout(() => {
@@ -345,7 +421,7 @@ export default function App() {
         </div>
       </nav>
 
-      {selectedOfferId ? (
+      {selectedOfferKey ? (
         <OfferDetailPage
           offer={selectedOffer}
           relatedOffers={relatedOffers}
