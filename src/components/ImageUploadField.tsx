@@ -241,14 +241,14 @@ export function ImageUploadField({
         onDrop={handleDrop}
         className={`rounded-lg border transition-colors ${
           dragActive
-            ? 'border-neutral-900 bg-neutral-100/70'
+            ? 'border-[#002868] bg-blue-50/50'
             : hasValidPreview
-              ? 'border-neutral-200 bg-white'
-              : 'border-dashed border-neutral-300 bg-neutral-50/40 hover:border-neutral-400'
+              ? 'border-slate-200 bg-white'
+              : 'border-dashed border-slate-300 bg-slate-50/60 hover:border-[#002868]/50'
         }`}
       >
         {hasValidPreview && previewShape === 'wide' && (
-          <div className="border-b border-neutral-100 bg-neutral-50/50 p-2">
+          <div className="border-b border-slate-100 bg-slate-50/70 p-2">
             <img
               src={value}
               alt={`${label} preview`}
@@ -263,7 +263,7 @@ export function ImageUploadField({
           <div className="flex items-center gap-3 min-w-0">
             {hasValidPreview && previewShape !== 'wide' ? (
               <div
-                className={`shrink-0 overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center ${
+                className={`shrink-0 overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center ${
                   previewShape === 'favicon'
                     ? 'w-9 h-9 rounded-md'
                     : previewShape === 'circle'
@@ -282,9 +282,9 @@ export function ImageUploadField({
                 />
               </div>
             ) : (
-              <div className="w-8 h-8 rounded-md bg-neutral-100 text-neutral-500 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-md bg-[#002868]/10 text-[#002868] flex items-center justify-center shrink-0">
                 {uploading ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-neutral-800" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[#002868]" />
                 ) : (
                   <ImagePlus className="w-4 h-4" />
                 )}
@@ -292,14 +292,14 @@ export function ImageUploadField({
             )}
 
             <div className="min-w-0">
-              <p className="text-xs font-medium text-neutral-800 truncate">
+              <p className="text-xs font-medium text-slate-800 truncate">
                 {uploading
                   ? 'Optimizing & uploading...'
                   : hasValidPreview
                     ? 'Active image'
                     : 'Drop an image or upload'}
               </p>
-              <p className="text-[11px] text-neutral-400 truncate">
+              <p className="text-[11px] text-slate-400 truncate">
                 {hasValidPreview
                   ? value
                   : helperText || 'PNG, JPG, WebP, GIF, or ICO'}
@@ -311,7 +311,7 @@ export function ImageUploadField({
             type="button"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            className="px-3 py-1.5 bg-white text-neutral-800 border border-neutral-200 hover:border-neutral-400 hover:text-neutral-950 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+            className="px-3 py-1.5 bg-white text-[#002868] border border-slate-200 hover:border-[#002868] hover:bg-blue-50/40 text-xs font-semibold rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>{value ? 'Replace' : 'Upload'}</span>
@@ -319,7 +319,7 @@ export function ImageUploadField({
         </div>
       </div>
 
-      {uploadError && <p className="text-xs font-medium text-red-600">{uploadError}</p>}
+      {uploadError && <p className="text-xs font-medium text-[#BF0A30]">{uploadError}</p>}
 
       {presets && presets.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -329,10 +329,10 @@ export function ImageUploadField({
               setPreviewFailed(false);
               onChange('');
             }}
-            className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
+            className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors ${
               !value
-                ? 'bg-neutral-900 text-white'
-                : 'bg-neutral-100 text-neutral-600 hover:text-neutral-950 hover:bg-neutral-200/70'
+                ? 'bg-[#002868] text-white'
+                : 'bg-slate-100 text-slate-600 hover:text-[#002868] hover:bg-blue-50'
             }`}
           >
             {emptyLabel}
@@ -345,10 +345,10 @@ export function ImageUploadField({
                 setPreviewFailed(false);
                 onChange(preset.url);
               }}
-              className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
+              className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors ${
                 value === preset.url
-                  ? 'bg-neutral-900 text-white'
-                  : 'bg-neutral-100 text-neutral-600 hover:text-neutral-950 hover:bg-neutral-200/70'
+                  ? 'bg-[#002868] text-white'
+                  : 'bg-slate-100 text-slate-600 hover:text-[#002868] hover:bg-blue-50'
               }`}
             >
               {preset.label}
@@ -367,7 +367,7 @@ export function ImageUploadField({
             onChange(e.target.value);
           }}
           placeholder={placeholder}
-          className="w-full px-3 py-2 text-xs text-neutral-950 bg-white border border-neutral-200 rounded-md placeholder:text-neutral-400 focus:outline-none focus:border-neutral-900 transition-colors font-['JetBrains_Mono',monospace]"
+          className="w-full px-3 py-2 text-xs text-slate-950 bg-white border border-slate-200 rounded-md placeholder:text-slate-400 focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/15 transition-colors font-['JetBrains_Mono',monospace]"
         />
       )}
     </div>

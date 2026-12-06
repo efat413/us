@@ -15,6 +15,8 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldCheck,
+  Sparkles,
   Trash2,
   Trophy,
   UserPlus,
@@ -55,7 +57,7 @@ const EMPTY_OFFER: OfferItem = {
   brand: '',
   url: 'https://',
   amount: '$100',
-  color: '#0A0A0A',
+  color: '#002868',
   image: '',
   desc: '',
   claimed: '1.0k+',
@@ -92,12 +94,12 @@ const EMPTY_FAQ: FaqItem = {
   sortOrder: 10,
 };
 
-const COLOR_SWATCHES = ['#0A0A0A', '#262626', '#525252', '#002868', '#BF0A30'];
+const COLOR_SWATCHES = ['#002868', '#BF0A30', '#0F172A', '#1D4ED8', '#047857'];
 
 const INPUT_CLASS =
-  'w-full px-3 py-2 text-sm text-neutral-950 bg-white border border-neutral-200 rounded-md placeholder:text-neutral-400 focus:outline-none focus:border-neutral-900 focus:ring-1 focus:ring-neutral-900/15 transition-colors';
+  'w-full px-3.5 py-2 text-sm text-slate-950 bg-white border border-slate-200 rounded-lg placeholder:text-slate-400 focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/15 transition-colors';
 
-const LABEL_CLASS = 'block text-xs font-medium text-neutral-600 mb-1.5';
+const LABEL_CLASS = 'block text-xs font-semibold text-slate-600 mb-1.5';
 
 interface EditorSlideOverProps {
   open: boolean;
@@ -125,27 +127,28 @@ function EditorSlideOver({
   return (
     <div className="fixed inset-0 z-60 flex justify-end">
       <div
-        className="fixed inset-0 bg-neutral-950/25 backdrop-blur-[1px] transition-opacity"
+        className="fixed inset-0 bg-[#001438]/35 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
       <form
         onSubmit={onSubmit}
-        className="relative z-10 w-full max-w-lg bg-white h-full border-l border-neutral-200 shadow-2xl flex flex-col"
+        className="relative z-10 w-full max-w-lg bg-white h-full border-l border-slate-200 shadow-2xl flex flex-col"
         role="dialog"
         aria-modal="true"
         aria-label={title}
       >
-        <div className="px-6 py-4 border-b border-neutral-100 flex items-center justify-between gap-4 shrink-0">
+        <div className="h-1 w-full bg-gradient-to-r from-[#002868] via-[#1D4ED8] to-[#BF0A30] shrink-0" />
+        <div className="px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 to-white flex items-center justify-between gap-4 shrink-0">
           <div className="min-w-0">
-            <h3 className="text-base font-semibold text-neutral-950 truncate">{title}</h3>
-            {subtitle && <p className="text-xs text-neutral-500 mt-0.5 truncate">{subtitle}</p>}
+            <h3 className="text-base font-bold text-[#002868] truncate">{title}</h3>
+            {subtitle && <p className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close editor"
-            className="p-1.5 text-neutral-400 hover:text-neutral-950 rounded-md hover:bg-neutral-100 transition-colors shrink-0"
+            className="p-1.5 text-slate-400 hover:text-[#BF0A30] rounded-lg hover:bg-red-50 transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -153,18 +156,18 @@ function EditorSlideOver({
 
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-5">{children}</div>
 
-        <div className="px-6 py-3.5 border-t border-neutral-100 bg-neutral-50/60 flex items-center justify-end gap-2.5 shrink-0">
+        <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/80 flex items-center justify-end gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-2 text-xs font-medium text-neutral-600 hover:text-neutral-950 rounded-md hover:bg-neutral-100 transition-colors"
+            className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-950 rounded-lg hover:bg-slate-200/60 transition-colors"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="px-4 py-2 bg-neutral-950 text-white text-xs font-semibold rounded-md hover:bg-neutral-800 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="px-5 py-2 bg-gradient-to-r from-[#002868] to-[#0B3B8C] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             {saving ? 'Saving...' : submitLabel}
           </button>
@@ -221,6 +224,7 @@ export function AdminPanelDrawer({
   // Draft SiteConfig
   const [configDraft, setConfigDraft] = useState<SiteConfig>(siteConfig);
   const [previewImgFailed, setPreviewImgFailed] = useState(false);
+  const [sidebarLogoFailed, setSidebarLogoFailed] = useState(false);
 
   // Slide-over entity editors (open on demand so list stays clean & uncluttered)
   const [offerEditorOpen, setOfferEditorOpen] = useState(false);
@@ -285,6 +289,10 @@ export function AdminPanelDrawer({
   }, [offerDraft.image]);
 
   useEffect(() => {
+    setSidebarLogoFailed(false);
+  }, [siteConfig.logoUrl]);
+
+  useEffect(() => {
     if (!open || !isAdmin) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -297,6 +305,25 @@ export function AdminPanelDrawer({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, isAdmin, offerEditorOpen, winnerEditorOpen, reviewEditorOpen, faqEditorOpen, onClose]);
+
+  const offerCounts = useMemo(() => {
+    const active = offers.filter((o) => o.active).length;
+    return { all: offers.length, active, hidden: offers.length - active };
+  }, [offers]);
+
+  const winnerCounts = useMemo(() => {
+    return {
+      all: winners.length,
+      Verified: winners.filter((w) => w.status === 'Verified').length,
+      Dispatched: winners.filter((w) => w.status === 'Dispatched').length,
+      Pending: winners.filter((w) => w.status === 'Pending').length,
+    };
+  }, [winners]);
+
+  const reviewCounts = useMemo(() => {
+    const approved = reviews.filter((r) => r.approved).length;
+    return { all: reviews.length, approved, pending: reviews.length - approved };
+  }, [reviews]);
 
   const filteredOffers = useMemo(() => {
     const q = offerQuery.trim().toLowerCase();
@@ -646,13 +673,13 @@ export function AdminPanelDrawer({
   const currentMeta = allTabs.find((t) => t.id === activeTab) || allTabs[0];
 
   const sectionSubtitle: Record<AdminTab, string> = {
-    offers: 'Manage reward cards displayed on the storefront.',
-    hero: 'Wordmark, favicon, hero copy, and banner media.',
-    sections: 'Section headings, footer brand icon, and legal pages.',
+    offers: 'Manage reward cards displayed on your live storefront.',
+    hero: 'Customize your wordmark, favicon, hero copy, and banner media.',
+    sections: 'Update section headings, footer brand icon, and legal copy.',
     winners: 'Curate recipient payouts and dispatch statuses.',
-    reviews: 'Approve submitted reviews or publish verified entries.',
-    faqs: 'Manage questions and answers shown to visitors.',
-    settings: 'Sync catalog snapshots and authorize team admins.',
+    reviews: 'Approve submitted testimonials or publish verified reviews.',
+    faqs: 'Maintain questions and answers shown to visitors.',
+    settings: 'Synchronize snapshots to Cloudflare D1 and authorize team admins.',
   };
 
   const renderPrimaryAction = () => {
@@ -661,7 +688,7 @@ export function AdminPanelDrawer({
         <button
           type="button"
           onClick={openNewOffer}
-          className="px-3.5 py-2 bg-neutral-950 text-white text-xs font-semibold rounded-md hover:bg-neutral-800 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          className="px-4 py-2 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New Offer</span>
@@ -673,7 +700,7 @@ export function AdminPanelDrawer({
         <button
           type="button"
           onClick={openNewWinner}
-          className="px-3.5 py-2 bg-neutral-950 text-white text-xs font-semibold rounded-md hover:bg-neutral-800 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          className="px-4 py-2 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New Winner</span>
@@ -685,7 +712,7 @@ export function AdminPanelDrawer({
         <button
           type="button"
           onClick={openNewReview}
-          className="px-3.5 py-2 bg-neutral-950 text-white text-xs font-semibold rounded-md hover:bg-neutral-800 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          className="px-4 py-2 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New Review</span>
@@ -697,7 +724,7 @@ export function AdminPanelDrawer({
         <button
           type="button"
           onClick={openNewFaq}
-          className="px-3.5 py-2 bg-neutral-950 text-white text-xs font-semibold rounded-md hover:bg-neutral-800 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          className="px-4 py-2 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New FAQ</span>
@@ -707,1334 +734,1456 @@ export function AdminPanelDrawer({
     return null;
   };
 
+  const userInitial = (user?.displayName || user?.email || 'A').charAt(0).toUpperCase();
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-white text-neutral-950 flex flex-col font-['Plus_Jakarta_Sans',sans-serif]"
+      className="fixed inset-0 z-50 bg-[#F8FAFC] text-slate-900 flex flex-col font-['Plus_Jakarta_Sans',sans-serif]"
       role="dialog"
       aria-modal="true"
       aria-label="Admin Dashboard"
     >
-      {/* Top Bar */}
-      <header className="h-14 px-4 sm:px-6 lg:px-8 border-b border-neutral-200/80 bg-white flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 hover:text-neutral-950 transition-colors whitespace-nowrap shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Site</span>
-          </button>
-          <span className="text-neutral-300 text-xs" aria-hidden="true">
-            /
-          </span>
-          <span className="text-sm font-semibold text-neutral-950 truncate">
-            {currentMeta.label}
-          </span>
-        </div>
+      {/* Top Brand Accent Strip */}
+      <div className="h-1 w-full bg-gradient-to-r from-[#002868] via-[#1D4ED8] to-[#BF0A30] shrink-0" />
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => void logout().then(onClose)}
-            className="px-3 py-1.5 text-xs font-medium text-neutral-600 hover:text-neutral-950 rounded-md hover:bg-neutral-100 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Sign Out</span>
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-1.5 text-xs font-semibold text-white bg-neutral-950 rounded-md hover:bg-neutral-800 transition-colors whitespace-nowrap shrink-0"
-          >
-            Done
-          </button>
-        </div>
-      </header>
-
-      {/* Mobile Navigation */}
-      <div className="md:hidden px-4 border-b border-neutral-200/80 bg-white overflow-x-auto shrink-0">
-        <div className="flex items-center gap-4 min-w-max">
-          {allTabs.map((item) => {
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectTab(item.id)}
-                className={`py-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'border-neutral-950 text-neutral-950'
-                    : 'border-transparent text-neutral-500 hover:text-neutral-950'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Main Split */}
+      {/* Main Layout */}
       <div className="flex-1 flex min-h-0">
-        {/* Minimal Left Sidebar */}
-        <aside className="hidden md:flex md:w-56 lg:w-60 shrink-0 flex-col justify-between border-r border-neutral-200/80 bg-[#FAFAFA]">
-          <nav className="p-3 space-y-6 overflow-y-auto" aria-label="Admin sections">
-            {navGroups.map((group) => (
-              <div key={group.group} className="space-y-1">
-                <div className="px-2.5 pb-1 text-[11px] font-medium text-neutral-400">
-                  {group.group}
+        {/* Royal Navy Brand Sidebar */}
+        <aside className="hidden md:flex md:w-64 shrink-0 flex-col justify-between bg-gradient-to-b from-[#002868] via-[#001D4E] to-[#001233] text-white border-r border-[#00163B]">
+          <div className="flex flex-col min-h-0">
+            {/* Brand Lockup */}
+            <div className="px-4 py-4 border-b border-white/10 flex items-center gap-3">
+              {siteConfig.logoUrl && !sidebarLogoFailed ? (
+                <img
+                  src={siteConfig.logoUrl}
+                  alt={siteConfig.brandName}
+                  onError={() => setSidebarLogoFailed(true)}
+                  referrerPolicy="no-referrer"
+                  className="w-9 h-9 rounded-lg object-cover bg-white shadow-md shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-[#BF0A30] to-[#8C0622] text-white flex items-center justify-center shadow-md shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
                 </div>
-                <div className="space-y-0.5">
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    const active = activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleSelectTab(item.id)}
-                        className={`w-full px-2.5 py-2 rounded-md text-[13px] flex items-center justify-between gap-2 transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-white text-neutral-950 font-semibold border border-neutral-200/80 shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
-                            : 'text-neutral-600 font-medium hover:text-neutral-950 hover:bg-neutral-200/40 border border-transparent'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2.5 min-w-0">
-                          <Icon
-                            className={`w-4 h-4 shrink-0 ${
-                              active ? 'text-neutral-950' : 'text-neutral-400'
-                            }`}
-                          />
-                          <span className="truncate">{item.label}</span>
-                        </span>
-                        {item.count !== undefined && (
-                          <span
-                            className={`text-[11px] font-['JetBrains_Mono',monospace] tabular-nums ${
-                              active ? 'text-neutral-600' : 'text-neutral-400'
-                            }`}
-                          >
-                            {item.count}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold tracking-tight text-white truncate">
+                  {siteConfig.brandName || 'Reward Radar US'}
+                </div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-200/75 truncate">
+                  Admin Studio
                 </div>
               </div>
-            ))}
-          </nav>
-
-          <div className="p-3.5 border-t border-neutral-200/70">
-            <div className="text-xs font-medium text-neutral-900 truncate">
-              {user?.displayName || 'Site Owner'}
             </div>
-            <div className="text-[11px] text-neutral-500 truncate mt-0.5">{user?.email}</div>
+
+            {/* Sidebar Navigation */}
+            <nav className="p-3.5 space-y-6 overflow-y-auto" aria-label="Admin sections">
+              {navGroups.map((group) => (
+                <div key={group.group} className="space-y-1.5">
+                  <div className="px-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-blue-200/55">
+                    {group.group}
+                  </div>
+                  <div className="space-y-1">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const active = activeTab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectTab(item.id)}
+                          className={`w-full px-3 py-2 rounded-lg text-[13px] flex items-center justify-between gap-2 transition-all whitespace-nowrap ${
+                            active
+                              ? 'bg-white text-[#002868] font-bold shadow-md shadow-black/15'
+                              : 'text-blue-100/80 font-medium hover:text-white hover:bg-white/10'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <Icon
+                              className={`w-4 h-4 shrink-0 ${
+                                active ? 'text-[#BF0A30]' : 'text-blue-200/75'
+                              }`}
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </span>
+                          {item.count !== undefined && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[11px] font-['JetBrains_Mono',monospace] tabular-nums ${
+                                active
+                                  ? 'bg-[#002868]/10 text-[#002868] font-semibold'
+                                  : 'bg-white/10 text-blue-100/80'
+                              }`}
+                            >
+                              {item.count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </nav>
+          </div>
+
+          {/* Account Footer */}
+          <div className="p-3.5 border-t border-white/10 bg-black/15 flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#BF0A30] to-[#8C0622] text-white text-xs font-bold flex items-center justify-center shrink-0">
+              {userInitial}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold text-white truncate">
+                {user?.displayName || 'Site Owner'}
+              </div>
+              <div className="text-[11px] text-blue-200/70 truncate">{user?.email}</div>
+            </div>
           </div>
         </aside>
 
-        {/* Clean Single-Surface Content Viewport */}
-        <main className="flex-1 overflow-y-auto bg-white">
-          <div className="max-w-5xl mx-auto px-5 sm:px-8 lg:px-10 py-8 space-y-6">
-            {/* Page Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-neutral-100">
-              <div className="space-y-0.5">
-                <h1 className="text-xl font-semibold tracking-tight text-neutral-950">
-                  {currentMeta.label}
-                </h1>
-                <p className="text-xs text-neutral-500">{sectionSubtitle[activeTab]}</p>
-              </div>
-              {renderPrimaryAction()}
+        {/* Right Workspace Column */}
+        <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          {/* Top Bar */}
+          <header className="h-14 px-4 sm:px-6 lg:px-8 border-b border-slate-200/80 bg-white flex items-center justify-between gap-4 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#002868] transition-colors whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Live Site</span>
+              </button>
+              <span className="text-slate-300 text-xs" aria-hidden="true">
+                /
+              </span>
+              <span className="text-sm font-bold text-[#002868] truncate">
+                {currentMeta.label}
+              </span>
             </div>
 
-            {!isDatabaseSeeded && (
-              <div className="px-4 py-2.5 rounded-lg border border-neutral-200 bg-neutral-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <p className="text-xs text-neutral-600">
-                  Starter catalog loaded. Sync this snapshot to your database when ready.
-                </p>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleSeedAll}
-                  className="px-3 py-1.5 bg-white text-neutral-900 border border-neutral-200 hover:border-neutral-400 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 self-start sm:self-auto disabled:opacity-50"
-                >
-                  <Database className="w-3.5 h-3.5" />
-                  <span>Sync to Database</span>
-                </button>
-              </div>
-            )}
-
-            {statusBanner && (
-              <div
-                className={`px-3.5 py-2.5 rounded-md text-xs font-medium flex items-center justify-between gap-3 border ${
-                  statusBanner.type === 'ok'
-                    ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-                    : 'bg-red-50 border-red-200 text-red-900'
-                }`}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void logout().then(onClose)}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 border border-slate-200 hover:text-[#BF0A30] hover:border-red-200 hover:bg-red-50/40 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
-                <span className="flex items-center gap-2">
-                  {statusBanner.type === 'ok' && <Check className="w-3.5 h-3.5 shrink-0 text-emerald-700" />}
-                  <span>{statusBanner.text}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setStatusBanner(null)}
-                  aria-label="Dismiss notification"
-                  className="opacity-60 hover:opacity-100"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sign Out</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-1.5 text-xs font-bold text-white bg-[#002868] hover:bg-[#BF0A30] rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
+              >
+                Done
+              </button>
+            </div>
+          </header>
 
-            {/* OFFERS LIST */}
-            {activeTab === 'offers' && (
-              <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="relative flex-1 max-w-sm">
-                    <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={offerQuery}
-                      onChange={(e) => setOfferQuery(e.target.value)}
-                      placeholder="Search offers..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-neutral-200 rounded-md focus:outline-none focus:border-neutral-900"
-                    />
-                  </div>
-                  <div className="flex items-center gap-1 p-0.5 bg-neutral-100 rounded-md self-start sm:self-auto">
-                    {(['all', 'active', 'hidden'] as const).map((status) => (
-                      <button
-                        key={status}
-                        type="button"
-                        onClick={() => setOfferFilter(status)}
-                        className={`px-2.5 py-1 text-xs font-medium rounded capitalize transition-colors whitespace-nowrap ${
-                          offerFilter === status
-                            ? 'bg-white text-neutral-950 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
-                            : 'text-neutral-500 hover:text-neutral-950'
-                        }`}
-                      >
-                        {status}
-                      </button>
-                    ))}
-                  </div>
+          {/* Mobile Navigation Strip */}
+          <div className="md:hidden px-4 border-b border-slate-200/80 bg-[#002868] text-white overflow-x-auto shrink-0">
+            <div className="flex items-center gap-2 py-2 min-w-max">
+              {allTabs.map((item) => {
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectTab(item.id)}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-white text-[#002868]'
+                        : 'text-blue-100/80 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Main Scrollable Content Viewport */}
+          <main className="flex-1 overflow-y-auto">
+            <div className="max-w-5xl mx-auto px-4 sm:px-8 lg:px-10 py-7 space-y-6">
+              {/* Section Banner Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+                    {currentMeta.label}
+                  </h1>
+                  <p className="text-xs sm:text-sm text-slate-500">{sectionSubtitle[activeTab]}</p>
                 </div>
+                {renderPrimaryAction()}
+              </div>
 
-                {filteredOffers.length === 0 ? (
-                  <div className="border border-dashed border-neutral-200 rounded-lg py-12 px-6 text-center space-y-2.5">
-                    <p className="text-sm font-medium text-neutral-950">No offers found</p>
-                    <p className="text-xs text-neutral-500">
-                      {offerQuery || offerFilter !== 'all'
-                        ? 'Try clearing your search or status filter.'
-                        : 'Create your first reward offer to display it on the site.'}
-                    </p>
-                    <div className="pt-1 flex items-center justify-center gap-2">
-                      {(offerQuery || offerFilter !== 'all') && (
+              {!isDatabaseSeeded && (
+                <div className="px-4 py-3 rounded-xl border border-blue-200/80 bg-gradient-to-r from-blue-50/90 to-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-xs text-[#002868] font-medium">
+                    <Sparkles className="w-4 h-4 text-[#BF0A30] shrink-0" />
+                    <span>
+                      Starter catalog loaded. Sync this snapshot to your database when ready.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleSeedAll}
+                    className="px-3.5 py-1.5 bg-[#002868] text-white hover:bg-[#BF0A30] text-xs font-bold rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 self-start sm:self-auto disabled:opacity-50"
+                  >
+                    <Database className="w-3.5 h-3.5" />
+                    <span>Sync to Database</span>
+                  </button>
+                </div>
+              )}
+
+              {statusBanner && (
+                <div
+                  className={`px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between gap-3 border shadow-xs ${
+                    statusBanner.type === 'ok'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-red-50 border-red-200 text-[#BF0A30]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    {statusBanner.type === 'ok' && (
+                      <Check className="w-4 h-4 shrink-0 text-emerald-600" />
+                    )}
+                    <span>{statusBanner.text}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setStatusBanner(null)}
+                    aria-label="Dismiss notification"
+                    className="opacity-65 hover:opacity-100"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {/* OFFERS LIST */}
+              {activeTab === 'offers' && (
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="relative flex-1 max-w-sm">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={offerQuery}
+                        onChange={(e) => setOfferQuery(e.target.value)}
+                        placeholder="Search offers..."
+                        className="w-full pl-9 pr-3.5 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/10"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start sm:self-auto">
+                      {(['all', 'active', 'hidden'] as const).map((status) => (
                         <button
+                          key={status}
                           type="button"
-                          onClick={() => {
-                            setOfferQuery('');
-                            setOfferFilter('all');
-                          }}
-                          className="px-3 py-1.5 text-xs font-medium border border-neutral-200 text-neutral-700 rounded-md hover:border-neutral-400"
+                          onClick={() => setOfferFilter(status)}
+                          className={`px-3 py-1 text-xs font-semibold rounded-md capitalize transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
+                            offerFilter === status
+                              ? 'bg-white text-[#002868] shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
                         >
-                          Reset Filters
+                          <span>{status}</span>
+                          <span className="text-[11px] font-['JetBrains_Mono',monospace] tabular-nums opacity-70">
+                            {offerCounts[status]}
+                          </span>
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={openNewOffer}
-                        className="px-3 py-1.5 text-xs font-semibold bg-neutral-950 text-white rounded-md hover:bg-neutral-800"
-                      >
-                        Create Offer
-                      </button>
+                      ))}
                     </div>
                   </div>
-                ) : (
-                  <div className="border border-neutral-200/80 rounded-lg divide-y divide-neutral-100 bg-white overflow-hidden">
-                    {filteredOffers.map((offer) => (
-                      <div
-                        key={offer.id}
-                        className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-neutral-50/70 transition-colors"
-                      >
+
+                  {filteredOffers.length === 0 ? (
+                    <div className="bg-white border border-slate-200/80 rounded-xl py-12 px-6 text-center space-y-3 shadow-xs">
+                      <p className="text-sm font-bold text-slate-900">No offers found</p>
+                      <p className="text-xs text-slate-500">
+                        {offerQuery || offerFilter !== 'all'
+                          ? 'Try clearing your search or status filter.'
+                          : 'Create your first reward offer to display it on the site.'}
+                      </p>
+                      <div className="pt-1 flex items-center justify-center gap-2">
+                        {(offerQuery || offerFilter !== 'all') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOfferQuery('');
+                              setOfferFilter('all');
+                            }}
+                            className="px-3.5 py-1.5 text-xs font-semibold border border-slate-200 text-slate-700 rounded-lg hover:border-[#002868] hover:text-[#002868]"
+                          >
+                            Reset Filters
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => openEditOffer(offer)}
-                          className="flex items-center gap-3.5 min-w-0 flex-1 text-left"
+                          onClick={openNewOffer}
+                          className="px-4 py-1.5 text-xs font-bold bg-[#002868] text-white rounded-lg hover:bg-[#BF0A30] transition-colors"
                         >
-                          <div
-                            className="w-9 h-9 rounded-md border border-neutral-200/80 shrink-0 overflow-hidden flex items-center justify-center text-white text-xs font-semibold"
-                            style={{ backgroundColor: offer.color || '#0A0A0A' }}
-                          >
-                            {offer.image ? (
-                              <img
-                                src={offer.image}
-                                alt={offer.name}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              offer.brand.charAt(0).toUpperCase()
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm font-medium text-neutral-950 truncate">
-                              {offer.name}
-                            </div>
-                            <div className="flex items-center gap-1.5 text-xs text-neutral-500 truncate font-['JetBrains_Mono',monospace] tabular-nums mt-0.5">
-                              <span className="font-sans">{offer.brand}</span>
-                              <span aria-hidden="true">·</span>
-                              <span className="text-neutral-700">{offer.amount}</span>
-                              <span aria-hidden="true">·</span>
-                              <span>{offer.claimed}</span>
-                              <span aria-hidden="true">·</span>
-                              <span>#{offer.sortOrder}</span>
-                            </div>
-                          </div>
+                          Create Offer
                         </button>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span
-                            className={`hidden sm:inline-block text-[11px] font-medium mr-1 ${
-                              offer.active ? 'text-[#16A34A]' : 'text-[#D97706]'
-                            }`}
-                          >
-                            {offer.active ? 'Active' : 'Hidden'}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => void handleToggleOfferActive(offer)}
-                            title={offer.active ? 'Hide offer' : 'Show offer'}
-                            aria-label={offer.active ? `Hide ${offer.name}` : `Show ${offer.name}`}
-                            className="p-1.5 text-neutral-400 hover:text-neutral-950 rounded-md hover:bg-neutral-100 transition-colors"
-                          >
-                            {offer.active ? (
-                              <Eye className="w-4 h-4" />
-                            ) : (
-                              <EyeOff className="w-4 h-4" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditOffer(offer)}
-                            aria-label={`Edit ${offer.name}`}
-                            className="p-1.5 text-neutral-400 hover:text-neutral-950 rounded-md hover:bg-neutral-100 transition-colors"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => void handleDeleteOffer(offer.id)}
-                            aria-label={`Delete ${offer.name}`}
-                            className="p-1.5 text-neutral-400 hover:text-red-600 rounded-md hover:bg-red-50 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* WINNERS LIST */}
-            {activeTab === 'winners' && (
-              <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="relative flex-1 max-w-sm">
-                    <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={winnerQuery}
-                      onChange={(e) => setWinnerQuery(e.target.value)}
-                      placeholder="Search winners..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-neutral-200 rounded-md focus:outline-none focus:border-neutral-900"
-                    />
-                  </div>
-                  <div className="flex items-center gap-1 p-0.5 bg-neutral-100 rounded-md self-start sm:self-auto">
-                    {(['all', 'Verified', 'Dispatched', 'Pending'] as const).map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setWinnerFilter(st)}
-                        className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                          winnerFilter === st
-                            ? 'bg-white text-neutral-950 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
-                            : 'text-neutral-500 hover:text-neutral-950'
-                        }`}
-                      >
-                        {st === 'all' ? 'All' : st}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {filteredWinners.length === 0 ? (
-                  <div className="border border-dashed border-neutral-200 rounded-lg py-12 px-6 text-center space-y-2.5">
-                    <p className="text-sm font-medium text-neutral-950">No winner entries found</p>
-                    <p className="text-xs text-neutral-500">
-                      Adjust your search or add a new verified payout entry.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={openNewWinner}
-                      className="px-3 py-1.5 text-xs font-semibold bg-neutral-950 text-white rounded-md hover:bg-neutral-800"
-                    >
-                      Add Winner
-                    </button>
-                  </div>
-                ) : (
-                  <div className="border border-neutral-200/80 rounded-lg divide-y divide-neutral-100 bg-white overflow-hidden">
-                    {filteredWinners.map((w) => (
-                      <div
-                        key={w.id}
-                        className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-neutral-50/70 transition-colors"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => openEditWinner(w)}
-                          className="min-w-0 flex-1 text-left"
-                        >
-                          <div className="text-sm font-medium text-neutral-950 truncate">
-                            {w.name} <span className="text-neutral-400 font-normal">·</span> {w.item}
-                          </div>
-                          <div className="text-xs text-neutral-500 flex items-center gap-1.5 mt-0.5">
-                            <span>{w.location}</span>
-                            <span aria-hidden="true">·</span>
-                            <span
-                              className={
-                                w.status === 'Pending' ? 'text-[#D97706]' : 'text-[#16A34A]'
-                              }
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-slate-200/80 rounded-xl shadow-[0_1px_4px_rgba(0,40,104,0.05)] overflow-hidden">
+                      <div className="hidden sm:grid sm:grid-cols-12 gap-4 px-5 py-2.5 bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        <div className="col-span-6">Offer</div>
+                        <div className="col-span-2">Reward</div>
+                        <div className="col-span-2">Status</div>
+                        <div className="col-span-2 text-right">Actions</div>
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {filteredOffers.map((offer) => (
+                          <div
+                            key={offer.id}
+                            className="px-4 sm:px-5 py-3.5 flex sm:grid sm:grid-cols-12 items-center justify-between gap-4 hover:bg-blue-50/35 transition-colors"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => openEditOffer(offer)}
+                              className="sm:col-span-6 flex items-center gap-3.5 min-w-0 flex-1 text-left"
                             >
-                              {w.status}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-['JetBrains_Mono',monospace] tabular-nums">
-                              #{w.sortOrder}
-                            </span>
+                              <div
+                                className="w-10 h-10 rounded-lg border border-slate-200/80 shrink-0 overflow-hidden flex items-center justify-center text-white text-xs font-bold shadow-xs"
+                                style={{
+                                  background: `linear-gradient(135deg, ${
+                                    BLUEPRINT_LIMITS.hexColorRegex.test(offer.color)
+                                      ? offer.color
+                                      : '#002868'
+                                  } 0%, #0F172A 100%)`,
+                                }}
+                              >
+                                {offer.image ? (
+                                  <img
+                                    src={offer.image}
+                                    alt={offer.name}
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  offer.brand.charAt(0).toUpperCase()
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-sm font-bold text-slate-900 truncate">
+                                  {offer.name}
+                                </div>
+                                <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate mt-0.5">
+                                  <span>{offer.brand}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                                    {offer.claimed}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                                    #{offer.sortOrder}
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+
+                            <div className="hidden sm:flex sm:col-span-2 items-center">
+                              <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-[#002868] border border-blue-200/60 text-xs font-bold font-['JetBrains_Mono',monospace] tabular-nums">
+                                {offer.amount}
+                              </span>
+                            </div>
+
+                            <div className="hidden sm:flex sm:col-span-2 items-center">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold ${
+                                  offer.active
+                                    ? 'bg-emerald-50 text-[#16A34A] border border-emerald-200/70'
+                                    : 'bg-amber-50 text-[#D97706] border border-amber-200/70'
+                                }`}
+                              >
+                                {offer.active ? 'Active' : 'Hidden'}
+                              </span>
+                            </div>
+
+                            <div className="sm:col-span-2 flex items-center justify-end gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => void handleToggleOfferActive(offer)}
+                                title={offer.active ? 'Hide offer' : 'Show offer'}
+                                aria-label={offer.active ? `Hide ${offer.name}` : `Show ${offer.name}`}
+                                className="p-2 text-slate-400 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
+                              >
+                                {offer.active ? (
+                                  <Eye className="w-4 h-4" />
+                                ) : (
+                                  <EyeOff className="w-4 h-4" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditOffer(offer)}
+                                aria-label={`Edit ${offer.name}`}
+                                className="p-2 text-slate-500 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => void handleDeleteOffer(offer.id)}
+                                aria-label={`Delete ${offer.name}`}
+                                className="p-2 text-slate-400 hover:text-[#BF0A30] rounded-lg hover:bg-red-50 transition-colors"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* WINNERS LIST */}
+              {activeTab === 'winners' && (
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="relative flex-1 max-w-sm">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={winnerQuery}
+                        onChange={(e) => setWinnerQuery(e.target.value)}
+                        placeholder="Search winners..."
+                        className="w-full pl-9 pr-3.5 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/10"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start sm:self-auto overflow-x-auto max-w-full">
+                      {(['all', 'Verified', 'Dispatched', 'Pending'] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setWinnerFilter(st)}
+                          className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
+                            winnerFilter === st
+                              ? 'bg-white text-[#002868] shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          <span>{st === 'all' ? 'All' : st}</span>
+                          <span className="text-[11px] font-['JetBrains_Mono',monospace] tabular-nums opacity-70">
+                            {winnerCounts[st]}
+                          </span>
                         </button>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                      ))}
+                    </div>
+                  </div>
+
+                  {filteredWinners.length === 0 ? (
+                    <div className="bg-white border border-slate-200/80 rounded-xl py-12 px-6 text-center space-y-3 shadow-xs">
+                      <p className="text-sm font-bold text-slate-900">No winner entries found</p>
+                      <p className="text-xs text-slate-500">
+                        Adjust your search or add a new verified payout entry.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={openNewWinner}
+                        className="px-4 py-1.5 text-xs font-bold bg-[#002868] text-white rounded-lg hover:bg-[#BF0A30] transition-colors"
+                      >
+                        Add Winner
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-slate-200/80 rounded-xl shadow-[0_1px_4px_rgba(0,40,104,0.05)] divide-y divide-slate-100 overflow-hidden">
+                      {filteredWinners.map((w) => (
+                        <div
+                          key={w.id}
+                          className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-blue-50/35 transition-colors"
+                        >
                           <button
                             type="button"
                             onClick={() => openEditWinner(w)}
-                            aria-label={`Edit ${w.name}`}
-                            className="p-1.5 text-neutral-400 hover:text-neutral-950 rounded-md hover:bg-neutral-100 transition-colors"
+                            className="min-w-0 flex-1 text-left"
                           >
-                            <Pencil className="w-3.5 h-3.5" />
+                            <div className="text-sm font-bold text-slate-900 truncate">
+                              {w.name}{' '}
+                              <span className="text-[#002868] font-semibold">· {w.item}</span>
+                            </div>
+                            <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
+                              <span>{w.location}</span>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                className={`font-semibold ${
+                                  w.status === 'Pending' ? 'text-[#D97706]' : 'text-[#16A34A]'
+                                }`}
+                              >
+                                {w.status}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-['JetBrains_Mono',monospace] tabular-nums">
+                                #{w.sortOrder}
+                              </span>
+                            </div>
                           </button>
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => void handleDeleteWinner(w.id)}
-                            aria-label={`Delete ${w.name}`}
-                            className="p-1.5 text-neutral-400 hover:text-red-600 rounded-md hover:bg-red-50 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* REVIEWS LIST */}
-            {activeTab === 'reviews' && (
-              <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="relative flex-1 max-w-sm">
-                    <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={reviewQuery}
-                      onChange={(e) => setReviewQuery(e.target.value)}
-                      placeholder="Search reviews..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-neutral-200 rounded-md focus:outline-none focus:border-neutral-900"
-                    />
-                  </div>
-                  <div className="flex items-center gap-1 p-0.5 bg-neutral-100 rounded-md self-start sm:self-auto">
-                    {(['all', 'approved', 'pending'] as const).map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setReviewFilter(st)}
-                        className={`px-2.5 py-1 text-xs font-medium rounded capitalize transition-colors whitespace-nowrap ${
-                          reviewFilter === st
-                            ? 'bg-white text-neutral-950 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
-                            : 'text-neutral-500 hover:text-neutral-950'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {filteredReviews.length === 0 ? (
-                  <div className="border border-dashed border-neutral-200 rounded-lg py-12 px-6 text-center space-y-2.5">
-                    <p className="text-sm font-medium text-neutral-950">No reviews match this filter</p>
-                    <p className="text-xs text-neutral-500">
-                      Reviews submitted by users appear here for approval.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={openNewReview}
-                      className="px-3 py-1.5 text-xs font-semibold bg-neutral-950 text-white rounded-md hover:bg-neutral-800"
-                    >
-                      Add Review
-                    </button>
-                  </div>
-                ) : (
-                  <div className="border border-neutral-200/80 rounded-lg divide-y divide-neutral-100 bg-white overflow-hidden">
-                    {filteredReviews.map((rev) => (
-                      <div
-                        key={rev.id}
-                        className="px-4 py-3.5 flex items-start justify-between gap-4 hover:bg-neutral-50/70 transition-colors"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => openEditReview(rev)}
-                          className="min-w-0 flex-1 text-left space-y-1"
-                        >
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
-                            <span className="text-sm font-medium text-neutral-950">{rev.name}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{rev.city}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-['JetBrains_Mono',monospace] tabular-nums">
-                              {rev.rating}/5
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className={rev.approved ? 'text-[#16A34A]' : 'text-[#D97706]'}>
-                              {rev.approved ? 'Approved' : 'Pending'}
-                            </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openEditWinner(w)}
+                              aria-label={`Edit ${w.name}`}
+                              className="p-2 text-slate-500 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void handleDeleteWinner(w.id)}
+                              aria-label={`Delete ${w.name}`}
+                              className="p-2 text-slate-400 hover:text-[#BF0A30] rounded-lg hover:bg-red-50 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
-                          <p className="text-xs text-neutral-600 line-clamp-2">{rev.comment}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* REVIEWS LIST */}
+              {activeTab === 'reviews' && (
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="relative flex-1 max-w-sm">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={reviewQuery}
+                        onChange={(e) => setReviewQuery(e.target.value)}
+                        placeholder="Search reviews..."
+                        className="w-full pl-9 pr-3.5 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/10"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start sm:self-auto">
+                      {(['all', 'approved', 'pending'] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setReviewFilter(st)}
+                          className={`px-3 py-1 text-xs font-semibold rounded-md capitalize transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
+                            reviewFilter === st
+                              ? 'bg-white text-[#002868] shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          <span>{st}</span>
+                          <span className="text-[11px] font-['JetBrains_Mono',monospace] tabular-nums opacity-70">
+                            {reviewCounts[st]}
+                          </span>
                         </button>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => void handleToggleReviewApproved(rev)}
-                            className="px-2.5 py-1 text-xs font-medium text-neutral-700 bg-neutral-100 rounded-md hover:bg-neutral-200/80 whitespace-nowrap transition-colors"
-                          >
-                            {rev.approved ? 'Unapprove' : 'Approve'}
-                          </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {filteredReviews.length === 0 ? (
+                    <div className="bg-white border border-slate-200/80 rounded-xl py-12 px-6 text-center space-y-3 shadow-xs">
+                      <p className="text-sm font-bold text-slate-900">No reviews match this filter</p>
+                      <p className="text-xs text-slate-500">
+                        Reviews submitted by users appear here for approval.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={openNewReview}
+                        className="px-4 py-1.5 text-xs font-bold bg-[#002868] text-white rounded-lg hover:bg-[#BF0A30] transition-colors"
+                      >
+                        Add Review
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-slate-200/80 rounded-xl shadow-[0_1px_4px_rgba(0,40,104,0.05)] divide-y divide-slate-100 overflow-hidden">
+                      {filteredReviews.map((rev) => (
+                        <div
+                          key={rev.id}
+                          className="px-4 sm:px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-blue-50/35 transition-colors"
+                        >
                           <button
                             type="button"
                             onClick={() => openEditReview(rev)}
-                            aria-label={`Edit review by ${rev.name}`}
-                            className="p-1.5 text-neutral-400 hover:text-neutral-950 rounded-md hover:bg-neutral-100 transition-colors"
+                            className="min-w-0 flex-1 text-left space-y-1"
                           >
-                            <Pencil className="w-3.5 h-3.5" />
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                              <span className="text-sm font-bold text-slate-900">{rev.name}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{rev.city}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-['JetBrains_Mono',monospace] tabular-nums font-semibold">
+                                {rev.rating}/5
+                              </span>
+                              <span
+                                className={`font-semibold ${
+                                  rev.approved ? 'text-[#16A34A]' : 'text-[#D97706]'
+                                }`}
+                              >
+                                {rev.approved ? 'Approved' : 'Pending'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 line-clamp-2">{rev.comment}</p>
                           </button>
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => void handleDeleteReview(rev.id)}
-                            aria-label={`Delete review by ${rev.name}`}
-                            className="p-1.5 text-neutral-400 hover:text-red-600 rounded-md hover:bg-red-50 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* FAQS LIST */}
-            {activeTab === 'faqs' && (
-              <div className="space-y-4">
-                <div className="relative max-w-sm">
-                  <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={faqQuery}
-                    onChange={(e) => setFaqQuery(e.target.value)}
-                    placeholder="Search FAQs..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-neutral-200 rounded-md focus:outline-none focus:border-neutral-900"
-                  />
-                </div>
-
-                {filteredFaqs.length === 0 ? (
-                  <div className="border border-dashed border-neutral-200 rounded-lg py-12 px-6 text-center space-y-2.5">
-                    <p className="text-sm font-medium text-neutral-950">No FAQs found</p>
-                    <p className="text-xs text-neutral-500">
-                      Add a frequently asked question for visitors.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={openNewFaq}
-                      className="px-3 py-1.5 text-xs font-semibold bg-neutral-950 text-white rounded-md hover:bg-neutral-800"
-                    >
-                      Add FAQ
-                    </button>
-                  </div>
-                ) : (
-                  <div className="border border-neutral-200/80 rounded-lg divide-y divide-neutral-100 bg-white overflow-hidden">
-                    {filteredFaqs.map((faq) => (
-                      <div
-                        key={faq.id}
-                        className="px-4 py-3.5 flex items-start justify-between gap-4 hover:bg-neutral-50/70 transition-colors"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => openEditFaq(faq)}
-                          className="min-w-0 flex-1 text-left space-y-1"
-                        >
-                          <div className="text-sm font-medium text-neutral-950">{faq.question}</div>
-                          <p className="text-xs text-neutral-500 line-clamp-2">{faq.answer}</p>
-                          <div className="text-[11px] text-neutral-400 flex items-center gap-1.5 font-['JetBrains_Mono',monospace] tabular-nums">
-                            <span>#{faq.sortOrder}</span>
-                            <span aria-hidden="true">·</span>
-                            <span
-                              className={`font-sans ${
-                                faq.active ? 'text-[#16A34A]' : 'text-[#D97706]'
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void handleToggleReviewApproved(rev)}
+                              className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors ${
+                                rev.approved
+                                  ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                  : 'bg-[#002868] text-white hover:bg-[#BF0A30]'
                               }`}
                             >
-                              {faq.active ? 'Visible' : 'Hidden'}
-                            </span>
+                              {rev.approved ? 'Unapprove' : 'Approve'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditReview(rev)}
+                              aria-label={`Edit review by ${rev.name}`}
+                              className="p-2 text-slate-500 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void handleDeleteReview(rev.id)}
+                              aria-label={`Delete review by ${rev.name}`}
+                              className="p-2 text-slate-400 hover:text-[#BF0A30] rounded-lg hover:bg-red-50 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
-                        </button>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => void handleToggleFaqActive(faq)}
-                            aria-label={faq.active ? `Hide FAQ ${faq.question}` : `Show FAQ ${faq.question}`}
-                            className="p-1.5 text-neutral-400 hover:text-neutral-950 rounded-md hover:bg-neutral-100 transition-colors"
-                          >
-                            {faq.active ? (
-                              <Eye className="w-4 h-4" />
-                            ) : (
-                              <EyeOff className="w-4 h-4" />
-                            )}
-                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* FAQS LIST */}
+              {activeTab === 'faqs' && (
+                <div className="space-y-4">
+                  <div className="relative max-w-sm">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={faqQuery}
+                      onChange={(e) => setFaqQuery(e.target.value)}
+                      placeholder="Search FAQs..."
+                      className="w-full pl-9 pr-3.5 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/10"
+                    />
+                  </div>
+
+                  {filteredFaqs.length === 0 ? (
+                    <div className="bg-white border border-slate-200/80 rounded-xl py-12 px-6 text-center space-y-3 shadow-xs">
+                      <p className="text-sm font-bold text-slate-900">No FAQs found</p>
+                      <p className="text-xs text-slate-500">
+                        Add a frequently asked question for visitors.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={openNewFaq}
+                        className="px-4 py-1.5 text-xs font-bold bg-[#002868] text-white rounded-lg hover:bg-[#BF0A30] transition-colors"
+                      >
+                        Add FAQ
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-slate-200/80 rounded-xl shadow-[0_1px_4px_rgba(0,40,104,0.05)] divide-y divide-slate-100 overflow-hidden">
+                      {filteredFaqs.map((faq) => (
+                        <div
+                          key={faq.id}
+                          className="px-4 sm:px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-blue-50/35 transition-colors"
+                        >
                           <button
                             type="button"
                             onClick={() => openEditFaq(faq)}
-                            aria-label={`Edit FAQ ${faq.question}`}
-                            className="p-1.5 text-neutral-400 hover:text-neutral-950 rounded-md hover:bg-neutral-100 transition-colors"
+                            className="min-w-0 flex-1 text-left space-y-1"
                           >
-                            <Pencil className="w-3.5 h-3.5" />
+                            <div className="text-sm font-bold text-slate-900">{faq.question}</div>
+                            <p className="text-xs text-slate-600 line-clamp-2">{faq.answer}</p>
+                            <div className="text-[11px] text-slate-400 flex items-center gap-2 font-['JetBrains_Mono',monospace] tabular-nums">
+                              <span>#{faq.sortOrder}</span>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                className={`font-sans font-semibold ${
+                                  faq.active ? 'text-[#16A34A]' : 'text-[#D97706]'
+                                }`}
+                              >
+                                {faq.active ? 'Visible' : 'Hidden'}
+                              </span>
+                            </div>
                           </button>
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => void handleDeleteFaq(faq.id)}
-                            aria-label={`Delete FAQ ${faq.question}`}
-                            className="p-1.5 text-neutral-400 hover:text-red-600 rounded-md hover:bg-red-50 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void handleToggleFaqActive(faq)}
+                              aria-label={faq.active ? `Hide FAQ ${faq.question}` : `Show FAQ ${faq.question}`}
+                              className="p-2 text-slate-400 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
+                            >
+                              {faq.active ? (
+                                <Eye className="w-4 h-4" />
+                              ) : (
+                                <EyeOff className="w-4 h-4" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditFaq(faq)}
+                              aria-label={`Edit FAQ ${faq.question}`}
+                              className="p-2 text-slate-500 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void handleDeleteFaq(faq.id)}
+                              aria-label={`Delete FAQ ${faq.question}`}
+                              className="p-2 text-slate-400 hover:text-[#BF0A30] rounded-lg hover:bg-red-50 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* HERO & BRAND TAB */}
+              {activeTab === 'hero' && (
+                <form onSubmit={handleSaveConfig} className="max-w-3xl space-y-6">
+                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
+                    <div className="pb-3 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-[#002868]">Brand Identity</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Site name, browser icon, and brand visual assets.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Brand Name</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.brandNameMax}
+                          value={configDraft.brandName}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, brandName: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+                      <div>
+                        <label className={LABEL_CLASS}>Brand Highlight Word</label>
+                        <input
+                          type="text"
+                          maxLength={BLUEPRINT_LIMITS.brandAccentMax}
+                          value={configDraft.brandAccent}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, brandAccent: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className={LABEL_CLASS}>Brand Tagline</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.brandTaglineMax}
+                          value={configDraft.brandTagline}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, brandTagline: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
 
-            {/* HERO & BRAND TAB */}
-            {activeTab === 'hero' && (
-              <form onSubmit={handleSaveConfig} className="max-w-3xl space-y-8">
-                <section className="space-y-4">
-                  <div>
-                    <h2 className="text-sm font-semibold text-neutral-950">Brand Identity</h2>
-                    <p className="text-xs text-neutral-500 mt-0.5">
-                      Site name, browser icon, and brand assets.
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className={LABEL_CLASS}>Brand Name</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.brandNameMax}
-                        value={configDraft.brandName}
-                        onChange={(e) => setConfigDraft({ ...configDraft, brandName: e.target.value })}
-                        className={INPUT_CLASS}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                      <ImageUploadField
+                        label="Site Logo"
+                        value={configDraft.logoUrl}
+                        onChange={(nextUrl) => setConfigDraft({ ...configDraft, logoUrl: nextUrl })}
+                        onUpload={uploadMedia}
+                        maxDimension={512}
+                        preserveTransparency
+                        previewShape="square"
+                        helperText="Square logo (PNG, WebP, JPG)"
                       />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Brand Highlight Word</label>
-                      <input
-                        type="text"
-                        maxLength={BLUEPRINT_LIMITS.brandAccentMax}
-                        value={configDraft.brandAccent}
-                        onChange={(e) => setConfigDraft({ ...configDraft, brandAccent: e.target.value })}
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className={LABEL_CLASS}>Brand Tagline</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.brandTaglineMax}
-                        value={configDraft.brandTagline}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, brandTagline: e.target.value })
+                      <ImageUploadField
+                        label="Browser Favicon"
+                        value={configDraft.faviconUrl}
+                        onChange={(nextUrl) =>
+                          setConfigDraft({ ...configDraft, faviconUrl: nextUrl })
                         }
-                        className={INPUT_CLASS}
+                        onUpload={uploadMedia}
+                        maxDimension={128}
+                        preserveTransparency
+                        previewShape="favicon"
+                        helperText="Browser tab icon (ICO, PNG — 32×32)"
                       />
                     </div>
-                  </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                     <ImageUploadField
-                      label="Site Logo"
-                      value={configDraft.logoUrl}
-                      onChange={(nextUrl) => setConfigDraft({ ...configDraft, logoUrl: nextUrl })}
+                      label="Footer Brand Icon (optional — next to footer brand name)"
+                      value={configDraft.footerIconUrl}
+                      onChange={(nextUrl) =>
+                        setConfigDraft({ ...configDraft, footerIconUrl: nextUrl })
+                      }
                       onUpload={uploadMedia}
-                      maxDimension={512}
+                      maxDimension={256}
                       preserveTransparency
                       previewShape="square"
-                      helperText="Square logo (PNG, WebP, JPG)"
+                      helperText="Custom image beside the footer brand name (leave empty to hide)"
                     />
+                  </section>
+
+                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
+                    <div className="pb-3 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-[#002868]">Hero Copy & Banner</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Primary headline, action button, and optional showcase image.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Hero Eyebrow</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.heroEyebrowMax}
+                          value={configDraft.heroEyebrow}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, heroEyebrow: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Primary Button Label</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.heroCtaLabelMax}
+                          value={configDraft.heroCtaLabel}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, heroCtaLabel: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Headline Line 1</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.heroTitleMax}
+                          value={configDraft.heroTitleLine1}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, heroTitleLine1: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Headline Line 2</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.heroTitleMax}
+                          value={configDraft.heroTitleLine2}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, heroTitleLine2: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className={LABEL_CLASS}>Hero Subtitle</label>
+                      <textarea
+                        required
+                        rows={3}
+                        maxLength={BLUEPRINT_LIMITS.heroSubtitleMax}
+                        value={configDraft.heroSubtitle}
+                        onChange={(e) =>
+                          setConfigDraft({ ...configDraft, heroSubtitle: e.target.value })
+                        }
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+
                     <ImageUploadField
-                      label="Browser Favicon"
-                      value={configDraft.faviconUrl}
-                      onChange={(nextUrl) => setConfigDraft({ ...configDraft, faviconUrl: nextUrl })}
+                      label="Hero Banner Image (optional — 16:9 recommended)"
+                      value={configDraft.heroImageUrl}
+                      onChange={(nextUrl) =>
+                        setConfigDraft({ ...configDraft, heroImageUrl: nextUrl })
+                      }
                       onUpload={uploadMedia}
-                      maxDimension={128}
-                      preserveTransparency
-                      previewShape="favicon"
-                      helperText="Browser tab icon (ICO, PNG — 32×32)"
+                      maxDimension={1600}
+                      previewShape="wide"
+                      presets={PRESET_IMAGES}
+                      emptyLabel="No Banner"
+                      helperText="Upload a wide hero banner or choose a preset"
                     />
-                  </div>
+                  </section>
 
-                  <ImageUploadField
-                    label="Footer Brand Icon (optional — next to footer brand name)"
-                    value={configDraft.footerIconUrl}
-                    onChange={(nextUrl) => setConfigDraft({ ...configDraft, footerIconUrl: nextUrl })}
-                    onUpload={uploadMedia}
-                    maxDimension={256}
-                    preserveTransparency
-                    previewShape="square"
-                    helperText="Custom image beside the footer brand name (leave empty to hide)"
-                  />
-                </section>
-
-                <section className="border-t border-neutral-100 pt-8 space-y-4">
-                  <div>
-                    <h2 className="text-sm font-semibold text-neutral-950">Hero Copy & Banner</h2>
-                    <p className="text-xs text-neutral-500 mt-0.5">
-                      Primary headline, action label, and optional showcase image.
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className={LABEL_CLASS}>Hero Eyebrow</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.heroEyebrowMax}
-                        value={configDraft.heroEyebrow}
-                        onChange={(e) => setConfigDraft({ ...configDraft, heroEyebrow: e.target.value })}
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Primary Button Label</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.heroCtaLabelMax}
-                        value={configDraft.heroCtaLabel}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, heroCtaLabel: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Headline Line 1</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.heroTitleMax}
-                        value={configDraft.heroTitleLine1}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, heroTitleLine1: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Headline Line 2</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.heroTitleMax}
-                        value={configDraft.heroTitleLine2}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, heroTitleLine2: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className={LABEL_CLASS}>Hero Subtitle</label>
-                    <textarea
-                      required
-                      rows={3}
-                      maxLength={BLUEPRINT_LIMITS.heroSubtitleMax}
-                      value={configDraft.heroSubtitle}
-                      onChange={(e) =>
-                        setConfigDraft({ ...configDraft, heroSubtitle: e.target.value })
-                      }
-                      className={INPUT_CLASS}
-                    />
-                  </div>
-
-                  <ImageUploadField
-                    label="Hero Banner Image (optional — 16:9 recommended)"
-                    value={configDraft.heroImageUrl}
-                    onChange={(nextUrl) => setConfigDraft({ ...configDraft, heroImageUrl: nextUrl })}
-                    onUpload={uploadMedia}
-                    maxDimension={1600}
-                    previewShape="wide"
-                    presets={PRESET_IMAGES}
-                    emptyLabel="No Banner"
-                    helperText="Upload a wide hero banner or choose a preset"
-                  />
-                </section>
-
-                <div className="border-t border-neutral-100 pt-5 flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="px-5 py-2 bg-neutral-950 text-white text-xs font-semibold rounded-md hover:bg-neutral-800 transition-colors disabled:opacity-50"
-                  >
-                    {saving ? 'Saving...' : 'Save Brand & Hero Changes'}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {/* SECTIONS & FOOTER TAB */}
-            {activeTab === 'sections' && (
-              <form onSubmit={handleSaveConfig} className="max-w-3xl space-y-8">
-                <section className="space-y-4">
-                  <div>
-                    <h2 className="text-sm font-semibold text-neutral-950">
-                      Offers & About Sections
-                    </h2>
-                    <p className="text-xs text-neutral-500 mt-0.5">
-                      Titles and verification pillars displayed on the homepage.
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className={LABEL_CLASS}>Offers Heading</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.headingMax}
-                        value={configDraft.offersHeading}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, offersHeading: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Offers Subheading</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.subheadingMax}
-                        value={configDraft.offersSubheading}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, offersSubheading: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>About Heading</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.longHeadingMax}
-                        value={configDraft.aboutHeading}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, aboutHeading: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>About Subheading</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.longSubheadingMax}
-                        value={configDraft.aboutSubheading}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, aboutSubheading: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Pillar 1 Title</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.headingMax}
-                        value={configDraft.aboutFeature1Title}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, aboutFeature1Title: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Pillar 1 Description</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.featureDescMax}
-                        value={configDraft.aboutFeature1Desc}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, aboutFeature1Desc: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Pillar 2 Title</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.headingMax}
-                        value={configDraft.aboutFeature2Title}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, aboutFeature2Title: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Pillar 2 Description</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.featureDescMax}
-                        value={configDraft.aboutFeature2Desc}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, aboutFeature2Desc: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                  </div>
-                </section>
-
-                <section className="border-t border-neutral-100 pt-8 space-y-4">
-                  <h2 className="text-sm font-semibold text-neutral-950">
-                    Winners, Reviews & FAQ Headings
-                  </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className={LABEL_CLASS}>Winners Heading</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.headingMax}
-                        value={configDraft.winnersHeading}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, winnersHeading: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Winners Subheading</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.subheadingMax}
-                        value={configDraft.winnersSubheading}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, winnersSubheading: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Reviews Heading</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.headingMax}
-                        value={configDraft.reviewsHeading}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, reviewsHeading: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Reviews Subheading</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.subheadingMax}
-                        value={configDraft.reviewsSubheading}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, reviewsSubheading: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Displayed Rating Score</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.ratingScoreMax}
-                        value={configDraft.ratingScore}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, ratingScore: e.target.value })
-                        }
-                        className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Total Reviews Summary</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.totalReviewsTextMax}
-                        value={configDraft.totalReviewsText}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, totalReviewsText: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>FAQ Section Heading</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.longHeadingMax}
-                        value={configDraft.faqHeading}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, faqHeading: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Footer Region Label</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.footerRegionMax}
-                        value={configDraft.footerRegion}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, footerRegion: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                  </div>
-                </section>
-
-                <section className="border-t border-neutral-100 pt-8 space-y-5">
-                  <div>
-                    <h2 className="text-sm font-semibold text-neutral-950">
-                      Footer Branding & Legal Copy
-                    </h2>
-                    <p className="text-xs text-neutral-500 mt-0.5">
-                      Customize footer icon, disclaimers, copyright, and legal modal/link targets.
-                    </p>
-                  </div>
-
-                  <ImageUploadField
-                    label="Footer Brand Icon (next to brand name)"
-                    value={configDraft.footerIconUrl}
-                    onChange={(nextUrl) =>
-                      setConfigDraft({ ...configDraft, footerIconUrl: nextUrl })
-                    }
-                    onUpload={uploadMedia}
-                    maxDimension={256}
-                    preserveTransparency
-                    previewShape="square"
-                    helperText="Separate icon shown beside the footer brand name (PNG, WebP, JPG, ICO)"
-                  />
-
-                  <div>
-                    <label className={LABEL_CLASS}>Footer Disclaimer</label>
-                    <textarea
-                      required
-                      rows={3}
-                      maxLength={BLUEPRINT_LIMITS.footerDisclaimerMax}
-                      value={configDraft.footerDisclaimer}
-                      onChange={(e) =>
-                        setConfigDraft({ ...configDraft, footerDisclaimer: e.target.value })
-                      }
-                      className={INPUT_CLASS}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className={LABEL_CLASS}>Footer Copyright</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.footerCopyrightMax}
-                        value={configDraft.footerCopyright}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, footerCopyright: e.target.value })
-                        }
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={LABEL_CLASS}>Legal Column Heading</label>
-                      <input
-                        type="text"
-                        required
-                        maxLength={BLUEPRINT_LIMITS.legalHeadingMax}
-                        value={configDraft.footerLinksHeading}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, footerLinksHeading: e.target.value })
-                        }
-                        placeholder="Legal & Account"
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="border-t border-neutral-100 pt-6 grid grid-cols-1 md:grid-cols-2 gap-8">
-                    <div className="space-y-3">
-                      <h3 className="text-xs font-semibold text-neutral-950">Privacy Policy</h3>
-                      <div>
-                        <label className={LABEL_CLASS}>Link Label</label>
-                        <input
-                          type="text"
-                          required
-                          maxLength={BLUEPRINT_LIMITS.legalLabelMax}
-                          value={configDraft.privacyPolicyLabel}
-                          onChange={(e) =>
-                            setConfigDraft({
-                              ...configDraft,
-                              privacyPolicyLabel: e.target.value,
-                            })
-                          }
-                          placeholder="Privacy Policy"
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>
-                          Custom URL (optional — blank opens modal)
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={BLUEPRINT_LIMITS.urlMax}
-                          value={configDraft.privacyPolicyUrl}
-                          onChange={(e) =>
-                            setConfigDraft({
-                              ...configDraft,
-                              privacyPolicyUrl: e.target.value,
-                            })
-                          }
-                          placeholder="https://... or leave blank"
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Privacy Policy Content</label>
-                        <textarea
-                          rows={4}
-                          maxLength={BLUEPRINT_LIMITS.legalContentMax}
-                          value={configDraft.privacyPolicyContent}
-                          onChange={(e) =>
-                            setConfigDraft({
-                              ...configDraft,
-                              privacyPolicyContent: e.target.value,
-                            })
-                          }
-                          placeholder="Enter your privacy policy text..."
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-3">
-                      <h3 className="text-xs font-semibold text-neutral-950">Terms of Service</h3>
-                      <div>
-                        <label className={LABEL_CLASS}>Link Label</label>
-                        <input
-                          type="text"
-                          required
-                          maxLength={BLUEPRINT_LIMITS.legalLabelMax}
-                          value={configDraft.termsOfServiceLabel}
-                          onChange={(e) =>
-                            setConfigDraft({
-                              ...configDraft,
-                              termsOfServiceLabel: e.target.value,
-                            })
-                          }
-                          placeholder="Terms of Service"
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>
-                          Custom URL (optional — blank opens modal)
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={BLUEPRINT_LIMITS.urlMax}
-                          value={configDraft.termsOfServiceUrl}
-                          onChange={(e) =>
-                            setConfigDraft({
-                              ...configDraft,
-                              termsOfServiceUrl: e.target.value,
-                            })
-                          }
-                          placeholder="https://... or leave blank"
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Terms of Service Content</label>
-                        <textarea
-                          rows={4}
-                          maxLength={BLUEPRINT_LIMITS.legalContentMax}
-                          value={configDraft.termsOfServiceContent}
-                          onChange={(e) =>
-                            setConfigDraft({
-                              ...configDraft,
-                              termsOfServiceContent: e.target.value,
-                            })
-                          }
-                          placeholder="Enter your terms of service text..."
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </section>
-
-                <div className="border-t border-neutral-100 pt-5 flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="px-5 py-2 bg-neutral-950 text-white text-xs font-semibold rounded-md hover:bg-neutral-800 transition-colors disabled:opacity-50"
-                  >
-                    {saving ? 'Saving...' : 'Save Section & Footer Copy'}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {/* DATABASE & ACCESS TAB */}
-            {activeTab === 'settings' && (
-              <div className="max-w-2xl space-y-8">
-                <section className="space-y-3">
-                  <h2 className="text-sm font-semibold text-neutral-950">
-                    Cloudflare D1 Synchronization
-                  </h2>
-                  <p className="text-xs text-neutral-600 leading-relaxed">
-                    {databaseMode === 'cloudflare-d1'
-                      ? 'Connected to Cloudflare D1. All favicon, logo, offer, winner, review, and FAQ updates are pulled from and written directly to D1.'
-                      : 'Currently running on the local SQLite fallback (`.data/local-d1.sqlite`) because `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_D1_DATABASE_ID` are not configured in the server environment. Add those environment variables to connect this preview directly to your Cloudflare D1 database.'}
-                  </p>
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={handleSeedAll}
-                      className="px-4 py-2 bg-neutral-950 text-white text-xs font-semibold rounded-md hover:bg-neutral-800 inline-flex items-center gap-2 disabled:opacity-50"
-                    >
-                      <Database className="w-3.5 h-3.5" />
-                      <span>
-                        {databaseMode === 'cloudflare-d1'
-                          ? 'Sync Snapshot to Cloudflare D1'
-                          : 'Sync Snapshot to Database'}
-                      </span>
-                    </button>
-                  </div>
-                </section>
-
-                <form
-                  onSubmit={handleGrantAdmin}
-                  className="border-t border-neutral-100 pt-8 space-y-4"
-                >
-                  <div className="flex items-center gap-2">
-                    <UserPlus className="w-4 h-4 text-neutral-700" />
-                    <h2 className="text-sm font-semibold text-neutral-950">
-                      Authorize Additional Admin
-                    </h2>
-                  </div>
-                  <p className="text-xs text-neutral-500">
-                    Signed in as{' '}
-                    <span className="font-['JetBrains_Mono',monospace] font-medium text-neutral-900">
-                      {user?.email}
-                    </span>
-                    . Enter the email of an existing registered user to grant customization access.
-                  </p>
-                  <div className="flex flex-col sm:flex-row gap-2.5">
-                    <input
-                      type="email"
-                      required
-                      value={newAdminEmail}
-                      onChange={(e) => setNewAdminEmail(e.target.value)}
-                      placeholder="user@example.com"
-                      className={`${INPUT_CLASS} flex-1`}
-                    />
+                  <div className="flex justify-end">
                     <button
                       type="submit"
                       disabled={saving}
-                      className="px-4 py-2 bg-neutral-950 text-white text-xs font-semibold rounded-md hover:bg-neutral-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+                      className="px-6 py-2.5 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-50"
                     >
-                      Grant Access
+                      {saving ? 'Saving...' : 'Save Brand & Hero Changes'}
                     </button>
                   </div>
                 </form>
-              </div>
-            )}
-          </div>
-        </main>
+              )}
+
+              {/* SECTIONS & FOOTER TAB */}
+              {activeTab === 'sections' && (
+                <form onSubmit={handleSaveConfig} className="max-w-3xl space-y-6">
+                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
+                    <div className="pb-3 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-[#002868]">
+                        Offers & About Sections
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Titles and verification pillars displayed on the homepage.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Offers Heading</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.headingMax}
+                          value={configDraft.offersHeading}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, offersHeading: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Offers Subheading</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.subheadingMax}
+                          value={configDraft.offersSubheading}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, offersSubheading: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>About Heading</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.longHeadingMax}
+                          value={configDraft.aboutHeading}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, aboutHeading: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>About Subheading</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.longSubheadingMax}
+                          value={configDraft.aboutSubheading}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, aboutSubheading: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Pillar 1 Title</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.headingMax}
+                          value={configDraft.aboutFeature1Title}
+                          onChange={(e) =>
+                            setConfigDraft({
+                              ...configDraft,
+                              aboutFeature1Title: e.target.value,
+                            })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Pillar 1 Description</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.featureDescMax}
+                          value={configDraft.aboutFeature1Desc}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, aboutFeature1Desc: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Pillar 2 Title</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.headingMax}
+                          value={configDraft.aboutFeature2Title}
+                          onChange={(e) =>
+                            setConfigDraft({
+                              ...configDraft,
+                              aboutFeature2Title: e.target.value,
+                            })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Pillar 2 Description</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.featureDescMax}
+                          value={configDraft.aboutFeature2Desc}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, aboutFeature2Desc: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
+                    <div className="pb-3 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-[#002868]">
+                        Winners, Reviews & FAQ Headings
+                      </h2>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Winners Heading</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.headingMax}
+                          value={configDraft.winnersHeading}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, winnersHeading: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Winners Subheading</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.subheadingMax}
+                          value={configDraft.winnersSubheading}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, winnersSubheading: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Reviews Heading</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.headingMax}
+                          value={configDraft.reviewsHeading}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, reviewsHeading: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Reviews Subheading</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.subheadingMax}
+                          value={configDraft.reviewsSubheading}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, reviewsSubheading: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Displayed Rating Score</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.ratingScoreMax}
+                          value={configDraft.ratingScore}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, ratingScore: e.target.value })
+                          }
+                          className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Total Reviews Summary</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.totalReviewsTextMax}
+                          value={configDraft.totalReviewsText}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, totalReviewsText: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>FAQ Section Heading</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.longHeadingMax}
+                          value={configDraft.faqHeading}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, faqHeading: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Footer Region Label</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.footerRegionMax}
+                          value={configDraft.footerRegion}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, footerRegion: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
+                    <div className="pb-3 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-[#002868]">
+                        Footer Branding & Legal Copy
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Customize footer icon, disclaimers, copyright, and legal modal/link targets.
+                      </p>
+                    </div>
+
+                    <ImageUploadField
+                      label="Footer Brand Icon (next to brand name)"
+                      value={configDraft.footerIconUrl}
+                      onChange={(nextUrl) =>
+                        setConfigDraft({ ...configDraft, footerIconUrl: nextUrl })
+                      }
+                      onUpload={uploadMedia}
+                      maxDimension={256}
+                      preserveTransparency
+                      previewShape="square"
+                      helperText="Separate icon shown beside the footer brand name (PNG, WebP, JPG, ICO)"
+                    />
+
+                    <div>
+                      <label className={LABEL_CLASS}>Footer Disclaimer</label>
+                      <textarea
+                        required
+                        rows={3}
+                        maxLength={BLUEPRINT_LIMITS.footerDisclaimerMax}
+                        value={configDraft.footerDisclaimer}
+                        onChange={(e) =>
+                          setConfigDraft({ ...configDraft, footerDisclaimer: e.target.value })
+                        }
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Footer Copyright</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.footerCopyrightMax}
+                          value={configDraft.footerCopyright}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, footerCopyright: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Legal Column Heading</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.legalHeadingMax}
+                          value={configDraft.footerLinksHeading}
+                          onChange={(e) =>
+                            setConfigDraft({ ...configDraft, footerLinksHeading: e.target.value })
+                          }
+                          placeholder="Legal & Account"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-100 pt-5 grid grid-cols-1 md:grid-cols-2 gap-8">
+                      <div className="space-y-3">
+                        <h3 className="text-xs font-bold text-[#002868] uppercase tracking-wider">
+                          Privacy Policy
+                        </h3>
+                        <div>
+                          <label className={LABEL_CLASS}>Link Label</label>
+                          <input
+                            type="text"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.legalLabelMax}
+                            value={configDraft.privacyPolicyLabel}
+                            onChange={(e) =>
+                              setConfigDraft({
+                                ...configDraft,
+                                privacyPolicyLabel: e.target.value,
+                              })
+                            }
+                            placeholder="Privacy Policy"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>
+                            Custom URL (optional — blank opens modal)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={BLUEPRINT_LIMITS.urlMax}
+                            value={configDraft.privacyPolicyUrl}
+                            onChange={(e) =>
+                              setConfigDraft({
+                                ...configDraft,
+                                privacyPolicyUrl: e.target.value,
+                              })
+                            }
+                            placeholder="https://... or leave blank"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>Privacy Policy Content</label>
+                          <textarea
+                            rows={4}
+                            maxLength={BLUEPRINT_LIMITS.legalContentMax}
+                            value={configDraft.privacyPolicyContent}
+                            onChange={(e) =>
+                              setConfigDraft({
+                                ...configDraft,
+                                privacyPolicyContent: e.target.value,
+                              })
+                            }
+                            placeholder="Enter your privacy policy text..."
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-3">
+                        <h3 className="text-xs font-bold text-[#BF0A30] uppercase tracking-wider">
+                          Terms of Service
+                        </h3>
+                        <div>
+                          <label className={LABEL_CLASS}>Link Label</label>
+                          <input
+                            type="text"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.legalLabelMax}
+                            value={configDraft.termsOfServiceLabel}
+                            onChange={(e) =>
+                              setConfigDraft({
+                                ...configDraft,
+                                termsOfServiceLabel: e.target.value,
+                              })
+                            }
+                            placeholder="Terms of Service"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>
+                            Custom URL (optional — blank opens modal)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={BLUEPRINT_LIMITS.urlMax}
+                            value={configDraft.termsOfServiceUrl}
+                            onChange={(e) =>
+                              setConfigDraft({
+                                ...configDraft,
+                                termsOfServiceUrl: e.target.value,
+                              })
+                            }
+                            placeholder="https://... or leave blank"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>Terms of Service Content</label>
+                          <textarea
+                            rows={4}
+                            maxLength={BLUEPRINT_LIMITS.legalContentMax}
+                            value={configDraft.termsOfServiceContent}
+                            onChange={(e) =>
+                              setConfigDraft({
+                                ...configDraft,
+                                termsOfServiceContent: e.target.value,
+                              })
+                            }
+                            placeholder="Enter your terms of service text..."
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="px-6 py-2.5 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-50"
+                    >
+                      {saving ? 'Saving...' : 'Save Section & Footer Copy'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* DATABASE & ACCESS TAB */}
+              {activeTab === 'settings' && (
+                <div className="max-w-2xl space-y-6">
+                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Database className="w-4 h-4 text-[#002868]" />
+                      <h2 className="text-sm font-bold text-[#002868]">
+                        Cloudflare D1 Synchronization
+                      </h2>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {databaseMode === 'cloudflare-d1'
+                        ? 'Connected to Cloudflare D1. All favicon, logo, offer, winner, review, and FAQ updates are pulled from and written directly to D1.'
+                        : 'Currently running on the local SQLite fallback (`.data/local-d1.sqlite`) because `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_D1_DATABASE_ID` are not configured in the server environment. Add those environment variables to connect this preview directly to your Cloudflare D1 database.'}
+                    </p>
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={handleSeedAll}
+                        className="px-4 py-2 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm inline-flex items-center gap-2 transition-all disabled:opacity-50"
+                      >
+                        <Database className="w-3.5 h-3.5" />
+                        <span>
+                          {databaseMode === 'cloudflare-d1'
+                            ? 'Sync Snapshot to Cloudflare D1'
+                            : 'Sync Snapshot to Database'}
+                        </span>
+                      </button>
+                    </div>
+                  </section>
+
+                  <form
+                    onSubmit={handleGrantAdmin}
+                    className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-4"
+                  >
+                    <div className="flex items-center gap-2">
+                      <UserPlus className="w-4 h-4 text-[#BF0A30]" />
+                      <h2 className="text-sm font-bold text-[#002868]">
+                        Authorize Additional Admin
+                      </h2>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      Signed in as{' '}
+                      <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#002868]">
+                        {user?.email}
+                      </span>
+                      . Enter the email of an existing registered user to grant customization access.
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <input
+                        type="email"
+                        required
+                        value={newAdminEmail}
+                        onChange={(e) => setNewAdminEmail(e.target.value)}
+                        placeholder="user@example.com"
+                        className={`${INPUT_CLASS} flex-1`}
+                      />
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="px-5 py-2 bg-[#002868] hover:bg-[#BF0A30] text-white text-xs font-bold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                      >
+                        Grant Access
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+            </div>
+          </main>
+        </div>
       </div>
 
       {/* OFFER SLIDE-OVER EDITOR */}
       <EditorSlideOver
         open={offerEditorOpen}
         title={offerDraft.id ? 'Edit Offer' : 'New Offer'}
-        subtitle={offerDraft.id ? `Editing ${offerDraft.name || 'offer'}` : 'Add a reward card to the catalog'}
+        subtitle={
+          offerDraft.id ? `Editing ${offerDraft.name || 'offer'}` : 'Add a reward card to the catalog'
+        }
         onClose={() => setOfferEditorOpen(false)}
         onSubmit={handleSaveOffer}
         submitLabel={offerDraft.id ? 'Save Changes' : 'Create Offer'}
         saving={saving}
       >
-        {/* Compact Preview Strip */}
-        <div className="flex items-center gap-3.5 p-3 rounded-lg border border-neutral-200/80 bg-neutral-50/50">
+        {/* Brand-Styled Live Preview Strip */}
+        <div className="flex items-center gap-3.5 p-3 rounded-xl border border-blue-200/70 bg-gradient-to-r from-blue-50/60 via-white to-red-50/40">
           <div
-            className="w-12 h-12 rounded-md overflow-hidden shrink-0 flex items-center justify-center text-white text-xs font-semibold"
+            className="w-14 h-14 rounded-lg overflow-hidden shrink-0 flex items-center justify-center text-white text-xs font-bold shadow-xs"
             style={{
               background: `linear-gradient(135deg, ${
-                BLUEPRINT_LIMITS.hexColorRegex.test(offerDraft.color) ? offerDraft.color : '#0A0A0A'
-              } 0%, #0A0A0A 100%)`,
+                BLUEPRINT_LIMITS.hexColorRegex.test(offerDraft.color) ? offerDraft.color : '#002868'
+              } 0%, #0F172A 100%)`,
             }}
           >
             {offerDraft.image && !previewImgFailed ? (
@@ -2050,11 +2199,20 @@ export function AdminPanelDrawer({
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-medium text-neutral-950 truncate">
-              {offerDraft.name || 'Offer Title'}
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold text-slate-900 truncate">
+                {offerDraft.name || 'Offer Title'}
+              </span>
+              {offerDraft.badgeText && (
+                <span className="px-1.5 py-0.5 rounded bg-red-50 text-[#BF0A30] text-[10px] font-bold uppercase tracking-wider shrink-0">
+                  {offerDraft.badgeText}
+                </span>
+              )}
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-neutral-500 font-['JetBrains_Mono',monospace] tabular-nums truncate">
-              <span className="font-sans">{offerDraft.brand || 'Brand'}</span>
+            <div className="flex items-center gap-1.5 text-xs text-slate-500 font-['JetBrains_Mono',monospace] tabular-nums truncate mt-0.5">
+              <span className="font-sans font-medium text-[#002868]">
+                {offerDraft.brand || 'Brand'}
+              </span>
               <span aria-hidden="true">·</span>
               <span>{offerDraft.amount || '$100'}</span>
               <span aria-hidden="true">·</span>
@@ -2154,7 +2312,7 @@ export function AdminPanelDrawer({
           />
         </div>
 
-        <div className="border-t border-neutral-100 pt-4">
+        <div className="border-t border-slate-100 pt-4">
           <ImageUploadField
             label="Offer Banner / Image (blank uses gradient)"
             value={offerDraft.image}
@@ -2168,7 +2326,7 @@ export function AdminPanelDrawer({
           />
         </div>
 
-        <div className="border-t border-neutral-100 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+        <div className="border-t border-slate-100 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
           <div>
             <label className={LABEL_CLASS}>Card Accent</label>
             <div className="flex items-center gap-2">
@@ -2177,10 +2335,10 @@ export function AdminPanelDrawer({
                 value={
                   BLUEPRINT_LIMITS.hexColorRegex.test(offerDraft.color)
                     ? offerDraft.color
-                    : '#0A0A0A'
+                    : '#002868'
                 }
                 onChange={(e) => setOfferDraft({ ...offerDraft, color: e.target.value })}
-                className="w-8 h-8 p-0.5 bg-white border border-neutral-200 rounded-md cursor-pointer shrink-0"
+                className="w-8 h-8 p-0.5 bg-white border border-slate-200 rounded-md cursor-pointer shrink-0"
               />
               <div className="flex items-center gap-1.5">
                 {COLOR_SWATCHES.map((hex) => (
@@ -2191,8 +2349,8 @@ export function AdminPanelDrawer({
                     onClick={() => setOfferDraft({ ...offerDraft, color: hex })}
                     className={`w-6 h-6 rounded-md border transition-transform ${
                       offerDraft.color.toLowerCase() === hex.toLowerCase()
-                        ? 'border-neutral-950 scale-110'
-                        : 'border-neutral-300'
+                        ? 'border-[#002868] scale-110 ring-2 ring-[#002868]/25'
+                        : 'border-slate-300'
                     }`}
                     style={{ backgroundColor: hex }}
                   />
@@ -2215,12 +2373,12 @@ export function AdminPanelDrawer({
                 className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
               />
             </div>
-            <label className="flex items-center gap-2 pb-2 text-xs font-medium text-neutral-800 cursor-pointer">
+            <label className="flex items-center gap-2 pb-2 text-xs font-semibold text-slate-800 cursor-pointer">
               <input
                 type="checkbox"
                 checked={offerDraft.active}
                 onChange={(e) => setOfferDraft({ ...offerDraft, active: e.target.checked })}
-                className="rounded border-neutral-300 accent-neutral-950"
+                className="rounded border-slate-300 accent-[#002868]"
               />
               <span>Active</span>
             </label>
@@ -2371,12 +2529,12 @@ export function AdminPanelDrawer({
               className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
             />
           </div>
-          <label className="flex items-center gap-2 pb-2 text-xs font-medium text-neutral-800 cursor-pointer">
+          <label className="flex items-center gap-2 pb-2 text-xs font-semibold text-slate-800 cursor-pointer">
             <input
               type="checkbox"
               checked={reviewDraft.approved}
               onChange={(e) => setReviewDraft({ ...reviewDraft, approved: e.target.checked })}
-              className="rounded border-neutral-300 accent-neutral-950"
+              className="rounded border-slate-300 accent-[#002868]"
             />
             <span>Approved / Live</span>
           </label>
@@ -2429,12 +2587,12 @@ export function AdminPanelDrawer({
               className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
             />
           </div>
-          <label className="flex items-center gap-2 pb-2 text-xs font-medium text-neutral-800 cursor-pointer">
+          <label className="flex items-center gap-2 pb-2 text-xs font-semibold text-slate-800 cursor-pointer">
             <input
               type="checkbox"
               checked={faqDraft.active}
               onChange={(e) => setFaqDraft({ ...faqDraft, active: e.target.checked })}
-              className="rounded border-neutral-300 accent-neutral-950"
+              className="rounded border-slate-300 accent-[#002868]"
             />
             <span>Active</span>
           </label>
