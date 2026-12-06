@@ -64,7 +64,6 @@ async function optimizeImageToDataUrl(
   const lowerType = (file.type || '').toLowerCase();
   const lowerName = file.name.toLowerCase();
 
-  // Preserve .ico and small .gif files directly
   if (
     lowerType === 'image/x-icon' ||
     lowerType === 'image/vnd.microsoft.icon' ||
@@ -190,65 +189,7 @@ export function ImageUploadField({
     }
   };
 
-  const renderPreview = () => {
-    if (hidePreview || !value || previewFailed) return null;
-
-    if (previewShape === 'favicon') {
-      return (
-        <div className="flex items-center gap-3 p-2.5 rounded-lg border border-neutral-200 bg-white">
-          <div className="w-8 h-8 rounded-md border border-neutral-200 bg-neutral-50 flex items-center justify-center overflow-hidden shrink-0">
-            <img
-              src={value}
-              alt="Favicon preview"
-              referrerPolicy="no-referrer"
-              onError={() => setPreviewFailed(true)}
-              className="w-6 h-6 object-contain"
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium text-neutral-900 truncate">Browser tab icon active</p>
-            <p className="text-[11px] text-neutral-400 font-['JetBrains_Mono',monospace] truncate">
-              {value}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    if (previewShape === 'square' || previewShape === 'circle') {
-      return (
-        <div className="flex items-center gap-3 p-2.5 rounded-lg border border-neutral-200 bg-white">
-          <img
-            src={value}
-            alt={`${label} preview`}
-            referrerPolicy="no-referrer"
-            onError={() => setPreviewFailed(true)}
-            className={`w-12 h-12 object-cover border border-neutral-200 shrink-0 ${
-              previewShape === 'circle' ? 'rounded-full' : 'rounded-xl'
-            }`}
-          />
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium text-neutral-900 truncate">Image selected</p>
-            <p className="text-[11px] text-neutral-400 font-['JetBrains_Mono',monospace] truncate">
-              {value}
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="rounded-xl overflow-hidden border border-neutral-200 bg-white max-w-md">
-        <img
-          src={value}
-          alt={`${label} preview`}
-          referrerPolicy="no-referrer"
-          onError={() => setPreviewFailed(true)}
-          className="w-full h-auto block"
-        />
-      </div>
-    );
-  };
+  const hasValidPreview = Boolean(value && !hidePreview && !previewFailed);
 
   return (
     <div className="space-y-2">
@@ -256,7 +197,7 @@ export function ImageUploadField({
         <label htmlFor={inputId} className="block text-xs font-medium text-neutral-700">
           {label}
         </label>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           {value && (
             <button
               type="button"
@@ -264,7 +205,7 @@ export function ImageUploadField({
                 setPreviewFailed(false);
                 onChange('');
               }}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-500 hover:text-red-600 transition-colors"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-400 hover:text-red-600 transition-colors"
             >
               <Trash2 className="w-3 h-3" />
               <span>Remove</span>
@@ -273,15 +214,24 @@ export function ImageUploadField({
           <button
             type="button"
             onClick={() => setShowUrlInput((prev) => !prev)}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-600 hover:text-neutral-950 transition-colors"
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-500 hover:text-neutral-950 transition-colors"
           >
             <Link2 className="w-3 h-3" />
-            <span>{showUrlInput ? 'Hide URL' : 'Use URL'}</span>
+            <span>{showUrlInput ? 'Hide URL' : 'Paste URL'}</span>
           </button>
         </div>
       </div>
 
-      {/* Dropzone & Upload Button */}
+      <input
+        ref={fileInputRef}
+        id={inputId}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/vnd.microsoft.icon,.ico"
+        onChange={handleFileChange}
+        className="hidden"
+      />
+
+      {/* Single quiet container combining preview + upload dropzone */}
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -289,36 +239,70 @@ export function ImageUploadField({
         }}
         onDragLeave={() => setDragActive(false)}
         onDrop={handleDrop}
-        className={`rounded-xl border border-dashed p-3.5 transition-colors ${
+        className={`rounded-lg border transition-colors ${
           dragActive
-            ? 'border-neutral-950 bg-neutral-100'
-            : 'border-neutral-300 bg-white hover:border-neutral-400'
+            ? 'border-neutral-900 bg-neutral-100/70'
+            : hasValidPreview
+              ? 'border-neutral-200 bg-white'
+              : 'border-dashed border-neutral-300 bg-neutral-50/40 hover:border-neutral-400'
         }`}
       >
-        <input
-          ref={fileInputRef}
-          id={inputId}
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/vnd.microsoft.icon,.ico"
-          onChange={handleFileChange}
-          className="hidden"
-        />
+        {hasValidPreview && previewShape === 'wide' && (
+          <div className="border-b border-neutral-100 bg-neutral-50/50 p-2">
+            <img
+              src={value}
+              alt={`${label} preview`}
+              referrerPolicy="no-referrer"
+              onError={() => setPreviewFailed(true)}
+              className="w-full max-h-40 object-cover rounded-md"
+            />
+          </div>
+        )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-neutral-100 text-neutral-700 flex items-center justify-center shrink-0">
-              {uploading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <ImagePlus className="w-4 h-4" />
-              )}
-            </div>
+        <div className="px-3 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {hasValidPreview && previewShape !== 'wide' ? (
+              <div
+                className={`shrink-0 overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center ${
+                  previewShape === 'favicon'
+                    ? 'w-9 h-9 rounded-md'
+                    : previewShape === 'circle'
+                      ? 'w-10 h-10 rounded-full'
+                      : 'w-10 h-10 rounded-lg'
+                }`}
+              >
+                <img
+                  src={value}
+                  alt={`${label} preview`}
+                  referrerPolicy="no-referrer"
+                  onError={() => setPreviewFailed(true)}
+                  className={
+                    previewShape === 'favicon' ? 'w-5 h-5 object-contain' : 'w-full h-full object-cover'
+                  }
+                />
+              </div>
+            ) : (
+              <div className="w-8 h-8 rounded-md bg-neutral-100 text-neutral-500 flex items-center justify-center shrink-0">
+                {uploading ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-neutral-800" />
+                ) : (
+                  <ImagePlus className="w-4 h-4" />
+                )}
+              </div>
+            )}
+
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-neutral-900">
-                {uploading ? 'Optimizing & uploading...' : 'Upload image from device'}
+              <p className="text-xs font-medium text-neutral-800 truncate">
+                {uploading
+                  ? 'Optimizing & uploading...'
+                  : hasValidPreview
+                    ? 'Active image'
+                    : 'Drop an image or upload'}
               </p>
-              <p className="text-[11px] text-neutral-500 truncate">
-                {helperText || 'Drag & drop or choose PNG, JPG, WebP, GIF, or ICO'}
+              <p className="text-[11px] text-neutral-400 truncate">
+                {hasValidPreview
+                  ? value
+                  : helperText || 'PNG, JPG, WebP, GIF, or ICO'}
               </p>
             </div>
           </div>
@@ -327,32 +311,28 @@ export function ImageUploadField({
             type="button"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            className="px-3 py-1.5 bg-neutral-950 text-white text-xs font-semibold rounded-lg hover:bg-neutral-800 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+            className="px-3 py-1.5 bg-white text-neutral-800 border border-neutral-200 hover:border-neutral-400 hover:text-neutral-950 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>{value ? 'Replace' : 'Choose File'}</span>
+            <span>{value ? 'Replace' : 'Upload'}</span>
           </button>
         </div>
       </div>
 
-      {uploadError && (
-        <p className="text-xs font-medium text-red-600">{uploadError}</p>
-      )}
-
-      {renderPreview()}
+      {uploadError && <p className="text-xs font-medium text-red-600">{uploadError}</p>}
 
       {presets && presets.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
           <button
             type="button"
             onClick={() => {
               setPreviewFailed(false);
               onChange('');
             }}
-            className={`px-2.5 py-1 text-xs rounded-md border transition-colors ${
+            className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
               !value
-                ? 'bg-neutral-950 text-white border-neutral-950'
-                : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
+                ? 'bg-neutral-900 text-white'
+                : 'bg-neutral-100 text-neutral-600 hover:text-neutral-950 hover:bg-neutral-200/70'
             }`}
           >
             {emptyLabel}
@@ -365,10 +345,10 @@ export function ImageUploadField({
                 setPreviewFailed(false);
                 onChange(preset.url);
               }}
-              className={`px-2.5 py-1 text-xs rounded-md border transition-colors ${
+              className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
                 value === preset.url
-                  ? 'bg-neutral-950 text-white border-neutral-950'
-                  : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
+                  ? 'bg-neutral-900 text-white'
+                  : 'bg-neutral-100 text-neutral-600 hover:text-neutral-950 hover:bg-neutral-200/70'
               }`}
             >
               {preset.label}
@@ -387,7 +367,7 @@ export function ImageUploadField({
             onChange(e.target.value);
           }}
           placeholder={placeholder}
-          className="w-full px-3.5 py-2 text-sm text-neutral-950 bg-white border border-neutral-200 rounded-lg placeholder:text-neutral-400 focus:outline-none focus:border-neutral-950 focus:ring-1 focus:ring-neutral-950 transition-colors"
+          className="w-full px-3 py-2 text-xs text-neutral-950 bg-white border border-neutral-200 rounded-md placeholder:text-neutral-400 focus:outline-none focus:border-neutral-900 transition-colors font-['JetBrains_Mono',monospace]"
         />
       )}
     </div>
