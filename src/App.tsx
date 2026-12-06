@@ -123,7 +123,7 @@ export default function App() {
 
   useEffect(() => {
     setFooterIconFailed(false);
-  }, [siteConfig.faviconUrl, siteConfig.logoUrl]);
+  }, [siteConfig.footerIconUrl]);
 
   useEffect(() => {
     setHeroImgFailed(false);
@@ -1208,25 +1208,23 @@ export default function App() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-20">
             <div className="md:col-span-2 space-y-6">
               <div className="flex items-center gap-3">
-                {(siteConfig.faviconUrl || siteConfig.logoUrl) && !footerIconFailed ? (
+                {siteConfig.footerIconUrl && !footerIconFailed && (
                   <img
-                    src={siteConfig.faviconUrl || siteConfig.logoUrl}
+                    src={siteConfig.footerIconUrl}
                     alt={siteConfig.brandName}
                     onError={() => setFooterIconFailed(true)}
                     referrerPolicy="no-referrer"
                     className="h-10 w-10 rounded-xl object-contain shrink-0"
                   />
-                ) : (
-                  <ShieldCheck className="w-10 h-10 text-brand-red shrink-0" />
                 )}
                 <h4 className="text-2xl font-black tracking-tight">{renderBrandWordmark()}</h4>
                 {isAdmin && (
                   <button
                     type="button"
-                    onClick={() => openEditor('hero')}
+                    onClick={() => openEditor('sections')}
                     className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-white transition-colors ml-1"
                   >
-                    <Edit3 className="w-3 h-3" /> Edit
+                    <Edit3 className="w-3 h-3" /> {siteConfig.footerIconUrl ? 'Edit' : 'Add Icon'}
                   </button>
                 )}
               </div>

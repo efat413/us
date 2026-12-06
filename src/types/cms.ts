@@ -53,6 +53,7 @@ export interface SiteConfig {
   brandTagline: string;
   logoUrl: string;
   faviconUrl: string;
+  footerIconUrl: string;
   topBannerPrefix: string;
   topBannerBadge: string;
   bannerAnnouncements: string[];
@@ -176,6 +177,7 @@ export function sanitizeSiteConfig(input: SiteConfig): SiteConfig {
     brandTagline: clampStr(input.brandTagline, BLUEPRINT_LIMITS.brandTaglineMax, 'Verified Rewards Platform'),
     logoUrl: sanitizeMediaUrl(input.logoUrl, BLUEPRINT_LIMITS.imageUrlMax),
     faviconUrl: sanitizeMediaUrl(input.faviconUrl, BLUEPRINT_LIMITS.imageUrlMax),
+    footerIconUrl: sanitizeMediaUrl(input.footerIconUrl, BLUEPRINT_LIMITS.imageUrlMax),
     topBannerPrefix: clampStr(input.topBannerPrefix, BLUEPRINT_LIMITS.topBannerPrefixMax, 'LIVE'),
     topBannerBadge: clampStr(input.topBannerBadge, BLUEPRINT_LIMITS.topBannerBadgeMax, 'US ONLY'),
     bannerAnnouncements: announcements,

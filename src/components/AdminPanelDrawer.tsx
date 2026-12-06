@@ -1092,7 +1092,19 @@ export function AdminPanelDrawer({
                         maxDimension={128}
                         preserveTransparency
                         previewShape="favicon"
-                        helperText="Site tab & footer icon (ICO, PNG, WebP — 32×32 or 64×64)"
+                        helperText="Site tab icon (ICO, PNG, WebP — 32×32 or 64×64)"
+                      />
+                    </div>
+                    <div className="pt-2">
+                      <ImageUploadField
+                        label="Footer Brand Image / Icon (optional — next to footer brand name)"
+                        value={configDraft.footerIconUrl}
+                        onChange={(nextUrl) => setConfigDraft({ ...configDraft, footerIconUrl: nextUrl })}
+                        onUpload={uploadMedia}
+                        maxDimension={256}
+                        preserveTransparency
+                        previewShape="square"
+                        helperText="Custom image shown beside the footer brand name (leave empty to show no icon)"
                       />
                     </div>
                   </div>
@@ -1377,7 +1389,17 @@ export function AdminPanelDrawer({
                   </div>
 
                   <div className="border-t border-neutral-200 pt-6 space-y-4">
-                    <h3 className="text-sm font-semibold text-neutral-950">Footer Legal Copy</h3>
+                    <h3 className="text-sm font-semibold text-neutral-950">Footer Branding & Legal Copy</h3>
+                    <ImageUploadField
+                      label="Footer Brand Icon (next to brand name)"
+                      value={configDraft.footerIconUrl}
+                      onChange={(nextUrl) => setConfigDraft({ ...configDraft, footerIconUrl: nextUrl })}
+                      onUpload={uploadMedia}
+                      maxDimension={256}
+                      preserveTransparency
+                      previewShape="square"
+                      helperText="Separate icon shown beside the footer brand name (PNG, WebP, JPG, ICO — independent of browser favicon)"
+                    />
                     <div>
                       <label className={LABEL_CLASS}>Footer Disclaimer</label>
                       <textarea

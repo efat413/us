@@ -459,13 +459,14 @@ export function sanitizeSafeMediaUrl(raw: unknown, maxLen = BLUEPRINT_LIMITS.ima
 function sanitizeSiteConfigServer(input: unknown, preserveEmptyMedia = false): SiteConfig {
   const raw = (typeof input === 'object' && input !== null ? input : {}) as Partial<SiteConfig>;
   const base = preserveEmptyMedia
-    ? { ...DEFAULT_SEED_SITE_CONFIG, logoUrl: '', faviconUrl: '', heroImageUrl: '' }
+    ? { ...DEFAULT_SEED_SITE_CONFIG, logoUrl: '', faviconUrl: '', footerIconUrl: '', heroImageUrl: '' }
     : DEFAULT_SEED_SITE_CONFIG;
   const merged = sanitizeSiteConfig({ ...base, ...raw });
   return {
     ...merged,
     logoUrl: sanitizeSafeMediaUrl(merged.logoUrl, BLUEPRINT_LIMITS.imageUrlMax),
     faviconUrl: sanitizeSafeMediaUrl(merged.faviconUrl, BLUEPRINT_LIMITS.imageUrlMax),
+    footerIconUrl: sanitizeSafeMediaUrl(merged.footerIconUrl, BLUEPRINT_LIMITS.imageUrlMax),
     heroImageUrl: sanitizeSafeMediaUrl(merged.heroImageUrl, BLUEPRINT_LIMITS.imageUrlMax),
   };
 }

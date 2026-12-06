@@ -75,6 +75,7 @@ const EMPTY_SITE_CONFIG: SiteConfig = {
   brandTagline: '',
   logoUrl: '',
   faviconUrl: '',
+  footerIconUrl: '',
   topBannerPrefix: '',
   topBannerBadge: '',
   bannerAnnouncements: [],
