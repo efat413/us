@@ -379,18 +379,18 @@ export default function App() {
               e.preventDefault();
               navigateToHome();
             }}
-            className="flex items-center gap-2 sm:gap-3 min-w-0"
+            className="flex items-center gap-2.5 sm:gap-3.5 min-w-0"
           >
             {siteConfig.logoUrl && !logoImgFailed ? (
               <img
                 src={siteConfig.logoUrl}
                 alt="Logo"
                 onError={() => setLogoImgFailed(true)}
-                className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl object-cover shadow-md border-2 border-brand-blue shrink-0"
+                className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl object-cover bg-white shadow-[3px_4px_10px_rgba(15,23,42,0.22)] shrink-0"
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-brand-blue text-white flex items-center justify-center shadow-md border-2 border-brand-blue shrink-0">
+              <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[3px_4px_10px_rgba(15,23,42,0.26)] shrink-0">
                 <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
             )}
