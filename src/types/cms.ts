@@ -292,3 +292,48 @@ export function sanitizeFaq(input: Omit<FaqItem, 'id'>): Omit<FaqItem, 'id'> {
     sortOrder,
   };
 }
+
+export const RESERVED_ROOT_SEGMENTS = new Set([
+  'api',
+  'offers',
+  'assets',
+  'src',
+  'robots.txt',
+  'sitemap.xml',
+  'site.webmanifest',
+]);
+
+export function slugifyOfferTitle(title: string): string {
+  return title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[,'’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function buildOfferSlugMaps(offers: Array<Pick<OfferItem, 'id' | 'name'>>): {
+  offerSlugById: Map<string, string>;
+  offerIdBySlug: Map<string, string>;
+} {
+  const slugById = new Map<string, string>();
+  const idBySlug = new Map<string, string>();
+  const usedSlugs = new Set<string>(RESERVED_ROOT_SEGMENTS);
+
+  for (const offer of offers) {
+    const base = slugifyOfferTitle(offer.name) || offer.id.toLowerCase();
+    let candidate = base;
+    let suffix = 2;
+    while (usedSlugs.has(candidate)) {
+      candidate = `${base}-${suffix}`;
+      suffix += 1;
+    }
+    usedSlugs.add(candidate);
+    slugById.set(offer.id, candidate);
+    idBySlug.set(candidate, offer.id);
+  }
+
+  return { offerSlugById: slugById, offerIdBySlug: idBySlug };
+}
+

@@ -1,5 +1,6 @@
 import {
   BLUEPRINT_LIMITS,
+  buildOfferSlugMaps,
   sanitizeFaq,
   sanitizeOffer,
   sanitizeReview,
@@ -859,6 +860,132 @@ function mapFaqRow(row: FaqRow): FaqItem {
     active: Boolean(row.active),
     sortOrder: Number(row.sort_order ?? 100),
   };
+}
+
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function resolveCanonicalOrigin(requestUrl: URL, env: EnvBindings): string {
+  const configured = env.APP_URL?.trim();
+  if (configured) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+      // Fallback to incoming request origin
+    }
+  }
+  return requestUrl.origin;
+}
+
+export async function handleSeoRequest(request: Request, env: EnvBindings): Promise<Response | null> {
+  const method = request.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') return null;
+
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  if (path !== '/robots.txt' && path !== '/sitemap.xml') {
+    return null;
+  }
+
+  const origin = resolveCanonicalOrigin(url, env);
+
+  if (path === '/robots.txt') {
+    const body = [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/',
+      '',
+      `Sitemap: ${origin}/sitemap.xml`,
+      '',
+    ].join('\n');
+    return new Response(method === 'HEAD' ? null : body, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+      },
+    });
+  }
+
+  let homeLastMod = '';
+  let offerEntries: Array<{ loc: string; lastmod?: string }> = [];
+
+  if (env?.DB) {
+    try {
+      await ensureInitialized(env.DB);
+      const [configRow, offersRes] = await Promise.all([
+        env.DB.prepare('SELECT updated_at FROM site_config WHERE id = ?')
+          .bind('main')
+          .first<{ updated_at?: string }>(),
+        env.DB.prepare(
+          'SELECT id, name, updated_at FROM offers WHERE active = 1 ORDER BY sort_order ASC',
+        ).all<{ id: string; name: string; updated_at?: string }>(),
+      ]);
+
+      if (configRow?.updated_at) {
+        homeLastMod = configRow.updated_at.slice(0, 10);
+      }
+
+      const activeOffers = offersRes.results ?? [];
+      const { offerSlugById } = buildOfferSlugMaps(activeOffers);
+      offerEntries = activeOffers.map((offer) => {
+        const slug = offerSlugById.get(offer.id) || offer.id;
+        return {
+          loc: `${origin}/${encodeURIComponent(slug)}`,
+          lastmod: offer.updated_at ? offer.updated_at.slice(0, 10) : undefined,
+        };
+      });
+    } catch (err) {
+      console.error('Sitemap generation D1 read failed:', err);
+    }
+  }
+
+  const xmlUrls = [
+    [
+      '  <url>',
+      `    <loc>${escapeXml(`${origin}/`)}</loc>`,
+      homeLastMod ? `    <lastmod>${escapeXml(homeLastMod)}</lastmod>` : '',
+      '    <changefreq>daily</changefreq>',
+      '    <priority>1.0</priority>',
+      '  </url>',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    ...offerEntries.map((entry) =>
+      [
+        '  <url>',
+        `    <loc>${escapeXml(entry.loc)}</loc>`,
+        entry.lastmod ? `    <lastmod>${escapeXml(entry.lastmod)}</lastmod>` : '',
+        '    <changefreq>daily</changefreq>',
+        '    <priority>0.8</priority>',
+        '  </url>',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    ),
+  ];
+
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...xmlUrls,
+    '</urlset>',
+    '',
+  ].join('\n');
+
+  return new Response(method === 'HEAD' ? null : xml, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+    },
+  });
 }
 
 export async function handleApiRequest(request: Request, env: EnvBindings): Promise<Response> {

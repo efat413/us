@@ -6,6 +6,7 @@ import express, { type Request as ExpressRequest, type Response as ExpressRespon
 import { createServer as createViteServer } from 'vite';
 import {
   handleApiRequest,
+  handleSeoRequest,
   type D1DatabaseLike,
   type D1PreparedStatement,
   type D1Result,
@@ -232,6 +233,29 @@ async function startServer() {
     } catch (err) {
       console.error('API request error:', err);
       res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  app.get(['/robots.txt', '/sitemap.xml'], async (req: ExpressRequest, res: ExpressResponse, next) => {
+    try {
+      const host = req.headers.host || `localhost:${port}`;
+      const protocol = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+      const targetUrl = new URL(req.originalUrl, `${protocol}://${host}`);
+      const webRequest = new Request(targetUrl.toString(), { method: req.method.toUpperCase() });
+      const seoResponse = await handleSeoRequest(webRequest, envBindings);
+      if (!seoResponse) {
+        next();
+        return;
+      }
+      res.status(seoResponse.status);
+      seoResponse.headers.forEach((value, key) => {
+        res.setHeader(key, value);
+      });
+      const buf = Buffer.from(await seoResponse.arrayBuffer());
+      res.send(buf);
+    } catch (err) {
+      console.error('SEO route error:', err);
+      next();
     }
   });
 

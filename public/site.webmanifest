@@ -1,0 +1,10 @@
+{
+  "name": "Reward Radar US",
+  "short_name": "Reward Radar",
+  "description": "Reward Radar US (Reward Radar) helps US residents discover verified rewards, unclaimed funds, gift cards, and giveaways safely online.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3F4F6",
+  "theme_color": "#002868",
+  "lang": "en-US"
+}

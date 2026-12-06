@@ -19,18 +19,11 @@ import { AdminPanelDrawer, type AdminTab } from './components/AdminPanelDrawer';
 import { OfferDetailPage } from './components/OfferDetailPage';
 import { OfferVisual } from './components/OfferVisual';
 import { useCms } from './contexts/CmsContext';
-
-const RESERVED_ROOT_SEGMENTS = new Set(['api', 'offers', 'assets', 'src']);
-
-function slugifyOfferTitle(title: string): string {
-  return title
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[,'’]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
+import {
+  RESERVED_ROOT_SEGMENTS,
+  buildOfferSlugMaps,
+  slugifyOfferTitle,
+} from './types/cms';
 
 function parseOfferKeyFromPath(pathname: string): string | null {
   const legacyMatch = pathname.match(/^\/offers\/([^/]+)\/?$/);
@@ -136,26 +129,10 @@ export default function App() {
     setHeroImgFailed(false);
   }, [siteConfig.heroImageUrl]);
 
-  const { offerSlugById, offerIdBySlug } = useMemo(() => {
-    const slugById = new Map<string, string>();
-    const idBySlug = new Map<string, string>();
-    const usedSlugs = new Set<string>(RESERVED_ROOT_SEGMENTS);
-
-    for (const offer of offers) {
-      const base = slugifyOfferTitle(offer.name) || offer.id.toLowerCase();
-      let candidate = base;
-      let suffix = 2;
-      while (usedSlugs.has(candidate)) {
-        candidate = `${base}-${suffix}`;
-        suffix += 1;
-      }
-      usedSlugs.add(candidate);
-      slugById.set(offer.id, candidate);
-      idBySlug.set(candidate, offer.id);
-    }
-
-    return { offerSlugById: slugById, offerIdBySlug: idBySlug };
-  }, [offers]);
+  const { offerSlugById, offerIdBySlug } = useMemo(
+    () => buildOfferSlugMaps(offers),
+    [offers],
+  );
 
   const getOfferPath = useCallback(
     (offerId: string): string => {
@@ -208,12 +185,223 @@ export default function App() {
 
   useEffect(() => {
     if (!hasLoadedContent) return;
-    if (selectedOffer) {
-      document.title = `${selectedOffer.name} | ${siteConfig.brandName}`;
-    } else {
-      document.title = `${siteConfig.brandName} | ${siteConfig.brandTagline}`;
+
+    const origin = window.location.origin;
+    const rawPathname = window.location.pathname || '/';
+    const canonicalUrl = `${origin}${rawPathname === '' ? '/' : rawPathname}`;
+    const brandName = siteConfig.brandName || 'Reward Radar US';
+    const homeTitle = brandName.toLowerCase() === 'reward radar us'
+      ? `Reward Radar US | Reward Radar – ${siteConfig.brandTagline}`
+      : `${brandName} | ${siteConfig.brandTagline}`;
+    const pageTitle = selectedOffer
+      ? `${selectedOffer.name} (${selectedOffer.amount}) | ${brandName}`
+      : homeTitle;
+
+    const rawDesc = selectedOffer
+      ? `${selectedOffer.name} (${selectedOffer.amount}) on ${brandName}. ${selectedOffer.desc}`
+      : `${brandName} (Reward Radar) — ${siteConfig.heroSubtitle}`;
+    const pageDescription = rawDesc.trim().slice(0, 160);
+
+    document.title = pageTitle;
+
+    const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.head.querySelector(`meta[${attr}="${key}"]`) as HTMLMetaElement | null;
+      if (!content) {
+        if (el) el.remove();
+        return;
+      }
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+
+    let canonicalLink = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
     }
-  }, [hasLoadedContent, selectedOffer, siteConfig.brandName, siteConfig.brandTagline]);
+    canonicalLink.href = canonicalUrl;
+
+    const toPublicImageUrl = (rawUrl: string): string => {
+      const trimmed = rawUrl.trim();
+      if (!trimmed || trimmed.startsWith('data:')) return '';
+      try {
+        return new URL(trimmed, origin).toString();
+      } catch {
+        return '';
+      }
+    };
+
+    const socialImage =
+      toPublicImageUrl(selectedOffer?.image || '') ||
+      toPublicImageUrl(siteConfig.heroImageUrl) ||
+      toPublicImageUrl(siteConfig.logoUrl) ||
+      toPublicImageUrl(siteConfig.faviconUrl);
+
+    upsertMeta('name', 'description', pageDescription);
+    upsertMeta('name', 'application-name', brandName);
+    upsertMeta('property', 'og:type', selectedOffer ? 'article' : 'website');
+    upsertMeta('property', 'og:site_name', brandName);
+    upsertMeta('property', 'og:title', pageTitle);
+    upsertMeta('property', 'og:description', pageDescription);
+    upsertMeta('property', 'og:url', canonicalUrl);
+    upsertMeta('property', 'og:image', socialImage);
+    upsertMeta('name', 'twitter:card', socialImage ? 'summary_large_image' : 'summary');
+    upsertMeta('name', 'twitter:title', pageTitle);
+    upsertMeta('name', 'twitter:description', pageDescription);
+    upsertMeta('name', 'twitter:image', socialImage);
+
+    const logoAbsolute = toPublicImageUrl(siteConfig.logoUrl || siteConfig.faviconUrl);
+    const numericRating = Number.parseFloat(siteConfig.ratingScore);
+    const ratingMatch = siteConfig.totalReviewsText.match(/[\d,]+/);
+    const ratingCount = ratingMatch ? Number.parseInt(ratingMatch[0].replace(/,/g, ''), 10) : 0;
+
+    const orgNode: Record<string, unknown> = {
+      '@type': 'Organization',
+      name: brandName,
+      alternateName: ['Reward Radar', 'Reward Radar US', 'RewardRadar US'],
+      url: `${origin}/`,
+      areaServed: 'US',
+    };
+    if (logoAbsolute) {
+      orgNode.logo = logoAbsolute;
+    }
+
+    const webAppNode: Record<string, unknown> = {
+      '@type': 'WebApplication',
+      name: brandName,
+      alternateName: 'Reward Radar',
+      url: `${origin}/`,
+      applicationCategory: 'LifestyleApplication',
+      operatingSystem: 'All',
+      description: pageDescription,
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+    };
+
+    if (Number.isFinite(numericRating) && numericRating > 0 && numericRating <= 5 && ratingCount > 0) {
+      webAppNode.aggregateRating = {
+        '@type': 'AggregateRating',
+        ratingValue: numericRating.toFixed(1),
+        bestRating: '5',
+        worstRating: '1',
+        ratingCount,
+      };
+    }
+
+    const graph: Array<Record<string, unknown>> = [
+      {
+        '@type': 'WebSite',
+        name: brandName,
+        alternateName: ['Reward Radar', 'Reward Radar US', 'RewardRadar US', 'RewardRadar'],
+        url: `${origin}/`,
+        description: pageDescription,
+        inLanguage: 'en-US',
+      },
+      orgNode,
+      webAppNode,
+    ];
+
+    if (selectedOffer) {
+      graph.push({
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: brandName,
+            item: `${origin}/`,
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: selectedOffer.name,
+            item: canonicalUrl,
+          },
+        ],
+      });
+      graph.push({
+        '@type': 'WebPage',
+        name: pageTitle,
+        description: pageDescription,
+        url: canonicalUrl,
+        mainEntity: {
+          '@type': 'Offer',
+          name: selectedOffer.name,
+          description: selectedOffer.desc,
+          price: '0',
+          priceCurrency: 'USD',
+          availability: selectedOffer.active
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
+          offeredBy: {
+            '@type': 'Organization',
+            name: selectedOffer.brand,
+          },
+        },
+      });
+    } else {
+      if (visibleOffers.length > 0) {
+        graph.push({
+          '@type': 'ItemList',
+          name: siteConfig.offersHeading || 'Verified US Rewards',
+          itemListElement: visibleOffers.slice(0, 20).map((item, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            name: `${item.name} (${item.amount})`,
+            url: `${origin}${getOfferPath(item.id)}`,
+          })),
+        });
+      }
+      if (visibleFaqs.length > 0) {
+        graph.push({
+          '@type': 'FAQPage',
+          mainEntity: visibleFaqs.map((faq) => ({
+            '@type': 'Question',
+            name: faq.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: faq.answer,
+            },
+          })),
+        });
+      }
+    }
+
+    let jsonLdScript = document.getElementById('seo-jsonld') as HTMLScriptElement | null;
+    if (!jsonLdScript) {
+      jsonLdScript = document.createElement('script');
+      jsonLdScript.id = 'seo-jsonld';
+      jsonLdScript.type = 'application/ld+json';
+      document.head.appendChild(jsonLdScript);
+    }
+    jsonLdScript.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': graph,
+    });
+  }, [
+    getOfferPath,
+    hasLoadedContent,
+    selectedOffer,
+    siteConfig.brandName,
+    siteConfig.brandTagline,
+    siteConfig.faviconUrl,
+    siteConfig.heroImageUrl,
+    siteConfig.heroSubtitle,
+    siteConfig.logoUrl,
+    siteConfig.offersHeading,
+    siteConfig.ratingScore,
+    siteConfig.totalReviewsText,
+    visibleFaqs,
+    visibleOffers,
+  ]);
 
   useEffect(() => {
     if (!hasLoadedContent) return;

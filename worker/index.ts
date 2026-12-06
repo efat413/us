@@ -1,4 +1,4 @@
-import { handleApiRequest, type D1DatabaseLike } from '../shared/backend/d1Handler.ts';
+import { handleApiRequest, handleSeoRequest, type D1DatabaseLike } from '../shared/backend/d1Handler.ts';
 
 interface AssetsBinding {
   fetch(request: Request | string): Promise<Response>;
@@ -20,6 +20,10 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       return handleApiRequest(request, env);
+    }
+    const seoResponse = await handleSeoRequest(request, env);
+    if (seoResponse) {
+      return seoResponse;
     }
     const assetRes = await env.ASSETS.fetch(request);
     const contentType = assetRes.headers.get('Content-Type') || '';
