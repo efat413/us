@@ -301,13 +301,7 @@ export function OfferDetailPage({
                 </ol>
               </section>
 
-              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-                <span>
-                  Reviewed by{' '}
-                  <strong className="text-slate-700">
-                    {siteConfig.editorialName || 'Reward Radar US Editorial Team'}
-                  </strong>
-                </span>
+              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3 text-xs text-slate-500">
                 <a
                   href="/contact"
                   onClick={(e) => {

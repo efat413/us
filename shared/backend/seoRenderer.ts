@@ -788,8 +788,7 @@ ${
             .join('\n          ')}
         </ol>
       </section>
-      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-        <span>Reviewed by ${escapeHtml(siteConfig.editorialName)}.</span>
+      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3 text-xs text-slate-500">
         <a href="/contact" class="font-bold text-brand-blue hover:underline">Report an Issue / Abuse</a>
       </div>
       <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center w-full py-4 px-6 bg-brand-red text-white rounded-2xl font-black text-base">${escapeHtml(activeOffer.buttonText?.trim() || `CLAIM ${activeOffer.amount} REWARD NOW`)}</a>
