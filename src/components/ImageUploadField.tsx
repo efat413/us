@@ -233,7 +233,7 @@ export function ImageUploadField({
         ref={fileInputRef}
         id={inputId}
         type="file"
-        accept="image/avif,image/webp,image/png,image/jpeg,image/gif,image/x-icon,image/vnd.microsoft.icon,.ico"
+        accept="image/avif,image/webp,image/png,image/jpeg,image/gif,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,.ico,.svg"
         onChange={handleFileChange}
         className="hidden"
       />
@@ -272,7 +272,7 @@ export function ImageUploadField({
               <div
                 className={`shrink-0 overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center ${
                   previewShape === 'favicon'
-                    ? 'w-9 h-9 rounded-md'
+                    ? 'w-10 h-10 rounded-lg'
                     : previewShape === 'circle'
                       ? 'w-10 h-10 rounded-full'
                       : 'w-10 h-10 rounded-lg'
@@ -284,7 +284,7 @@ export function ImageUploadField({
                   referrerPolicy="no-referrer"
                   onError={() => setPreviewFailed(true)}
                   className={
-                    previewShape === 'favicon' ? 'w-5 h-5 object-contain' : 'w-full h-full object-cover'
+                    previewShape === 'favicon' ? 'w-8 h-8 object-contain' : 'w-full h-full object-cover'
                   }
                 />
               </div>

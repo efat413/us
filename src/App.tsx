@@ -539,24 +539,52 @@ export default function App() {
 
   useEffect(() => {
     if (!hasLoadedContent) return;
-    const iconHref = siteConfig.faviconUrl || siteConfig.logoUrl || '';
-    const updateIconLink = (rel: string) => {
-      let linkEl = document.head.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
-      if (!iconHref) {
-        if (linkEl) linkEl.remove();
-        return;
+    const customFavicon = siteConfig.faviconUrl.trim();
+
+    document.head
+      .querySelectorAll('link[rel="icon"], link[rel="alternate icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')
+      .forEach((el) => el.remove());
+
+    const manifestEl = document.head.querySelector('link[rel="manifest"]');
+    const insertIconLink = (attrs: { rel: string; href: string; type?: string; sizes?: string }) => {
+      const link = document.createElement('link');
+      link.rel = attrs.rel;
+      if (attrs.type) link.type = attrs.type;
+      if (attrs.sizes) link.setAttribute('sizes', attrs.sizes);
+      link.href = attrs.href;
+      if (manifestEl && manifestEl.parentNode === document.head) {
+        document.head.insertBefore(link, manifestEl);
+      } else {
+        document.head.appendChild(link);
       }
-      if (!linkEl) {
-        linkEl = document.createElement('link');
-        linkEl.rel = rel;
-        document.head.appendChild(linkEl);
-      }
-      linkEl.href = iconHref;
     };
-    updateIconLink('icon');
-    updateIconLink('shortcut icon');
-    updateIconLink('apple-touch-icon');
-  }, [hasLoadedContent, siteConfig.faviconUrl, siteConfig.logoUrl]);
+
+    if (customFavicon) {
+      const lower = customFavicon.toLowerCase();
+      let inferredType: string | undefined;
+      if (lower.startsWith('data:image/')) {
+        const match = lower.match(/^data:(image\/[a-z0-9.+-]+);/i);
+        inferredType = match?.[1];
+      } else if (/\.svg(\?|#|$)/i.test(lower)) {
+        inferredType = 'image/svg+xml';
+      } else if (/\.png(\?|#|$)/i.test(lower)) {
+        inferredType = 'image/png';
+      } else if (/\.ico(\?|#|$)/i.test(lower)) {
+        inferredType = 'image/x-icon';
+      } else if (/\.webp(\?|#|$)/i.test(lower)) {
+        inferredType = 'image/webp';
+      } else if (/\.jpe?g(\?|#|$)/i.test(lower)) {
+        inferredType = 'image/jpeg';
+      }
+      insertIconLink({ rel: 'icon', href: customFavicon, type: inferredType, sizes: 'any' });
+      insertIconLink({ rel: 'shortcut icon', href: customFavicon, type: inferredType });
+      insertIconLink({ rel: 'apple-touch-icon', href: customFavicon, sizes: '180x180' });
+    } else {
+      insertIconLink({ rel: 'icon', href: '/favicon.ico', sizes: '32x32' });
+      insertIconLink({ rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml', sizes: 'any' });
+      insertIconLink({ rel: 'apple-touch-icon', href: '/favicon.svg', sizes: '180x180' });
+    }
+  }, [hasLoadedContent, siteConfig.faviconUrl]);
 
   const navigateToPath = useCallback((target: string) => {
     const [pathPart, hashPart] = target.split('#');

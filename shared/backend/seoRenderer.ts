@@ -941,8 +941,7 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
   const safeOgType = escapeHtml(seo.ogType);
   const safeSiteName = escapeHtml(seo.initialData.siteConfig.brandName || 'Reward Radar US');
   const safeSocialImage = escapeHtml(seo.socialImage);
-  const configuredFavicon =
-    seo.initialData.siteConfig.faviconUrl || seo.initialData.siteConfig.logoUrl || '';
+  const configuredFavicon = seo.initialData.siteConfig.faviconUrl.trim();
 
   html = replaceOrInsertHeadTag(html, /<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
   html = replaceOrInsertHeadTag(
@@ -966,11 +965,36 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
     `<link rel="canonical" href="${safeCanonical}" />`,
   );
   if (configuredFavicon) {
-    html = replaceOrInsertHeadTag(
-      html,
-      /<link\s+rel="icon"[\s\S]*?>/i,
-      `<link rel="icon" href="${escapeHtml(configuredFavicon)}" />`,
-    );
+    const lowerIcon = configuredFavicon.toLowerCase();
+    let iconTypeAttr = '';
+    if (lowerIcon.startsWith('data:image/')) {
+      const mimeMatch = lowerIcon.match(/^data:(image\/[a-z0-9.+-]+);/i);
+      if (mimeMatch) {
+        iconTypeAttr = ` type="${escapeHtml(mimeMatch[1])}"`;
+      }
+    } else if (/\.svg(\?|#|$)/i.test(lowerIcon)) {
+      iconTypeAttr = ' type="image/svg+xml"';
+    } else if (/\.png(\?|#|$)/i.test(lowerIcon)) {
+      iconTypeAttr = ' type="image/png"';
+    } else if (/\.ico(\?|#|$)/i.test(lowerIcon)) {
+      iconTypeAttr = ' type="image/x-icon"';
+    } else if (/\.webp(\?|#|$)/i.test(lowerIcon)) {
+      iconTypeAttr = ' type="image/webp"';
+    } else if (/\.jpe?g(\?|#|$)/i.test(lowerIcon)) {
+      iconTypeAttr = ' type="image/jpeg"';
+    }
+    const safeIcon = escapeHtml(configuredFavicon);
+    html = removeHeadTag(html, /<link\s+rel="(?:icon|alternate icon|shortcut icon|apple-touch-icon)"[\s\S]*?>\s*/gi);
+    const customIconTags = [
+      `  <link rel="icon"${iconTypeAttr} href="${safeIcon}" sizes="any" />`,
+      `  <link rel="shortcut icon" href="${safeIcon}" />`,
+      `  <link rel="apple-touch-icon" sizes="180x180" href="${safeIcon}" />`,
+    ].join('\n');
+    if (/<link\s+rel="manifest"[\s\S]*?>/i.test(html)) {
+      html = html.replace(/(<link\s+rel="manifest"[\s\S]*?>)/i, `${customIconTags}\n  $1`);
+    } else {
+      html = html.replace('</head>', `${customIconTags}\n</head>`);
+    }
   }
   html = replaceOrInsertHeadTag(
     html,
