@@ -56,7 +56,7 @@ interface CmsContextValue {
   }) => Promise<boolean>;
   logout: () => Promise<void>;
   saveSiteConfig: (nextConfig: SiteConfig) => Promise<SiteConfig>;
-  upsertOffer: (offer: OfferItem) => Promise<void>;
+  upsertOffer: (offer: OfferItem) => Promise<OfferItem>;
   deleteOffer: (id: string) => Promise<void>;
   upsertWinner: (winner: WinnerItem) => Promise<void>;
   deleteWinner: (id: string) => Promise<void>;
@@ -348,7 +348,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   );
 
   const upsertOffer = useCallback(
-    async (offer: OfferItem) => {
+    async (offer: OfferItem): Promise<OfferItem> => {
       const sanitized = sanitizeOffer(offer);
       const isEdit = Boolean(offer.id);
       const endpoint = isEdit ? `/api/admin/offers/${encodeURIComponent(offer.id)}` : '/api/admin/offers';
@@ -367,6 +367,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         const filtered = prev.filter((item) => item.id !== res.offer.id);
         return [...filtered, res.offer].sort((a, b) => a.sortOrder - b.sortOrder);
       });
+      return res.offer;
     },
     [authToken],
   );

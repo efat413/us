@@ -35,6 +35,7 @@ export const BLUEPRINT_LIMITS = {
   offerClaimedMax: 40,
   offerBadgeMax: 40,
   offerButtonTextMax: 50,
+  offerSlugMax: 120,
   winnerNameMax: 80,
   winnerLocationMax: 80,
   winnerItemMax: 100,
@@ -104,6 +105,7 @@ export interface OfferItem {
   claimed: string;
   badgeText: string;
   buttonText: string;
+  slug: string;
   active: boolean;
   sortOrder: number;
 }
@@ -250,6 +252,7 @@ export function sanitizeOffer(input: Omit<OfferItem, 'id'>): Omit<OfferItem, 'id
     claimed: clampStr(input.claimed, BLUEPRINT_LIMITS.offerClaimedMax, '1.2k+'),
     badgeText: (input.badgeText ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerBadgeMax),
     buttonText: (input.buttonText ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerButtonTextMax),
+    slug: slugifyOfferTitle(input.slug ?? '').slice(0, BLUEPRINT_LIMITS.offerSlugMax),
     active: Boolean(input.active),
     sortOrder,
   };
@@ -318,7 +321,7 @@ export function slugifyOfferTitle(title: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-export function buildOfferSlugMaps(offers: Array<Pick<OfferItem, 'id' | 'name'>>): {
+export function buildOfferSlugMaps(offers: Array<Pick<OfferItem, 'id' | 'name'> & { slug?: string }>): {
   offerSlugById: Map<string, string>;
   offerIdBySlug: Map<string, string>;
 } {
@@ -327,7 +330,10 @@ export function buildOfferSlugMaps(offers: Array<Pick<OfferItem, 'id' | 'name'>>
   const usedSlugs = new Set<string>(RESERVED_ROOT_SEGMENTS);
 
   for (const offer of offers) {
-    const base = slugifyOfferTitle(offer.name) || offer.id.toLowerCase();
+    const base =
+      slugifyOfferTitle(offer.slug ?? '') ||
+      slugifyOfferTitle(offer.name) ||
+      offer.id.toLowerCase();
     let candidate = base;
     let suffix = 2;
     while (usedSlugs.has(candidate)) {

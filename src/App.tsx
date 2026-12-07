@@ -160,7 +160,8 @@ export default function App() {
         return `/${encodeURIComponent(slug)}`;
       }
       const found = offers.find((o) => o.id === offerId);
-      const fallbackSlug = (found ? slugifyOfferTitle(found.name) : '') || offerId;
+      const fallbackSlug =
+        (found ? slugifyOfferTitle(found.slug || found.name) : '') || offerId;
       return `/${encodeURIComponent(fallbackSlug)}`;
     },
     [offerSlugById, offers],
@@ -181,6 +182,7 @@ export default function App() {
       visibleOffers.find(
         (o) =>
           o.id === selectedOfferKey ||
+          slugifyOfferTitle(o.slug || o.name) === normalizedKey ||
           slugifyOfferTitle(o.name) === normalizedKey,
       ) ?? null
     );
@@ -1403,6 +1405,24 @@ export default function App() {
         open={adminDrawerOpen}
         initialTab={adminTab}
         initialEditOfferId={editingOfferId}
+        onOfferSaved={(savedOffer) => {
+          if (selectedOfferKey && (selectedOffer?.id === savedOffer.id || editingOfferId === savedOffer.id)) {
+            const nextOffers = [
+              ...offers.filter((o) => o.id !== savedOffer.id),
+              savedOffer,
+            ].sort((a, b) => a.sortOrder - b.sortOrder);
+            const { offerSlugById: nextSlugMap } = buildOfferSlugMaps(nextOffers);
+            const nextSlug =
+              nextSlugMap.get(savedOffer.id) ||
+              slugifyOfferTitle(savedOffer.slug || savedOffer.name) ||
+              savedOffer.id;
+            const nextPath = `/${encodeURIComponent(nextSlug)}`;
+            if (window.location.pathname !== nextPath) {
+              window.history.replaceState({}, '', nextPath);
+            }
+            setSelectedOfferKey(nextSlug);
+          }
+        }}
         onClose={() => setAdminDrawerOpen(false)}
       />
 

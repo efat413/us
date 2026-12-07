@@ -93,6 +93,7 @@ interface OfferRow {
   claimed: string;
   badge_text: string;
   button_text?: string;
+  slug?: string;
   active: number;
   sort_order: number;
 }
@@ -485,6 +486,7 @@ function sanitizeOfferServer(input: unknown): Omit<OfferItem, 'id'> {
     claimed: String(raw.claimed ?? '1.0k+'),
     badgeText: String(raw.badgeText ?? ''),
     buttonText: String(raw.buttonText ?? ''),
+    slug: String(raw.slug ?? ''),
     active: raw.active !== undefined ? Boolean(raw.active) : true,
     sortOrder: Number(raw.sortOrder ?? 100),
   });
@@ -572,7 +574,7 @@ async function seedDefaultRowsIfEmpty(db: D1DatabaseLike): Promise<void> {
     statements.push(
       db
         .prepare(
-          'INSERT OR IGNORE INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT OR IGNORE INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug, active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .bind(
           offer.id,
@@ -586,6 +588,7 @@ async function seedDefaultRowsIfEmpty(db: D1DatabaseLike): Promise<void> {
           offer.claimed,
           offer.badgeText,
           offer.buttonText,
+          offer.slug,
           offer.active ? 1 : 0,
           offer.sortOrder,
           now,
@@ -688,6 +691,7 @@ async function ensureInitialized(db: D1DatabaseLike): Promise<void> {
       claimed TEXT NOT NULL,
       badge_text TEXT NOT NULL,
       button_text TEXT NOT NULL DEFAULT '',
+      slug TEXT NOT NULL DEFAULT '',
       active INTEGER NOT NULL DEFAULT 1,
       sort_order INTEGER NOT NULL DEFAULT 100,
       created_at TEXT NOT NULL,
@@ -753,9 +757,12 @@ async function ensureInitialized(db: D1DatabaseLike): Promise<void> {
 
   await db.batch(ddlStatements.map((sql) => db.prepare(sql)));
   const offerColumns = await db.prepare('PRAGMA table_info(offers)').all<{ name: string }>();
-  const hasButtonText = (offerColumns.results ?? []).some((col) => col.name === 'button_text');
-  if (!hasButtonText) {
+  const offerColumnNames = new Set((offerColumns.results ?? []).map((col) => col.name));
+  if (!offerColumnNames.has('button_text')) {
     await db.prepare("ALTER TABLE offers ADD COLUMN button_text TEXT NOT NULL DEFAULT ''").run();
+  }
+  if (!offerColumnNames.has('slug')) {
+    await db.prepare("ALTER TABLE offers ADD COLUMN slug TEXT NOT NULL DEFAULT ''").run();
   }
   await seedDefaultRowsIfEmpty(db);
   initializedDbs.add(db);
@@ -831,6 +838,7 @@ function mapOfferRow(row: OfferRow): OfferItem {
     claimed: row.claimed,
     badgeText: row.badge_text,
     buttonText: row.button_text ?? '',
+    slug: row.slug ?? '',
     active: Boolean(row.active),
     sortOrder: Number(row.sort_order ?? 100),
   };
@@ -935,8 +943,8 @@ export async function handleSeoRequest(request: Request, env: EnvBindings): Prom
           .bind('main')
           .first<{ updated_at?: string }>(),
         env.DB.prepare(
-          'SELECT id, name, updated_at FROM offers WHERE active = 1 ORDER BY sort_order ASC',
-        ).all<{ id: string; name: string; updated_at?: string }>(),
+          'SELECT id, name, slug, updated_at FROM offers WHERE active = 1 ORDER BY sort_order ASC',
+        ).all<{ id: string; name: string; slug?: string; updated_at?: string }>(),
       ]);
 
       if (configRow?.updated_at) {
@@ -1476,10 +1484,10 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
 
     const offersResult = adminMode
       ? await env.DB
-          .prepare('SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, active, sort_order FROM offers ORDER BY sort_order ASC, created_at ASC LIMIT 100')
+          .prepare('SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug, active, sort_order FROM offers ORDER BY sort_order ASC, created_at ASC LIMIT 100')
           .all<OfferRow>()
       : await env.DB
-          .prepare('SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, active, sort_order FROM offers WHERE active = 1 ORDER BY sort_order ASC, created_at ASC LIMIT 100')
+          .prepare('SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug, active, sort_order FROM offers WHERE active = 1 ORDER BY sort_order ASC, created_at ASC LIMIT 100')
           .all<OfferRow>();
 
     const winnersResult = adminMode
@@ -1680,8 +1688,8 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
 
       await env.DB
         .prepare(
-          `INSERT INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, active, sort_order, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug, active, sort_order, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              brand = excluded.brand,
@@ -1693,6 +1701,7 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
              claimed = excluded.claimed,
              badge_text = excluded.badge_text,
              button_text = excluded.button_text,
+             slug = excluded.slug,
              active = excluded.active,
              sort_order = excluded.sort_order,
              updated_at = excluded.updated_at`,
@@ -1709,6 +1718,7 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
           sanitized.claimed,
           sanitized.badgeText,
           sanitized.buttonText,
+          sanitized.slug,
           sanitized.active ? 1 : 0,
           sanitized.sortOrder,
           now,
@@ -1951,15 +1961,15 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
         statements.push(
           env.DB
             .prepare(
-              `INSERT INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, active, sort_order, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              `INSERT INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug, active, sort_order, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET
                  name = excluded.name, brand = excluded.brand, url = excluded.url, amount = excluded.amount,
                  color = excluded.color, image = excluded.image, desc = excluded.desc, claimed = excluded.claimed,
-                 badge_text = excluded.badge_text, button_text = excluded.button_text, active = excluded.active, sort_order = excluded.sort_order,
+                 badge_text = excluded.badge_text, button_text = excluded.button_text, slug = excluded.slug, active = excluded.active, sort_order = excluded.sort_order,
                  updated_at = excluded.updated_at`,
             )
-            .bind(id, s.name, s.brand, s.url, s.amount, s.color, s.image, s.desc, s.claimed, s.badgeText, s.buttonText, s.active ? 1 : 0, s.sortOrder, now, now),
+            .bind(id, s.name, s.brand, s.url, s.amount, s.color, s.image, s.desc, s.claimed, s.badgeText, s.buttonText, s.slug, s.active ? 1 : 0, s.sortOrder, now, now),
         );
       }
 

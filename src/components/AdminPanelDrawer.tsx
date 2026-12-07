@@ -27,6 +27,8 @@ import { PRESET_IMAGES } from '../data/defaultContent';
 import { ImageUploadField } from './ImageUploadField';
 import {
   BLUEPRINT_LIMITS,
+  RESERVED_ROOT_SEGMENTS,
+  slugifyOfferTitle,
   type FaqItem,
   type OfferItem,
   type ReviewItem,
@@ -48,6 +50,7 @@ interface AdminPanelDrawerProps {
   open: boolean;
   initialTab?: AdminTab;
   initialEditOfferId?: string | null;
+  onOfferSaved?: (offer: OfferItem) => void;
   onClose: () => void;
 }
 
@@ -63,6 +66,7 @@ const EMPTY_OFFER: OfferItem = {
   claimed: '1.0k+',
   badgeText: 'Featured',
   buttonText: '',
+  slug: '',
   active: true,
   sortOrder: 11,
 };
@@ -182,6 +186,7 @@ export function AdminPanelDrawer({
   open,
   initialTab = 'offers',
   initialEditOfferId = null,
+  onOfferSaved,
   onClose,
 }: AdminPanelDrawerProps) {
   const {
@@ -447,7 +452,8 @@ export function AdminPanelDrawer({
     setSaving(true);
     setStatusBanner(null);
     try {
-      await upsertOffer(offerDraft);
+      const savedOffer = await upsertOffer(offerDraft);
+      onOfferSaved?.(savedOffer);
       setOfferDraft({ ...EMPTY_OFFER, sortOrder: offers.length + 1 });
       setOfferEditorOpen(false);
       notify('ok', 'Offer saved to database.');
@@ -2298,6 +2304,40 @@ export function AdminPanelDrawer({
             placeholder="https://your-offer-link.com"
             className={INPUT_CLASS}
           />
+        </div>
+
+        <div>
+          <label className={LABEL_CLASS}>Custom URL Slug (optional)</label>
+          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden focus-within:border-[#002868] focus-within:ring-2 focus-within:ring-[#002868]/15">
+            <span className="px-3 py-2 text-xs font-['JetBrains_Mono',monospace] text-slate-500 border-r border-slate-200 select-none shrink-0">
+              /
+            </span>
+            <input
+              type="text"
+              maxLength={BLUEPRINT_LIMITS.offerSlugMax}
+              value={offerDraft.slug ?? ''}
+              onChange={(e) => setOfferDraft({ ...offerDraft, slug: e.target.value })}
+              placeholder={slugifyOfferTitle(offerDraft.name) || 'auto-from-title'}
+              className="w-full px-3 py-2 text-sm font-['JetBrains_Mono',monospace] text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none"
+            />
+          </div>
+          {(() => {
+            const previewSlug =
+              slugifyOfferTitle(offerDraft.slug ?? '') ||
+              slugifyOfferTitle(offerDraft.name) ||
+              'offer-slug';
+            const reserved = RESERVED_ROOT_SEGMENTS.has(previewSlug);
+            const finalPreviewSlug = reserved ? `${previewSlug}-2` : previewSlug;
+            return (
+              <p className="text-[11px] text-slate-500 mt-1 break-all">
+                Page URL:{' '}
+                <span className="font-['JetBrains_Mono',monospace] text-[#002868]">
+                  {typeof window !== 'undefined' ? window.location.origin : ''}/{finalPreviewSlug}
+                </span>
+                {reserved ? ' (adjusted because this word is reserved)' : ''}
+              </p>
+            );
+          })()}
         </div>
 
         <div>
