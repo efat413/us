@@ -141,13 +141,55 @@ const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const PBKDF2_ITERATIONS = 100000;
 
 let fallbackSecretHex: string | null = null;
+const persistedSecretByDb = new WeakMap<object, string>();
 const initializedDbs = new WeakSet<object>();
 
-function getAuthSecret(env: EnvBindings): string {
+async function getAuthSecret(env: EnvBindings): Promise<string> {
   const configured = env.AUTH_SECRET?.trim();
   if (configured && configured.length >= 16) {
     return configured;
   }
+
+  if (env.DB) {
+    const cached = persistedSecretByDb.get(env.DB);
+    if (cached) {
+      return cached;
+    }
+
+    try {
+      const existing = await env.DB
+        .prepare('SELECT value FROM app_secrets WHERE key = ? LIMIT 1')
+        .bind('auth_secret')
+        .first<{ value: string }>();
+
+      if (existing?.value && existing.value.length >= 32) {
+        persistedSecretByDb.set(env.DB, existing.value);
+        return existing.value;
+      }
+
+      const bytes = new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      const generated = bytesToHex(bytes);
+      const now = new Date().toISOString();
+
+      await env.DB
+        .prepare('INSERT OR IGNORE INTO app_secrets (key, value, updated_at) VALUES (?, ?, ?)')
+        .bind('auth_secret', generated, now)
+        .run();
+
+      const stored = await env.DB
+        .prepare('SELECT value FROM app_secrets WHERE key = ? LIMIT 1')
+        .bind('auth_secret')
+        .first<{ value: string }>();
+
+      const finalSecret = stored?.value && stored.value.length >= 32 ? stored.value : generated;
+      persistedSecretByDb.set(env.DB, finalSecret);
+      return finalSecret;
+    } catch {
+      // Fall through to in-memory secret if app_secrets is unavailable
+    }
+  }
+
   if (!fallbackSecretHex) {
     const bytes = new Uint8Array(32);
     crypto.getRandomValues(bytes);
@@ -412,7 +454,8 @@ async function signAuthToken(user: AuthUserPayload, env: EnvBindings): Promise<s
   };
   const payloadBytes = new TextEncoder().encode(JSON.stringify(claims));
   const payloadPart = toBase64Url(payloadBytes);
-  const key = await importHmacKey(getAuthSecret(env), ['sign']);
+  const secret = await getAuthSecret(env);
+  const key = await importHmacKey(secret, ['sign']);
   const sigBuf = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payloadPart));
   const sigPart = toBase64Url(new Uint8Array(sigBuf));
   return `${payloadPart}.${sigPart}`;
@@ -426,7 +469,8 @@ async function verifyAuthToken(token: string, env: EnvBindings): Promise<AuthUse
 
   try {
     const sigBytes = fromBase64Url(sigPart);
-    const key = await importHmacKey(getAuthSecret(env), ['verify']);
+    const secret = await getAuthSecret(env);
+    const key = await importHmacKey(secret, ['verify']);
     const ok = await crypto.subtle.verify('HMAC', key, sigBytes, new TextEncoder().encode(payloadPart));
     if (!ok) return null;
 
@@ -784,6 +828,11 @@ async function ensureInitialized(db: D1DatabaseLike): Promise<void> {
       size_bytes INTEGER NOT NULL,
       created_by TEXT NOT NULL,
       created_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS app_secrets (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     )`,
     `CREATE INDEX IF NOT EXISTS idx_offers_active_sort ON offers (active, sort_order)`,
     `CREATE INDEX IF NOT EXISTS idx_winners_status_sort ON winners (status, sort_order)`,

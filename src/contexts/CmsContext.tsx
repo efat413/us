@@ -67,6 +67,8 @@ interface CmsContextValue {
   seedDefaultsToDatabase: () => Promise<void>;
   grantAdminRole: (email: string) => Promise<void>;
   uploadMedia: (dataUrl: string) => Promise<string>;
+  sessionExpiredMessage: string | null;
+  clearSessionExpiredMessage: () => void;
 }
 
 const EMPTY_SITE_CONFIG: SiteConfig = {
@@ -149,6 +151,7 @@ async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
   token?: string | null,
+  onUnauthorized?: () => void,
 ): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set('Cache-Control', 'no-cache');
@@ -168,6 +171,9 @@ async function apiRequest<T>(
 
   const payload = (await response.json().catch(() => ({}))) as { error?: string } & T;
   if (!response.ok) {
+    if (response.status === 401 && onUnauthorized) {
+      onUnauthorized();
+    }
     throw new Error(payload.error || `Request failed (${response.status})`);
   }
   return payload;
@@ -200,8 +206,19 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   const [faqs, setFaqs] = useState<FaqItem[]>(() =>
     Array.isArray(initialPayload?.faqs) ? initialPayload.faqs : [],
   );
+  const [sessionExpiredMessage, setSessionExpiredMessage] = useState<string | null>(null);
 
   const isAdmin = user?.role === 'admin';
+
+  const clearSessionExpiredMessage = useCallback(() => {
+    setSessionExpiredMessage(null);
+  }, []);
+
+  const handleUnauthorized = useCallback(() => {
+    setAuthToken(null);
+    setUser(null);
+    setSessionExpiredMessage('Your session expired or the server restarted. Please sign in again.');
+  }, []);
 
   const loadSiteContent = useCallback(async (tokenOverride?: string | null) => {
     setContentError(null);
@@ -281,6 +298,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       });
       setAuthToken(res.token);
       setUser(res.user);
+      setSessionExpiredMessage(null);
       if (res.user.role === 'admin') {
         setNeedsAdminSetup(false);
       }
@@ -319,6 +337,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       });
       setAuthToken(res.token);
       setUser(res.user);
+      setSessionExpiredMessage(null);
       setNeedsAdminSetup(false);
       await loadSiteContent(res.token);
       return res.user.role === 'admin';
@@ -377,12 +396,13 @@ export function CmsProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify(sanitized),
         },
         authToken,
+        handleUnauthorized,
       );
       setSiteConfig(res.siteConfig);
       setIsDatabaseSeeded(true);
       return res.siteConfig;
     },
-    [authToken],
+    [authToken, handleUnauthorized],
   );
 
   const upsertOffer = useCallback(
@@ -399,6 +419,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ ...sanitized, id: offer.id }),
         },
         authToken,
+        handleUnauthorized,
       );
 
       setOffers((prev) => {
@@ -407,7 +428,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       });
       return res.offer;
     },
-    [authToken],
+    [authToken, handleUnauthorized],
   );
 
   const deleteOffer = useCallback(
@@ -416,10 +437,11 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         `/api/admin/offers/${encodeURIComponent(id)}`,
         { method: 'DELETE' },
         authToken,
+        handleUnauthorized,
       );
       setOffers((prev) => prev.filter((item) => item.id !== id));
     },
-    [authToken],
+    [authToken, handleUnauthorized],
   );
 
   const upsertWinner = useCallback(
@@ -596,10 +618,11 @@ export function CmsProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ dataUrl }),
         },
         authToken,
+        handleUnauthorized,
       );
       return res.url;
     },
-    [authToken],
+    [authToken, handleUnauthorized],
   );
 
   const value = useMemo<CmsContextValue>(
@@ -638,6 +661,8 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       seedDefaultsToDatabase,
       grantAdminRole,
       uploadMedia,
+      sessionExpiredMessage,
+      clearSessionExpiredMessage,
     }),
     [
       authReady,
@@ -674,6 +699,8 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       seedDefaultsToDatabase,
       grantAdminRole,
       uploadMedia,
+      sessionExpiredMessage,
+      clearSessionExpiredMessage,
     ],
   );
 

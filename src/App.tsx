@@ -130,6 +130,7 @@ export default function App() {
     offers,
     faqs,
     refreshAll,
+    sessionExpiredMessage,
   } = useCms();
 
   const [route, setRoute] = useState<AppRoute>(() => parseAppRoute(window.location.pathname));
@@ -141,6 +142,13 @@ export default function App() {
   const [logoImgFailed, setLogoImgFailed] = useState(false);
   const [footerIconFailed, setFooterIconFailed] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+
+  useEffect(() => {
+    if (sessionExpiredMessage) {
+      setAdminDrawerOpen(false);
+      setLoginModalOpen(true);
+    }
+  }, [sessionExpiredMessage]);
 
   useEffect(() => {
     const handlePopState = () => {

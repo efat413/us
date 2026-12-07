@@ -41,6 +41,8 @@ export function AuthModal({
     requestPasswordReset,
     confirmPasswordReset,
     logout,
+    sessionExpiredMessage,
+    clearSessionExpiredMessage,
   } = useCms();
 
   const [mode, setMode] = useState<AuthMode>('login');
@@ -67,15 +69,16 @@ export function AuthModal({
     } else {
       setMode('login');
       setErrorMsg(null);
-      setInfoMsg(null);
+      setInfoMsg(sessionExpiredMessage || null);
     }
-  }, [open, initialResetToken]);
+  }, [open, initialResetToken, sessionExpiredMessage]);
 
   if (!open) return null;
 
   const handleClose = () => {
     setErrorMsg(null);
     setInfoMsg(null);
+    clearSessionExpiredMessage();
     if (resetToken) {
       setResetToken('');
       onResetTokenConsumed?.();
