@@ -1166,6 +1166,7 @@ export async function handleSeoRequest(request: Request, env: EnvBindings): Prom
     { loc: `${origin}/contact`, changefreq: 'monthly', priority: '0.6', lastmod: homeLastMod || undefined },
     { loc: `${origin}/privacy-policy`, changefreq: 'monthly', priority: '0.5', lastmod: homeLastMod || undefined },
     { loc: `${origin}/terms`, changefreq: 'monthly', priority: '0.5', lastmod: homeLastMod || undefined },
+    { loc: `${origin}/disclosures`, changefreq: 'monthly', priority: '0.5', lastmod: homeLastMod || undefined },
   ];
 
   const xmlUrls = [
@@ -1965,7 +1966,12 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
     }
 
     if (method === 'DELETE' && path.startsWith('/api/admin/offers/')) {
-      const id = path.slice('/api/admin/offers/'.length);
+      let id = '';
+      try {
+        id = decodeURIComponent(path.slice('/api/admin/offers/'.length));
+      } catch {
+        return errorResponse('Invalid offer ID.');
+      }
       if (!BLUEPRINT_LIMITS.idRegex.test(id)) return errorResponse('Invalid offer ID.');
       await env.DB.prepare('DELETE FROM offers WHERE id = ?').bind(id).run();
       return jsonResponse({ deleted: id });
@@ -2019,7 +2025,12 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
     }
 
     if (method === 'DELETE' && path.startsWith('/api/admin/winners/')) {
-      const id = path.slice('/api/admin/winners/'.length);
+      let id = '';
+      try {
+        id = decodeURIComponent(path.slice('/api/admin/winners/'.length));
+      } catch {
+        return errorResponse('Invalid winner ID.');
+      }
       if (!BLUEPRINT_LIMITS.idRegex.test(id)) return errorResponse('Invalid winner ID.');
       await env.DB.prepare('DELETE FROM winners WHERE id = ?').bind(id).run();
       return jsonResponse({ deleted: id });
@@ -2072,7 +2083,12 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
     }
 
     if (method === 'DELETE' && path.startsWith('/api/admin/reviews/')) {
-      const id = path.slice('/api/admin/reviews/'.length);
+      let id = '';
+      try {
+        id = decodeURIComponent(path.slice('/api/admin/reviews/'.length));
+      } catch {
+        return errorResponse('Invalid review ID.');
+      }
       if (!BLUEPRINT_LIMITS.idRegex.test(id)) return errorResponse('Invalid review ID.');
       await env.DB.prepare('DELETE FROM reviews WHERE id = ?').bind(id).run();
       return jsonResponse({ deleted: id });
@@ -2122,7 +2138,12 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
     }
 
     if (method === 'DELETE' && path.startsWith('/api/admin/faqs/')) {
-      const id = path.slice('/api/admin/faqs/'.length);
+      let id = '';
+      try {
+        id = decodeURIComponent(path.slice('/api/admin/faqs/'.length));
+      } catch {
+        return errorResponse('Invalid FAQ ID.');
+      }
       if (!BLUEPRINT_LIMITS.idRegex.test(id)) return errorResponse('Invalid FAQ ID.');
       await env.DB.prepare('DELETE FROM faqs WHERE id = ?').bind(id).run();
       return jsonResponse({ deleted: id });

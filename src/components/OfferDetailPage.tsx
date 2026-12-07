@@ -237,8 +237,105 @@ export function OfferDetailPage({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+          {/* Primary Content Column (First in DOM for H1 hierarchy & mobile UX) */}
+          <div className="lg:col-span-7 lg:order-2 h-full bg-white rounded-[2rem] p-8 md:p-10 shadow-2xl shadow-slate-200/70 border border-slate-100 flex flex-col justify-between space-y-8">
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="px-3 py-1 rounded-full bg-brand-blue/10 text-brand-blue text-xs font-black uppercase tracking-wider">
+                  {offer.brand}
+                </span>
+                <span className="px-3 py-1 rounded-full bg-red-50 text-brand-red text-xs font-black uppercase tracking-wider">
+                  Value: {offer.amount}
+                </span>
+                <a
+                  href={categoryPath}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigatePath(categoryPath);
+                  }}
+                  className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition-colors"
+                >
+                  {offer.category}
+                </a>
+              </div>
+
+              <div>
+                <h1 className="text-3xl md:text-4xl font-black text-slate-900 tracking-tight">
+                  {offer.name}
+                </h1>
+                <p className="mt-4 text-slate-700 text-base md:text-lg leading-relaxed">
+                  {offer.details || offer.desc}
+                </p>
+              </div>
+
+              <section className="p-5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
+                <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
+                  Eligibility Requirements
+                </h2>
+                <p className="text-sm text-slate-700 leading-relaxed">
+                  {offer.eligibility ||
+                    'Open to legal residents of the United States aged 18 or older with a valid email address.'}
+                </p>
+              </section>
+
+              <section className="p-5 md:p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-3.5">
+                <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
+                  How It Works
+                </h2>
+                <ol className="space-y-3 text-sm text-slate-700">
+                  {(howItWorksSteps.length > 0
+                    ? howItWorksSteps
+                    : [
+                        'Visit the official partner promotion page using the action button below.',
+                        'Complete the sponsor registration and required verification milestones.',
+                        'Receive confirmation and fulfillment instructions via your verified email.',
+                      ]
+                  ).map((step, idx) => (
+                    <li key={idx} className="flex items-start gap-2.5">
+                      <span className="w-5 h-5 rounded-full bg-brand-blue text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
+                        {idx + 1}
+                      </span>
+                      <span className="leading-relaxed">{step}</span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+
+              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+                <span>
+                  Reviewed by{' '}
+                  <strong className="text-slate-700">
+                    {siteConfig.editorialName || 'Reward Radar US Editorial Team'}
+                  </strong>
+                </span>
+                <a
+                  href="/contact"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigatePath('/contact');
+                  }}
+                  className="font-bold text-brand-blue hover:text-brand-red hover:underline inline-flex items-center gap-1"
+                >
+                  <FileText className="w-3.5 h-3.5" /> Report an Issue / Abuse
+                </a>
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <a
+                href={offer.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-center gap-2.5 py-4 px-6 bg-brand-red text-white rounded-2xl font-black text-base tracking-wide shadow-xl shadow-red-200/60 hover:bg-red-700 transition-all"
+              >
+                {offer.buttonText?.trim() || `CLAIM ${offer.amount} REWARD NOW`}{' '}
+                <ExternalLink className="w-5 h-5" />
+              </a>
+            </div>
+          </div>
+
           {/* Left Visual & Factual Snapshot Column */}
-          <div className="lg:col-span-5 flex flex-col gap-6 h-full">
+          <div className="lg:col-span-5 lg:order-1 flex flex-col gap-6 h-full">
             <div className="relative shrink-0 rounded-[2rem] overflow-hidden shadow-2xl shadow-slate-200/70 border border-slate-100 bg-white aspect-[16/9]">
               {showImage ? (
                 <img
@@ -365,115 +462,6 @@ export function OfferDetailPage({
                   </a>
                 </div>
               </div>
-            </div>
-          </div>
-
-          {/* Right Rich Content Details Panel */}
-          <div className="lg:col-span-7 h-full bg-white rounded-[2rem] p-8 md:p-10 shadow-2xl shadow-slate-200/70 border border-slate-100 flex flex-col justify-between space-y-8">
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="px-3 py-1 rounded-full bg-brand-blue/10 text-brand-blue text-xs font-black uppercase tracking-wider">
-                  {offer.brand}
-                </span>
-                <span className="px-3 py-1 rounded-full bg-red-50 text-brand-red text-xs font-black uppercase tracking-wider">
-                  Value: {offer.amount}
-                </span>
-                <a
-                  href={categoryPath}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigatePath(categoryPath);
-                  }}
-                  className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition-colors"
-                >
-                  {offer.category}
-                </a>
-              </div>
-
-              <div>
-                <h1 className="text-3xl md:text-4xl font-black text-slate-900 tracking-tight">
-                  {offer.name}
-                </h1>
-                <p className="mt-4 text-slate-700 text-base md:text-lg leading-relaxed">
-                  {offer.details || offer.desc}
-                </p>
-              </div>
-
-              <section className="p-5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
-                <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
-                  Eligibility Requirements
-                </h2>
-                <p className="text-sm text-slate-700 leading-relaxed">
-                  {offer.eligibility ||
-                    'Open to legal residents of the United States aged 18 or older with a valid email address.'}
-                </p>
-              </section>
-
-              <section className="p-5 md:p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-3.5">
-                <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
-                  How It Works
-                </h2>
-                <ol className="space-y-3 text-sm text-slate-700">
-                  {(howItWorksSteps.length > 0
-                    ? howItWorksSteps
-                    : [
-                        'Visit the official partner promotion page using the action button below.',
-                        'Complete the sponsor registration and required verification milestones.',
-                        'Receive confirmation and fulfillment instructions via your verified email.',
-                      ]
-                  ).map((step, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5">
-                      <span className="w-5 h-5 rounded-full bg-brand-blue text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
-                        {idx + 1}
-                      </span>
-                      <span className="leading-relaxed">{step}</span>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-
-              <section className="p-5 rounded-2xl bg-amber-50/50 border border-amber-200/60 space-y-2">
-                <h2 className="text-xs font-black uppercase tracking-widest text-slate-800 flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-brand-red" /> Terms &amp; Editorial Disclosures
-                </h2>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {offer.terms || siteConfig.footerDisclaimer}
-                </p>
-                <div className="pt-1 flex flex-wrap gap-4 text-[11px] font-semibold">
-                  <a
-                    href="/about"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigatePath('/about');
-                    }}
-                    className="text-brand-blue hover:underline"
-                  >
-                    About &amp; Editorial Policy
-                  </a>
-                  <a
-                    href="/contact"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigatePath('/contact');
-                    }}
-                    className="text-brand-blue hover:underline"
-                  >
-                    Report an Issue
-                  </a>
-                </div>
-              </section>
-            </div>
-
-            <div className="pt-2">
-              <a
-                href={offer.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full flex items-center justify-center gap-2.5 py-4 px-6 bg-brand-red text-white rounded-2xl font-black text-base tracking-wide shadow-xl shadow-red-200/60 hover:bg-red-700 transition-all"
-              >
-                {offer.buttonText?.trim() || `CLAIM ${offer.amount} REWARD NOW`}{' '}
-                <ExternalLink className="w-5 h-5" />
-              </a>
             </div>
           </div>
         </div>

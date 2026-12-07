@@ -26,6 +26,7 @@ export type SeoPageKind =
   | 'contact'
   | 'privacy'
   | 'terms'
+  | 'disclosures'
   | 'not-found';
 
 export interface SeoResolution {
@@ -154,6 +155,9 @@ function buildFooterHtml(siteConfig: SiteConfig, activeCategories: OfferCategory
         <li><a href="/contact" class="hover:text-white underline">Contact Us</a></li>
         <li><a href="/privacy-policy" class="hover:text-white underline">${escapeHtml(siteConfig.privacyPolicyLabel || 'Privacy Policy')}</a></li>
         <li><a href="/terms" class="hover:text-white underline">${escapeHtml(siteConfig.termsOfServiceLabel || 'Terms of Service')}</a></li>
+        <li><a href="/disclosures#offer-disclosure" class="hover:text-white underline">Offer Disclosure</a></li>
+        <li><a href="/disclosures#advertising-disclosure" class="hover:text-white underline">Advertising Disclosure</a></li>
+        <li><a href="/disclosures#brand-disclaimer" class="hover:text-white underline">Brand Disclaimer</a></li>
       </ul>
     </div>
   </div>
@@ -169,7 +173,7 @@ function renderOfferCardHtml(offer: OfferItem, offerPath: string): string {
   return `<article class="bg-white rounded-3xl overflow-hidden shadow-sm border border-slate-200 flex flex-col">
   ${
     offer.image
-      ? `<a href="${escapeHtml(offerPath)}"><img src="${escapeHtml(offer.image)}" alt="${escapeHtml(`${offer.name} – ${offer.brand} ${offer.amount} verified US reward`)}" width="800" height="450" loading="lazy" decoding="async" class="w-full aspect-[16/9] object-cover" /></a>`
+      ? `<a href="${escapeHtml(offerPath)}"><img src="${escapeHtml(offer.image)}" alt="${escapeHtml(`${offer.name} – ${offer.brand} ${offer.amount} verified US reward`)}" width="800" height="450" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover" /></a>`
       : ''
   }
   <div class="p-6 flex-1 flex flex-col justify-between gap-4">
@@ -198,9 +202,10 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
   // 1. Trailing slash redirect (except root "/")
   if (rawPathname.length > 1 && rawPathname.endsWith('/')) {
     const cleanPath = rawPathname.replace(/\/+$/, '') || '/';
+    const search = requestUrl.search || '';
     return {
       status: 301,
-      redirectLocation: `${origin}${cleanPath}`,
+      redirectLocation: `${origin}${cleanPath}${search}`,
       kind: 'home',
       canonicalPathname: cleanPath,
       canonicalUrl: `${origin}${cleanPath}`,
@@ -226,8 +231,9 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
   const { offerSlugById } = buildOfferSlugMaps(activeOffers);
   const getOfferPath = (id: string) => `/${encodeURIComponent(offerSlugById.get(id) || id)}`;
 
-  // 2. Legacy /offers/:key -> 301 canonical redirect to /:slug
+  // 2. Legacy /offers/:key -> 301 canonical redirect to /:slug (or 410 if expired)
   const legacyMatch = rawPathname.match(/^\/offers\/([^/]+)$/);
+  let legacyExpiredSegment: string | null = null;
   if (legacyMatch) {
     let key = legacyMatch[1];
     try {
@@ -254,6 +260,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
         initialData: { siteConfig, offers: activeOffers, faqs, isDatabaseSeeded },
       };
     }
+    legacyExpiredSegment = key;
   }
 
   const brandName = siteConfig.brandName || 'Reward Radar US';
@@ -648,6 +655,50 @@ ${
     });
   }
 
+  // Route: DISCLOSURES (/disclosures)
+  if (rawPathname === '/disclosures') {
+    const title = `Disclosures & Brand Disclaimers | ${brandName}`;
+    const description = formatMetaDescription(
+      `Read ${brandName} Offer Disclosure, Advertising Disclosure, and independent Brand Disclaimer notices for all US promotional listings.`,
+    );
+    const mainHtml = `<article class="max-w-4xl mx-auto px-4 py-12 space-y-6">
+  <nav aria-label="Breadcrumb" class="text-xs font-semibold text-slate-500">
+    <a href="/" class="hover:text-brand-blue">Home</a> / <span>Disclosures &amp; Disclaimers</span>
+  </nav>
+  <h1 class="text-4xl font-black text-brand-blue">Disclosures &amp; Brand Disclaimers</h1>
+  <section id="offer-disclosure" class="bg-white rounded-3xl p-6 border border-slate-200 space-y-2">
+    <h2 class="text-lg font-bold text-slate-900">Offer Disclosure</h2>
+    <p class="text-sm text-slate-700 leading-relaxed">This offer is sponsored by a third-party partner. Participation may require completing additional steps and meeting the offer&#39;s eligibility requirements. Rewards are subject to the partner&#39;s terms, verification, and approval.</p>
+  </section>
+  <section id="advertising-disclosure" class="bg-white rounded-3xl p-6 border border-slate-200 space-y-2">
+    <h2 class="text-lg font-bold text-slate-900">Advertising Disclosure</h2>
+    <p class="text-sm text-slate-700 leading-relaxed">Reward Radar may receive compensation when visitors participate in offers through links on this website. This does not affect the terms or eligibility requirements of individual offers.</p>
+  </section>
+  <section id="brand-disclaimer" class="bg-white rounded-3xl p-6 border border-slate-200 space-y-2">
+    <h2 class="text-lg font-bold text-slate-900">Brand Disclaimer</h2>
+    <p class="text-sm text-slate-700 leading-relaxed">All trademarks and brand names belong to their respective owners. Reward Radar is an independent promotional website and is not affiliated with or endorsed by the brands featured unless expressly stated.</p>
+  </section>
+</article>`;
+
+    return makeOutput({
+      status: 200,
+      kind: 'disclosures',
+      canonicalPathname: '/disclosures',
+      title,
+      description,
+      extraGraph: [
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: brandName, item: `${origin}/` },
+            { '@type': 'ListItem', position: 2, name: 'Disclosures & Disclaimers', item: `${origin}/disclosures` },
+          ],
+        },
+      ],
+      mainHtml,
+    });
+  }
+
   // Route: SINGLE OFFER DETAIL (/:slug)
   const rootMatch = rawPathname.match(/^\/([^/]+)$/);
   if (rootMatch) {
@@ -667,7 +718,13 @@ ${
       const categoryLabel = categoryInfo?.label || activeOffer.category;
       const title = buildOfferMetaTitle(activeOffer, brandName);
       const description = buildOfferMetaDescription(activeOffer);
-      const related = activeOffers.filter((o) => o.id !== activeOffer.id).slice(0, 3);
+      const sameCategory = activeOffers.filter(
+        (o) => o.id !== activeOffer.id && getCategorySlug(o.category) === categorySlug,
+      );
+      const otherOffers = activeOffers.filter(
+        (o) => o.id !== activeOffer.id && getCategorySlug(o.category) !== categorySlug,
+      );
+      const related = [...sameCategory, ...otherOffers].slice(0, 3);
       const steps = activeOffer.howItWorks
         .split('\n')
         .map((s) => s.trim())
@@ -716,21 +773,7 @@ ${
     <span class="text-slate-800">${escapeHtml(activeOffer.name)}</span>
   </nav>
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-    <div class="lg:col-span-5 space-y-6">
-      ${
-        activeOffer.image
-          ? `<img src="${escapeHtml(activeOffer.image)}" alt="${escapeHtml(`${activeOffer.name} – ${activeOffer.brand} ${activeOffer.amount} verified US reward`)}" width="800" height="450" fetchpriority="high" decoding="async" class="w-full aspect-[16/9] object-cover rounded-3xl border border-slate-200" />`
-          : ''
-      }
-      <div class="bg-white rounded-3xl p-6 border border-slate-200 space-y-2 text-sm">
-        <div><strong>Reward Value:</strong> ${escapeHtml(activeOffer.amount)}</div>
-        <div><strong>Category:</strong> <a href="/category/${encodeURIComponent(categorySlug)}" class="text-brand-blue underline">${escapeHtml(categoryLabel)}</a></div>
-        <div><strong>Brand:</strong> ${escapeHtml(activeOffer.brand)}</div>
-        <div><strong>Verified Source:</strong> ${escapeHtml(activeOffer.verifiedSource || 'Partner Promotion Portal')}</div>
-        ${activeOffer.lastVerifiedAt ? `<div><strong>Last Verified:</strong> ${escapeHtml(activeOffer.lastVerifiedAt)}</div>` : ''}
-      </div>
-    </div>
-    <div class="lg:col-span-7 bg-white rounded-3xl p-8 border border-slate-200 space-y-6">
+    <div class="lg:col-span-7 lg:order-2 bg-white rounded-3xl p-8 border border-slate-200 space-y-6">
       <h1 class="text-3xl md:text-4xl font-black text-slate-900">${escapeHtml(activeOffer.name)}</h1>
       <p class="text-slate-700 leading-relaxed">${escapeHtml(activeOffer.details || activeOffer.desc)}</p>
       <section class="space-y-2">
@@ -745,12 +788,25 @@ ${
             .join('\n          ')}
         </ol>
       </section>
-      <section class="space-y-2">
-        <h2 class="text-lg font-bold text-brand-blue">Offer Terms &amp; Editorial Disclosure</h2>
-        <p class="text-sm text-slate-600">${escapeHtml(activeOffer.terms || siteConfig.editorialNote)}</p>
-        <p class="text-xs text-slate-500">Reviewed by ${escapeHtml(siteConfig.editorialName)}. See our <a href="/about" class="underline text-brand-blue">Editorial Policy</a>.</p>
-      </section>
+      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+        <span>Reviewed by ${escapeHtml(siteConfig.editorialName)}.</span>
+        <a href="/contact" class="font-bold text-brand-blue hover:underline">Report an Issue / Abuse</a>
+      </div>
       <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center w-full py-4 px-6 bg-brand-red text-white rounded-2xl font-black text-base">${escapeHtml(activeOffer.buttonText?.trim() || `CLAIM ${activeOffer.amount} REWARD NOW`)}</a>
+    </div>
+    <div class="lg:col-span-5 lg:order-1 space-y-6">
+      ${
+        activeOffer.image
+          ? `<img src="${escapeHtml(activeOffer.image)}" alt="${escapeHtml(`${activeOffer.name} – ${activeOffer.brand} ${activeOffer.amount} verified US reward`)}" width="800" height="450" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover rounded-3xl border border-slate-200" />`
+          : ''
+      }
+      <div class="bg-white rounded-3xl p-6 border border-slate-200 space-y-2 text-sm">
+        <div><strong>Reward Value:</strong> ${escapeHtml(activeOffer.amount)}</div>
+        <div><strong>Category:</strong> <a href="/category/${encodeURIComponent(categorySlug)}" class="text-brand-blue underline">${escapeHtml(categoryLabel)}</a></div>
+        <div><strong>Brand:</strong> ${escapeHtml(activeOffer.brand)}</div>
+        <div><strong>Verified Source:</strong> ${escapeHtml(activeOffer.verifiedSource || 'Partner Promotion Portal')}</div>
+        ${activeOffer.lastVerifiedAt ? `<div><strong>Last Verified:</strong> ${escapeHtml(activeOffer.lastVerifiedAt)}</div>` : ''}
+      </div>
     </div>
   </div>
   ${
@@ -777,10 +833,22 @@ ${
         mainHtml,
       });
     }
+  }
 
-    // Check if slug belongs to an expired/inactive offer -> 410 Gone
+  // Check if slug (or legacy /offers/:key) belongs to an expired/inactive offer -> 410 Gone
+  const expiredCheckSegment = legacyExpiredSegment || (rootMatch ? (() => {
+    let seg = rootMatch[1];
+    try {
+      seg = decodeURIComponent(seg);
+    } catch {
+      // Keep raw segment
+    }
+    return seg;
+  })() : null);
+
+  if (expiredCheckSegment) {
     const inactiveOffers = allOffers.filter((o) => !o.active);
-    const expiredOffer = findMatchingOffer(segment, inactiveOffers);
+    const expiredOffer = findMatchingOffer(expiredCheckSegment, inactiveOffers);
     if (expiredOffer) {
       const title = `Expired Offer: ${expiredOffer.name} | ${brandName}`;
       const description = formatMetaDescription(
@@ -837,10 +905,24 @@ ${
 }
 
 function replaceOrInsertHeadTag(html: string, pattern: RegExp, tag: string): string {
-  if (pattern.test(html)) {
-    return html.replace(pattern, tag);
+  const globalFlags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  const globalPattern = new RegExp(pattern.source, globalFlags);
+  if (globalPattern.test(html)) {
+    let replacedFirst = false;
+    return html.replace(globalPattern, () => {
+      if (!replacedFirst) {
+        replacedFirst = true;
+        return tag;
+      }
+      return '';
+    });
   }
   return html.replace('</head>', `  ${tag}\n</head>`);
+}
+
+function removeHeadTag(html: string, pattern: RegExp): string {
+  const globalFlags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  return html.replace(new RegExp(pattern.source, globalFlags), '');
 }
 
 export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution): string {
@@ -853,6 +935,8 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
   const safeOgType = escapeHtml(seo.ogType);
   const safeSiteName = escapeHtml(seo.initialData.siteConfig.brandName || 'Reward Radar US');
   const safeSocialImage = escapeHtml(seo.socialImage);
+  const configuredFavicon =
+    seo.initialData.siteConfig.faviconUrl || seo.initialData.siteConfig.logoUrl || '';
 
   html = replaceOrInsertHeadTag(html, /<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
   html = replaceOrInsertHeadTag(
@@ -875,6 +959,13 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
     /<link\s+rel="canonical"[\s\S]*?>/i,
     `<link rel="canonical" href="${safeCanonical}" />`,
   );
+  if (configuredFavicon) {
+    html = replaceOrInsertHeadTag(
+      html,
+      /<link\s+rel="icon"[\s\S]*?>/i,
+      `<link rel="icon" href="${escapeHtml(configuredFavicon)}" />`,
+    );
+  }
   html = replaceOrInsertHeadTag(
     html,
     /<meta\s+property="og:type"[\s\S]*?>/i,
@@ -911,6 +1002,9 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
       /<meta\s+name="twitter:image"[\s\S]*?>/i,
       `<meta name="twitter:image" content="${safeSocialImage}" />`,
     );
+  } else {
+    html = removeHeadTag(html, /<meta\s+property="og:image"[\s\S]*?>/i);
+    html = removeHeadTag(html, /<meta\s+name="twitter:image"[\s\S]*?>/i);
   }
   html = replaceOrInsertHeadTag(
     html,

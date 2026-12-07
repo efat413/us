@@ -28,6 +28,7 @@ import {
   DEFAULT_OFFER_CATEGORY,
   OFFER_CATEGORIES,
   RESERVED_ROOT_SEGMENTS,
+  buildOfferSlugMaps,
   slugifyOfferTitle,
   type FaqItem,
   type OfferItem,
@@ -1019,12 +1020,19 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       {(() => {
-                        const previewSlug =
+                        const baseSlug =
                           slugifyOfferTitle(offerDraft.slug ?? '') ||
                           slugifyOfferTitle(offerDraft.name) ||
                           'offer-slug';
-                        const reserved = RESERVED_ROOT_SEGMENTS.has(previewSlug);
-                        const finalPreviewSlug = reserved ? `${previewSlug}-2` : previewSlug;
+                        const draftId = offerDraft.id || '__new_offer_preview__';
+                        const simulatedList = [
+                          ...offers.filter((o) => o.id !== draftId),
+                          { ...offerDraft, id: draftId },
+                        ].sort((a, b) => a.sortOrder - b.sortOrder);
+                        const { offerSlugById } = buildOfferSlugMaps(simulatedList);
+                        const finalPreviewSlug = offerSlugById.get(draftId) || baseSlug;
+                        const reserved = RESERVED_ROOT_SEGMENTS.has(baseSlug);
+                        const collided = !reserved && finalPreviewSlug !== baseSlug;
                         return (
                           <p className="text-[11px] text-slate-500 mt-1 break-all">
                             Page URL:{' '}
@@ -1032,7 +1040,17 @@ export function AdminPanelDrawer({
                               {typeof window !== 'undefined' ? window.location.origin : ''}/
                               {finalPreviewSlug}
                             </span>
-                            {reserved ? ' (adjusted because this word is reserved)' : ''}
+                            {reserved ? (
+                              <span className="text-amber-700 font-medium">
+                                {' '}
+                                (adjusted because this word is reserved)
+                              </span>
+                            ) : collided ? (
+                              <span className="text-amber-700 font-medium">
+                                {' '}
+                                (adjusted to avoid duplicating another offer&apos;s URL)
+                              </span>
+                            ) : null}
                           </p>
                         );
                       })()}
@@ -1649,13 +1667,13 @@ export function AdminPanelDrawer({
 
                   <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
                     <div className="pb-3 border-b border-slate-100">
-                      <h2 className="text-sm font-bold text-[#002868]">Hero Copy & Banner</h2>
+                      <h2 className="text-sm font-bold text-[#002868]">Hero Copy &amp; Banner</h2>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Primary headline, action button, and optional showcase image.
+                        Primary headline, subtitle, and optional showcase image.
                       </p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
+                      <div className="sm:col-span-2">
                         <label className={LABEL_CLASS}>Hero Eyebrow</label>
                         <input
                           type="text"
@@ -1664,19 +1682,6 @@ export function AdminPanelDrawer({
                           value={configDraft.heroEyebrow}
                           onChange={(e) =>
                             setConfigDraft({ ...configDraft, heroEyebrow: e.target.value })
-                          }
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Primary Button Label</label>
-                        <input
-                          type="text"
-                          required
-                          maxLength={BLUEPRINT_LIMITS.heroCtaLabelMax}
-                          value={configDraft.heroCtaLabel}
-                          onChange={(e) =>
-                            setConfigDraft({ ...configDraft, heroCtaLabel: e.target.value })
                           }
                           className={INPUT_CLASS}
                         />
@@ -1999,7 +2004,7 @@ export function AdminPanelDrawer({
                         Footer Branding & Legal Copy
                       </h2>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Customize footer icon, disclaimers, copyright, and legal modal/link targets.
+                        Customize footer icon, disclaimers, copyright, and Trust &amp; Legal pages (/privacy-policy &amp; /terms).
                       </p>
                     </div>
 
@@ -2054,7 +2059,7 @@ export function AdminPanelDrawer({
                           onChange={(e) =>
                             setConfigDraft({ ...configDraft, footerLinksHeading: e.target.value })
                           }
-                          placeholder="Legal & Account"
+                          placeholder="Trust & Legal"
                           className={INPUT_CLASS}
                         />
                       </div>
@@ -2063,7 +2068,7 @@ export function AdminPanelDrawer({
                     <div className="border-t border-slate-100 pt-5 grid grid-cols-1 md:grid-cols-2 gap-8">
                       <div className="space-y-3">
                         <h3 className="text-xs font-bold text-[#002868] uppercase tracking-wider">
-                          Privacy Policy
+                          Privacy Policy (/privacy-policy)
                         </h3>
                         <div>
                           <label className={LABEL_CLASS}>Link Label</label>
@@ -2083,27 +2088,9 @@ export function AdminPanelDrawer({
                           />
                         </div>
                         <div>
-                          <label className={LABEL_CLASS}>
-                            Custom URL (optional — blank opens modal)
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={BLUEPRINT_LIMITS.urlMax}
-                            value={configDraft.privacyPolicyUrl}
-                            onChange={(e) =>
-                              setConfigDraft({
-                                ...configDraft,
-                                privacyPolicyUrl: e.target.value,
-                              })
-                            }
-                            placeholder="https://... or leave blank"
-                            className={INPUT_CLASS}
-                          />
-                        </div>
-                        <div>
                           <label className={LABEL_CLASS}>Privacy Policy Content</label>
                           <textarea
-                            rows={4}
+                            rows={5}
                             maxLength={BLUEPRINT_LIMITS.legalContentMax}
                             value={configDraft.privacyPolicyContent}
                             onChange={(e) =>
@@ -2120,7 +2107,7 @@ export function AdminPanelDrawer({
 
                       <div className="space-y-3">
                         <h3 className="text-xs font-bold text-[#BF0A30] uppercase tracking-wider">
-                          Terms of Service
+                          Terms of Service (/terms)
                         </h3>
                         <div>
                           <label className={LABEL_CLASS}>Link Label</label>
@@ -2140,27 +2127,9 @@ export function AdminPanelDrawer({
                           />
                         </div>
                         <div>
-                          <label className={LABEL_CLASS}>
-                            Custom URL (optional — blank opens modal)
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={BLUEPRINT_LIMITS.urlMax}
-                            value={configDraft.termsOfServiceUrl}
-                            onChange={(e) =>
-                              setConfigDraft({
-                                ...configDraft,
-                                termsOfServiceUrl: e.target.value,
-                              })
-                            }
-                            placeholder="https://... or leave blank"
-                            className={INPUT_CLASS}
-                          />
-                        </div>
-                        <div>
                           <label className={LABEL_CLASS}>Terms of Service Content</label>
                           <textarea
-                            rows={4}
+                            rows={5}
                             maxLength={BLUEPRINT_LIMITS.legalContentMax}
                             value={configDraft.termsOfServiceContent}
                             onChange={(e) =>
@@ -2201,7 +2170,7 @@ export function AdminPanelDrawer({
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
                       {databaseMode === 'cloudflare-d1'
-                        ? 'Connected to Cloudflare D1. All favicon, logo, offer, winner, review, and FAQ updates are pulled from and written directly to D1.'
+                        ? 'Connected to Cloudflare D1. All favicon, logo, offer, and FAQ updates are pulled from and written directly to D1.'
                         : 'Currently running on the local SQLite fallback (`.data/local-d1.sqlite`) because `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_D1_DATABASE_ID` are not configured in the server environment. Add those environment variables to connect this preview directly to your Cloudflare D1 database.'}
                     </p>
                     <div className="pt-1">

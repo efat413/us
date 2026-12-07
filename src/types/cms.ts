@@ -424,6 +424,7 @@ export const RESERVED_ROOT_SEGMENTS = new Set([
   'contact',
   'privacy-policy',
   'terms',
+  'disclosures',
   'category',
   '404',
   'robots.txt',
@@ -441,7 +442,9 @@ export function slugifyOfferTitle(title: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-export function buildOfferSlugMaps(offers: Array<Pick<OfferItem, 'id' | 'name'> & { slug?: string }>): {
+export function buildOfferSlugMaps(
+  offers: Array<Pick<OfferItem, 'id' | 'name'> & { slug?: string; active?: boolean }>,
+): {
   offerSlugById: Map<string, string>;
   offerIdBySlug: Map<string, string>;
 } {
@@ -449,7 +452,12 @@ export function buildOfferSlugMaps(offers: Array<Pick<OfferItem, 'id' | 'name'> 
   const idBySlug = new Map<string, string>();
   const usedSlugs = new Set<string>(RESERVED_ROOT_SEGMENTS);
 
-  for (const offer of offers) {
+  const ordered = [
+    ...offers.filter((o) => o.active !== false),
+    ...offers.filter((o) => o.active === false),
+  ];
+
+  for (const offer of ordered) {
     const base =
       slugifyOfferTitle(offer.slug ?? '') ||
       slugifyOfferTitle(offer.name) ||

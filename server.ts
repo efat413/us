@@ -194,7 +194,7 @@ function createD1Database(): { db: D1DatabaseLike; mode: 'cloudflare-d1' | 'loca
       mode: 'cloudflare-d1',
     };
   }
-  console.warn(
+  console.info(
     '[D1] CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, or CLOUDFLARE_D1_DATABASE_ID is not set. Using local SQLite fallback (.data/local-d1.sqlite).',
   );
   return {

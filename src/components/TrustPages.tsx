@@ -404,6 +404,98 @@ export function LegalPage({ mode, siteConfig, onNavigatePath }: LegalPageProps) 
   );
 }
 
+export function DisclosuresPage({ onNavigatePath }: TrustPageProps) {
+  return (
+    <article className="max-w-4xl mx-auto px-4 py-12 space-y-8">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigatePath('/');
+          }}
+          className="hover:text-brand-blue"
+        >
+          Home
+        </a>
+        <ChevronRight className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+        <span className="text-slate-800 font-bold">Disclosures &amp; Disclaimers</span>
+      </nav>
+
+      <div className="bg-white rounded-[2rem] p-8 md:p-10 border border-slate-200/80 shadow-sm space-y-8">
+        <div className="space-y-2">
+          <h1 className="text-3xl md:text-5xl font-black text-brand-blue">
+            Disclosures &amp; Brand Disclaimers
+          </h1>
+          <p className="text-sm text-slate-500">
+            Program sponsorship, advertising compensation, and independent trademark notices.
+          </p>
+        </div>
+
+        <section id="offer-disclosure" className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2 scroll-mt-24">
+          <h2 className="text-lg font-black text-slate-900">Offer Disclosure</h2>
+          <p className="text-sm text-slate-700 leading-relaxed">
+            This offer is sponsored by a third-party partner. Participation may require completing
+            additional steps and meeting the offer&apos;s eligibility requirements. Rewards are
+            subject to the partner&apos;s terms, verification, and approval.
+          </p>
+        </section>
+
+        <section id="advertising-disclosure" className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2 scroll-mt-24">
+          <h2 className="text-lg font-black text-slate-900">Advertising Disclosure</h2>
+          <p className="text-sm text-slate-700 leading-relaxed">
+            Reward Radar may receive compensation when visitors participate in offers through links
+            on this website. This does not affect the terms or eligibility requirements of
+            individual offers.
+          </p>
+        </section>
+
+        <section id="brand-disclaimer" className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2 scroll-mt-24">
+          <h2 className="text-lg font-black text-slate-900">Brand Disclaimer</h2>
+          <p className="text-sm text-slate-700 leading-relaxed">
+            All trademarks and brand names belong to their respective owners. Reward Radar is an
+            independent promotional website and is not affiliated with or endorsed by the brands
+            featured unless expressly stated.
+          </p>
+        </section>
+
+        <div className="pt-4 border-t border-slate-100 flex flex-wrap gap-4 text-xs font-bold">
+          <a
+            href="/about"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigatePath('/about');
+            }}
+            className="text-brand-blue hover:underline"
+          >
+            About &amp; Editorial Policy
+          </a>
+          <a
+            href="/contact"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigatePath('/contact');
+            }}
+            className="text-brand-blue hover:underline"
+          >
+            Report an Issue / Contact Us
+          </a>
+          <a
+            href="/terms"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigatePath('/terms');
+            }}
+            className="text-brand-blue hover:underline"
+          >
+            Terms of Service
+          </a>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export function getOfferCategoryPath(category: string): string {
   return `/category/${encodeURIComponent(getCategorySlug(category))}`;
 }

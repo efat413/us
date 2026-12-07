@@ -6,5 +6,12 @@
   "display": "standalone",
   "background_color": "#F3F4F6",
   "theme_color": "#002868",
-  "lang": "en-US"
+  "lang": "en-US",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
 }

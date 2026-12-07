@@ -19,6 +19,7 @@ import {
   AboutPage,
   CategoryPage,
   ContactPage,
+  DisclosuresPage,
   LegalPage,
   getOfferCategoryPath,
 } from './components/TrustPages';
@@ -51,6 +52,7 @@ type AppRoute =
   | { kind: 'contact' }
   | { kind: 'privacy' }
   | { kind: 'terms' }
+  | { kind: 'disclosures' }
   | { kind: 'category'; category: OfferCategoryInfo }
   | { kind: 'offer'; offerKey: string }
   | { kind: 'not-found' };
@@ -62,6 +64,7 @@ function parseAppRoute(rawPathname: string): AppRoute {
   if (pathname === '/contact') return { kind: 'contact' };
   if (pathname === '/privacy-policy') return { kind: 'privacy' };
   if (pathname === '/terms') return { kind: 'terms' };
+  if (pathname === '/disclosures') return { kind: 'disclosures' };
 
   const catMatch = pathname.match(/^\/category\/([^/]+)$/);
   if (catMatch) {
@@ -283,12 +286,18 @@ export default function App() {
         isNoIndex = true;
       }
     } else if (route.kind === 'category') {
+      const catActiveOffers = offers.filter(
+        (o) => o.active && getCategorySlug(o.category) === route.category.slug,
+      );
       canonicalPath = `/category/${encodeURIComponent(route.category.slug)}`;
       pageTitle = `${route.category.label} – Verified US Offers | ${brandName}`;
       pageDescription = formatMetaDescription(
         route.category.description,
         `Explore verified ${route.category.label.toLowerCase()} listings on ${brandName}.`,
       );
+      if (catActiveOffers.length === 0) {
+        isNoIndex = true;
+      }
     } else if (route.kind === 'about') {
       canonicalPath = '/about';
       pageTitle = `About & Editorial Verification Policy | ${brandName}`;
@@ -312,6 +321,12 @@ export default function App() {
       pageTitle = `${siteConfig.termsOfServiceLabel || 'Terms of Service'} | ${brandName}`;
       pageDescription = formatMetaDescription(
         `Review ${brandName} Terms of Service covering US 18+ eligibility disclosures, partner program disclaimers, and directory usage.`,
+      );
+    } else if (route.kind === 'disclosures') {
+      canonicalPath = '/disclosures';
+      pageTitle = `Disclosures & Brand Disclaimers | ${brandName}`;
+      pageDescription = formatMetaDescription(
+        `Read ${brandName} Offer Disclosure, Advertising Disclosure, and independent Brand Disclaimer notices for all US promotional listings.`,
       );
     } else if (route.kind === 'not-found') {
       canonicalPath = window.location.pathname || '/';
@@ -795,6 +810,8 @@ export default function App() {
           <LegalPage mode="privacy" siteConfig={siteConfig} onNavigatePath={navigateToPath} />
         ) : route.kind === 'terms' ? (
           <LegalPage mode="terms" siteConfig={siteConfig} onNavigatePath={navigateToPath} />
+        ) : route.kind === 'disclosures' ? (
+          <DisclosuresPage siteConfig={siteConfig} onNavigatePath={navigateToPath} />
         ) : (
           <>
             {/* Hero Section (Strict single H1 for Home) */}
@@ -1120,7 +1137,7 @@ export default function App() {
                     className="group bg-white rounded-2xl border border-slate-200 overflow-hidden cursor-pointer"
                   >
                     <summary className="flex items-center justify-between p-6 font-bold text-slate-800 focus:outline-none list-none">
-                      <h3 className="text-base font-bold text-slate-800">{faq.question}</h3>
+                      <span className="text-base font-bold text-slate-800">{faq.question}</span>
                       <span className="group-open:rotate-180 transition-transform duration-300 shrink-0 ml-4">
                         <ChevronDown className="w-5 h-5" />
                       </span>
@@ -1265,6 +1282,42 @@ export default function App() {
                   </a>
                 </li>
                 <li>
+                  <a
+                    href="/disclosures#offer-disclosure"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToPath('/disclosures#offer-disclosure');
+                    }}
+                    className="hover:text-white underline decoration-slate-700"
+                  >
+                    Offer Disclosure
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/disclosures#advertising-disclosure"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToPath('/disclosures#advertising-disclosure');
+                    }}
+                    className="hover:text-white underline decoration-slate-700"
+                  >
+                    Advertising Disclosure
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/disclosures#brand-disclaimer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToPath('/disclosures#brand-disclaimer');
+                    }}
+                    className="hover:text-white underline decoration-slate-700"
+                  >
+                    Brand Disclaimer
+                  </a>
+                </li>
+                <li>
                   <button
                     type="button"
                     onClick={handleHeaderAction}
@@ -1309,10 +1362,7 @@ export default function App() {
             initialTab={adminTab}
             initialEditOfferId={editingOfferId}
             onOfferSaved={(savedOffer) => {
-              if (
-                route.kind === 'offer' &&
-                (selectedOffer?.id === savedOffer.id || editingOfferId === savedOffer.id)
-              ) {
+              if (route.kind === 'offer' && selectedOffer?.id === savedOffer.id) {
                 const nextOffers = [
                   ...offers.filter((o) => o.id !== savedOffer.id),
                   savedOffer,

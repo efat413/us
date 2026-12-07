@@ -206,7 +206,7 @@ export function AuthModal({
                 )}
                 <p className="text-sm text-neutral-700 font-medium">{user.email}</p>
                 <p className="text-xs text-neutral-500">
-                  Signed in · Ready to post reviews
+                  {isAdmin ? 'Administrator · Site customization enabled' : 'Signed in'}
                 </p>
               </div>
 
