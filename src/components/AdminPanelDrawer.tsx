@@ -62,6 +62,7 @@ const EMPTY_OFFER: OfferItem = {
   desc: '',
   claimed: '1.0k+',
   badgeText: 'Featured',
+  buttonText: '',
   active: true,
   sortOrder: 11,
 };
@@ -2297,6 +2298,21 @@ export function AdminPanelDrawer({
             placeholder="https://your-offer-link.com"
             className={INPUT_CLASS}
           />
+        </div>
+
+        <div>
+          <label className={LABEL_CLASS}>Action Button Text (optional)</label>
+          <input
+            type="text"
+            maxLength={BLUEPRINT_LIMITS.offerButtonTextMax}
+            value={offerDraft.buttonText ?? ''}
+            onChange={(e) => setOfferDraft({ ...offerDraft, buttonText: e.target.value })}
+            placeholder="CLAIM REWARD (leave blank for default)"
+            className={INPUT_CLASS}
+          />
+          <p className="text-[11px] text-slate-400 mt-1">
+            Customizes the action button label shown on the offer card and detail page.
+          </p>
         </div>
 
         <div>

@@ -34,6 +34,7 @@ export const BLUEPRINT_LIMITS = {
   offerDescMax: 400,
   offerClaimedMax: 40,
   offerBadgeMax: 40,
+  offerButtonTextMax: 50,
   winnerNameMax: 80,
   winnerLocationMax: 80,
   winnerItemMax: 100,
@@ -102,6 +103,7 @@ export interface OfferItem {
   desc: string;
   claimed: string;
   badgeText: string;
+  buttonText: string;
   active: boolean;
   sortOrder: number;
 }
@@ -247,6 +249,7 @@ export function sanitizeOffer(input: Omit<OfferItem, 'id'>): Omit<OfferItem, 'id
     desc: clampStr(input.desc, BLUEPRINT_LIMITS.offerDescMax, 'Reward offer details.'),
     claimed: clampStr(input.claimed, BLUEPRINT_LIMITS.offerClaimedMax, '1.2k+'),
     badgeText: (input.badgeText ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerBadgeMax),
+    buttonText: (input.buttonText ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerButtonTextMax),
     active: Boolean(input.active),
     sortOrder,
   };

@@ -305,12 +305,6 @@ export function OfferDetailPage({
                 </ol>
               </div>
 
-              <div className="text-xs font-semibold text-slate-700">
-                <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-slate-50/80 border border-slate-100">
-                  <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
-                  <span>No purchase or credit card required</span>
-                </div>
-              </div>
             </div>
 
             <div className="pt-2">
@@ -320,7 +314,7 @@ export function OfferDetailPage({
                 rel="noopener noreferrer"
                 className="w-full flex items-center justify-center gap-2.5 py-4 px-6 bg-brand-red text-white rounded-2xl font-black text-base tracking-wide shadow-xl shadow-red-200/60 hover:bg-red-700 transition-all"
               >
-                CLAIM {offer.amount} REWARD NOW <ExternalLink className="w-5 h-5" />
+                {offer.buttonText?.trim() || `CLAIM ${offer.amount} REWARD NOW`} <ExternalLink className="w-5 h-5" />
               </a>
             </div>
           </div>

@@ -1,0 +1,1 @@
+ALTER TABLE offers ADD COLUMN button_text TEXT NOT NULL DEFAULT '';

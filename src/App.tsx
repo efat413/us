@@ -882,7 +882,7 @@ export default function App() {
                         onClick={(e) => e.stopPropagation()}
                         className="flex-1 flex items-center justify-center gap-2 py-4 bg-brand-blue text-white rounded-2xl font-black tracking-wide shadow-lg hover:bg-brand-red transition-all"
                       >
-                        CLAIM REWARD <ArrowRight className="w-5 h-5" />
+                        {offer.buttonText?.trim() || 'CLAIM REWARD'} <ArrowRight className="w-5 h-5" />
                       </a>
                       {isAdmin && (
                         <button
