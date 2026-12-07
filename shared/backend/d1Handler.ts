@@ -1,8 +1,8 @@
 import {
   BLUEPRINT_LIMITS,
   DEFAULT_OFFER_CATEGORY,
-  OFFER_CATEGORIES,
   buildOfferSlugMaps,
+  getActiveCategories,
   sanitizeFaq,
   sanitizeOffer,
   sanitizeReview,
@@ -1111,6 +1111,7 @@ export async function handleSeoRequest(request: Request, env: EnvBindings): Prom
 
   let homeLastMod = '';
   let offerEntries: Array<{ loc: string; lastmod?: string }> = [];
+  let activeCategories = getActiveCategories(DEFAULT_SEED_OFFERS.filter((o) => o.active));
 
   if (env?.DB) {
     try {
@@ -1120,8 +1121,8 @@ export async function handleSeoRequest(request: Request, env: EnvBindings): Prom
           .bind('main')
           .first<{ updated_at?: string }>(),
         env.DB.prepare(
-          'SELECT id, name, slug, updated_at FROM offers WHERE active = 1 ORDER BY sort_order ASC',
-        ).all<{ id: string; name: string; slug?: string; updated_at?: string }>(),
+          'SELECT id, name, slug, category, updated_at FROM offers WHERE active = 1 ORDER BY sort_order ASC',
+        ).all<{ id: string; name: string; slug?: string; category?: string; updated_at?: string }>(),
       ]);
 
       if (configRow?.updated_at) {
@@ -1129,6 +1130,9 @@ export async function handleSeoRequest(request: Request, env: EnvBindings): Prom
       }
 
       const activeOffers = offersRes.results ?? [];
+      activeCategories = getActiveCategories(
+        activeOffers.map((o) => ({ category: o.category, active: true })),
+      );
       const { offerSlugById } = buildOfferSlugMaps(activeOffers);
       offerEntries = activeOffers.map((offer) => {
         const slug = offerSlugById.get(offer.id) || offer.id;
@@ -1141,8 +1145,10 @@ export async function handleSeoRequest(request: Request, env: EnvBindings): Prom
       console.error('Sitemap generation D1 read failed:', err);
     }
   } else {
-    const { offerSlugById } = buildOfferSlugMaps(DEFAULT_SEED_OFFERS.filter((o) => o.active));
-    offerEntries = DEFAULT_SEED_OFFERS.filter((o) => o.active).map((offer) => ({
+    const activeSeeds = DEFAULT_SEED_OFFERS.filter((o) => o.active);
+    activeCategories = getActiveCategories(activeSeeds);
+    const { offerSlugById } = buildOfferSlugMaps(activeSeeds);
+    offerEntries = activeSeeds.map((offer) => ({
       loc: `${origin}/${encodeURIComponent(offerSlugById.get(offer.id) || offer.id)}`,
       lastmod: offer.lastVerifiedAt || undefined,
     }));
@@ -1150,7 +1156,7 @@ export async function handleSeoRequest(request: Request, env: EnvBindings): Prom
 
   const staticEntries: Array<{ loc: string; changefreq: string; priority: string; lastmod?: string }> = [
     { loc: `${origin}/`, changefreq: 'daily', priority: '1.0', lastmod: homeLastMod || undefined },
-    ...OFFER_CATEGORIES.map((cat) => ({
+    ...activeCategories.map((cat) => ({
       loc: `${origin}/category/${encodeURIComponent(cat.slug)}`,
       changefreq: 'weekly',
       priority: '0.85',

@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, ChevronRight, Mail, MapPin, ShieldCheck, Tag } from 'lucide-react';
 import {
-  OFFER_CATEGORIES,
+  getActiveCategories,
   getCategorySlug,
   type OfferCategoryInfo,
   type OfferItem,
@@ -11,6 +11,7 @@ import { OfferVisual } from './OfferVisual';
 interface CategoryPageProps {
   category: OfferCategoryInfo;
   offers: OfferItem[];
+  categories?: OfferCategoryInfo[];
   getOfferPath: (offerId: string) => string;
   onNavigatePath: (path: string) => void;
   onSelectOffer: (offerId: string) => void;
@@ -19,10 +20,12 @@ interface CategoryPageProps {
 export function CategoryPage({
   category,
   offers,
+  categories,
   getOfferPath,
   onNavigatePath,
   onSelectOffer,
 }: CategoryPageProps) {
+  const visibleCategories = categories ?? getActiveCategories(offers);
   return (
     <section className="max-w-7xl mx-auto px-4 py-12 space-y-10">
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
@@ -60,7 +63,7 @@ export function CategoryPage({
           >
             All Categories
           </a>
-          {OFFER_CATEGORIES.map((cat) => {
+          {visibleCategories.map((cat) => {
             const active = cat.slug === category.slug;
             const path = `/category/${encodeURIComponent(cat.slug)}`;
             return (

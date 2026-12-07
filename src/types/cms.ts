@@ -112,6 +112,17 @@ export function getCategoryBySlug(slug: string): OfferCategoryInfo | null {
   return OFFER_CATEGORIES.find((c) => c.slug === normalized) ?? null;
 }
 
+export function getActiveCategories(
+  offers: ReadonlyArray<{ category?: string; active?: boolean }>,
+): OfferCategoryInfo[] {
+  const activeSlugs = new Set<string>();
+  for (const offer of offers) {
+    if (offer.active === false) continue;
+    activeSlugs.add(getCategorySlug(offer.category || DEFAULT_OFFER_CATEGORY));
+  }
+  return OFFER_CATEGORIES.filter((cat) => activeSlugs.has(cat.slug));
+}
+
 export interface SiteConfig {
   brandName: string;
   brandAccent: string;

@@ -1,11 +1,11 @@
 import {
-  OFFER_CATEGORIES,
   buildHomeMetaDescription,
   buildHomeMetaTitle,
   buildOfferMetaDescription,
   buildOfferMetaTitle,
   buildOfferSlugMaps,
   formatMetaDescription,
+  getActiveCategories,
   getCategoryBySlug,
   getCategorySlug,
   slugifyOfferTitle,
@@ -95,7 +95,7 @@ function findMatchingOffer(key: string, pool: OfferItem[]): OfferItem | null {
   );
 }
 
-function buildNavHtml(siteConfig: SiteConfig): string {
+function buildNavHtml(siteConfig: SiteConfig, activeCategories: OfferCategoryInfo[]): string {
   const brandName = escapeHtml(siteConfig.brandName || 'Reward Radar US');
   const tagline = escapeHtml(siteConfig.brandTagline || 'Verified US Rewards Directory');
   return `<header class="bg-white border-b border-slate-200 sticky top-0 z-50">
@@ -108,9 +108,13 @@ function buildNavHtml(siteConfig: SiteConfig): string {
     </a>
     <nav aria-label="Primary" class="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-600">
       <a href="/#offers" class="hover:text-brand-blue">Offers</a>
-      <a href="/category/cash-rewards" class="hover:text-brand-blue">Cash Rewards</a>
-      <a href="/category/gift-cards" class="hover:text-brand-blue">Gift Cards</a>
-      <a href="/category/unclaimed-funds" class="hover:text-brand-blue">Unclaimed Funds</a>
+      ${activeCategories
+        .slice(0, 2)
+        .map(
+          (c) =>
+            `<a href="/category/${encodeURIComponent(c.slug)}" class="hover:text-brand-blue">${escapeHtml(c.label)}</a>`,
+        )
+        .join('\n      ')}
       <a href="/about" class="hover:text-brand-blue">About</a>
       <a href="/contact" class="hover:text-brand-blue">Contact</a>
     </nav>
@@ -118,7 +122,7 @@ function buildNavHtml(siteConfig: SiteConfig): string {
 </header>`;
 }
 
-function buildFooterHtml(siteConfig: SiteConfig): string {
+function buildFooterHtml(siteConfig: SiteConfig, activeCategories: OfferCategoryInfo[]): string {
   const brandName = escapeHtml(siteConfig.brandName || 'Reward Radar US');
   const disclaimer = escapeHtml(siteConfig.footerDisclaimer);
   const copyright = escapeHtml(siteConfig.footerCopyright);
@@ -131,7 +135,16 @@ function buildFooterHtml(siteConfig: SiteConfig): string {
     <div>
       <div class="font-bold uppercase tracking-widest text-xs text-slate-400 mb-3">Categories</div>
       <ul class="space-y-2 text-sm text-slate-300">
-        ${OFFER_CATEGORIES.map((c) => `<li><a href="/category/${encodeURIComponent(c.slug)}" class="hover:text-white underline">${escapeHtml(c.label)}</a></li>`).join('\n        ')}
+        ${
+          activeCategories.length > 0
+            ? activeCategories
+                .map(
+                  (c) =>
+                    `<li><a href="/category/${encodeURIComponent(c.slug)}" class="hover:text-white underline">${escapeHtml(c.label)}</a></li>`,
+                )
+                .join('\n        ')
+            : `<li><a href="/#offers" class="hover:text-white underline">All Verified Offers</a></li>`
+        }
       </ul>
     </div>
     <div>
@@ -209,6 +222,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
 
   const { siteConfig, allOffers, faqs, isDatabaseSeeded } = await loadPublicSeoState(env);
   const activeOffers = allOffers.filter((o) => o.active);
+  const activeCategories = getActiveCategories(activeOffers);
   const { offerSlugById } = buildOfferSlugMaps(activeOffers);
   const getOfferPath = (id: string) => `/${encodeURIComponent(offerSlugById.get(id) || id)}`;
 
@@ -296,9 +310,9 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     };
 
     const bodyHtml = `<div class="min-h-screen bg-[#F3F4F6] text-slate-900">
-${buildNavHtml(siteConfig)}
+${buildNavHtml(siteConfig, activeCategories)}
 <main id="main-content">${params.mainHtml}</main>
-${buildFooterHtml(siteConfig)}
+${buildFooterHtml(siteConfig, activeCategories)}
 </div>`;
 
     return {
@@ -364,9 +378,13 @@ ${buildFooterHtml(siteConfig)}
       <h2 class="text-3xl font-black text-brand-blue">${escapeHtml(siteConfig.offersHeading)}</h2>
       <p class="text-slate-600 text-sm mt-1">${escapeHtml(siteConfig.offersSubheading)}</p>
     </div>
-    <nav aria-label="Reward categories" class="flex flex-wrap gap-2">
-      ${OFFER_CATEGORIES.map((c) => `<a href="/category/${encodeURIComponent(c.slug)}" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-brand-blue hover:border-brand-blue">${escapeHtml(c.label)}</a>`).join('')}
-    </nav>
+    ${
+      activeCategories.length > 0
+        ? `<nav aria-label="Reward categories" class="flex flex-wrap gap-2">
+      ${activeCategories.map((c) => `<a href="/category/${encodeURIComponent(c.slug)}" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-brand-blue hover:border-brand-blue">${escapeHtml(c.label)}</a>`).join('')}
+    </nav>`
+        : ''
+    }
   </div>
   <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
     ${activeOffers.map((offer) => renderOfferCardHtml(offer, getOfferPath(offer.id))).join('\n')}
@@ -466,6 +484,7 @@ ${
         canonicalPathname: canonicalPath,
         title,
         description,
+        robots: catOffers.length > 0 ? undefined : 'noindex, follow',
         extraGraph,
         mainHtml,
       });

@@ -24,7 +24,6 @@ import {
 } from './components/TrustPages';
 import { useCms } from './contexts/CmsContext';
 import {
-  OFFER_CATEGORIES,
   RESERVED_ROOT_SEGMENTS,
   buildHomeMetaDescription,
   buildHomeMetaTitle,
@@ -32,6 +31,7 @@ import {
   buildOfferMetaTitle,
   buildOfferSlugMaps,
   formatMetaDescription,
+  getActiveCategories,
   getCategoryBySlug,
   getCategorySlug,
   slugifyOfferTitle,
@@ -192,6 +192,7 @@ export default function App() {
     () => (isAdmin ? offers : offers.filter((o) => o.active)),
     [isAdmin, offers],
   );
+  const activeCategories = useMemo(() => getActiveCategories(offers), [offers]);
   const visibleFaqs = useMemo(
     () => (isAdmin ? faqs : faqs.filter((f) => f.active)),
     [isAdmin, faqs],
@@ -697,26 +698,22 @@ export default function App() {
               >
                 OFFERS
               </a>
-              <a
-                href="/category/cash-rewards"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateToPath('/category/cash-rewards');
-                }}
-                className="hover:text-brand-blue transition-colors whitespace-nowrap"
-              >
-                CASH REWARDS
-              </a>
-              <a
-                href="/category/gift-cards"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateToPath('/category/gift-cards');
-                }}
-                className="hover:text-brand-blue transition-colors whitespace-nowrap"
-              >
-                GIFT CARDS
-              </a>
+              {activeCategories.slice(0, 2).map((cat) => {
+                const catPath = `/category/${encodeURIComponent(cat.slug)}`;
+                return (
+                  <a
+                    key={cat.slug}
+                    href={catPath}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToPath(catPath);
+                    }}
+                    className="hover:text-brand-blue transition-colors whitespace-nowrap uppercase"
+                  >
+                    {cat.label}
+                  </a>
+                );
+              })}
               <a
                 href="/about"
                 onClick={(e) => {
@@ -785,6 +782,7 @@ export default function App() {
             offers={visibleOffers.filter(
               (o) => getCategorySlug(o.category) === route.category.slug,
             )}
+            categories={activeCategories}
             getOfferPath={getOfferPath}
             onNavigatePath={navigateToPath}
             onSelectOffer={navigateToOffer}
@@ -887,28 +885,30 @@ export default function App() {
                 )}
               </div>
 
-              {/* SEO Category Internal Navigation */}
-              <nav aria-label="Offer Categories" className="flex flex-wrap items-center gap-2 mb-10">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1 inline-flex items-center gap-1">
-                  <Tag className="w-3.5 h-3.5" /> Categories:
-                </span>
-                {OFFER_CATEGORIES.map((cat) => {
-                  const catPath = `/category/${encodeURIComponent(cat.slug)}`;
-                  return (
-                    <a
-                      key={cat.slug}
-                      href={catPath}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        navigateToPath(catPath);
-                      }}
-                      className="px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:border-brand-blue hover:text-brand-blue transition-colors"
-                    >
-                      {cat.label}
-                    </a>
-                  );
-                })}
-              </nav>
+              {/* SEO Category Internal Navigation (only categories with active offers) */}
+              {activeCategories.length > 0 && (
+                <nav aria-label="Offer Categories" className="flex flex-wrap items-center gap-2 mb-10">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1 inline-flex items-center gap-1">
+                    <Tag className="w-3.5 h-3.5" /> Categories:
+                  </span>
+                  {activeCategories.map((cat) => {
+                    const catPath = `/category/${encodeURIComponent(cat.slug)}`;
+                    return (
+                      <a
+                        key={cat.slug}
+                        href={catPath}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          navigateToPath(catPath);
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:border-brand-blue hover:text-brand-blue transition-colors"
+                      >
+                        {cat.label}
+                      </a>
+                    );
+                  })}
+                </nav>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                 {visibleOffers.map((offer, idx) => {
@@ -1176,23 +1176,38 @@ export default function App() {
                 Categories
               </h3>
               <ul className="space-y-2 text-sm text-slate-300">
-                {OFFER_CATEGORIES.map((cat) => {
-                  const catPath = `/category/${encodeURIComponent(cat.slug)}`;
-                  return (
-                    <li key={cat.slug}>
-                      <a
-                        href={catPath}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          navigateToPath(catPath);
-                        }}
-                        className="hover:text-white underline decoration-slate-700"
-                      >
-                        {cat.label}
-                      </a>
-                    </li>
-                  );
-                })}
+                {activeCategories.length > 0 ? (
+                  activeCategories.map((cat) => {
+                    const catPath = `/category/${encodeURIComponent(cat.slug)}`;
+                    return (
+                      <li key={cat.slug}>
+                        <a
+                          href={catPath}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            navigateToPath(catPath);
+                          }}
+                          className="hover:text-white underline decoration-slate-700"
+                        >
+                          {cat.label}
+                        </a>
+                      </li>
+                    );
+                  })
+                ) : (
+                  <li>
+                    <a
+                      href="/#offers"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigateToPath('/#offers');
+                      }}
+                      className="hover:text-white underline decoration-slate-700"
+                    >
+                      All Verified Offers
+                    </a>
+                  </li>
+                )}
               </ul>
             </div>
 
