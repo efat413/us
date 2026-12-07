@@ -1,5 +1,7 @@
 import {
   BLUEPRINT_LIMITS,
+  DEFAULT_OFFER_CATEGORY,
+  OFFER_CATEGORIES,
   buildOfferSlugMaps,
   sanitizeFaq,
   sanitizeOffer,
@@ -94,6 +96,14 @@ interface OfferRow {
   badge_text: string;
   button_text?: string;
   slug?: string;
+  category?: string;
+  meta_description?: string;
+  details?: string;
+  eligibility?: string;
+  how_it_works?: string;
+  terms?: string;
+  verified_source?: string;
+  last_verified_at?: string;
   active: number;
   sort_order: number;
 }
@@ -452,7 +462,7 @@ export function sanitizeSafeMediaUrl(raw: unknown, maxLen = BLUEPRINT_LIMITS.ima
   if (/^https?:\/\/.+/i.test(trimmed)) {
     return trimmed;
   }
-  if (/^data:image\/(png|jpe?g|webp|gif|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+  if (/^data:image\/(png|jpe?g|webp|avif|gif|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
     return trimmed;
   }
   return '';
@@ -483,10 +493,18 @@ function sanitizeOfferServer(input: unknown): Omit<OfferItem, 'id'> {
     color: String(raw.color ?? '#002868'),
     image: sanitizeSafeMediaUrl(raw.image, BLUEPRINT_LIMITS.imageUrlMax),
     desc: String(raw.desc ?? ''),
-    claimed: String(raw.claimed ?? '1.0k+'),
+    claimed: String(raw.claimed ?? ''),
     badgeText: String(raw.badgeText ?? ''),
     buttonText: String(raw.buttonText ?? ''),
     slug: String(raw.slug ?? ''),
+    category: String(raw.category ?? DEFAULT_OFFER_CATEGORY),
+    metaDescription: String(raw.metaDescription ?? ''),
+    details: String(raw.details ?? ''),
+    eligibility: String(raw.eligibility ?? ''),
+    howItWorks: String(raw.howItWorks ?? ''),
+    terms: String(raw.terms ?? ''),
+    verifiedSource: String(raw.verifiedSource ?? ''),
+    lastVerifiedAt: String(raw.lastVerifiedAt ?? ''),
     active: raw.active !== undefined ? Boolean(raw.active) : true,
     sortOrder: Number(raw.sortOrder ?? 100),
   });
@@ -574,7 +592,11 @@ async function seedDefaultRowsIfEmpty(db: D1DatabaseLike): Promise<void> {
     statements.push(
       db
         .prepare(
-          'INSERT OR IGNORE INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug, active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          `INSERT OR IGNORE INTO offers (
+             id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug,
+             category, meta_description, details, eligibility, how_it_works, terms, verified_source, last_verified_at,
+             active, sort_order, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           offer.id,
@@ -589,6 +611,14 @@ async function seedDefaultRowsIfEmpty(db: D1DatabaseLike): Promise<void> {
           offer.badgeText,
           offer.buttonText,
           offer.slug,
+          offer.category,
+          offer.metaDescription,
+          offer.details,
+          offer.eligibility,
+          offer.howItWorks,
+          offer.terms,
+          offer.verifiedSource,
+          offer.lastVerifiedAt,
           offer.active ? 1 : 0,
           offer.sortOrder,
           now,
@@ -692,6 +722,14 @@ async function ensureInitialized(db: D1DatabaseLike): Promise<void> {
       badge_text TEXT NOT NULL,
       button_text TEXT NOT NULL DEFAULT '',
       slug TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'Gift Cards',
+      meta_description TEXT NOT NULL DEFAULT '',
+      details TEXT NOT NULL DEFAULT '',
+      eligibility TEXT NOT NULL DEFAULT '',
+      how_it_works TEXT NOT NULL DEFAULT '',
+      terms TEXT NOT NULL DEFAULT '',
+      verified_source TEXT NOT NULL DEFAULT '',
+      last_verified_at TEXT NOT NULL DEFAULT '',
       active INTEGER NOT NULL DEFAULT 1,
       sort_order INTEGER NOT NULL DEFAULT 100,
       created_at TEXT NOT NULL,
@@ -758,13 +796,86 @@ async function ensureInitialized(db: D1DatabaseLike): Promise<void> {
   await db.batch(ddlStatements.map((sql) => db.prepare(sql)));
   const offerColumns = await db.prepare('PRAGMA table_info(offers)').all<{ name: string }>();
   const offerColumnNames = new Set((offerColumns.results ?? []).map((col) => col.name));
-  if (!offerColumnNames.has('button_text')) {
-    await db.prepare("ALTER TABLE offers ADD COLUMN button_text TEXT NOT NULL DEFAULT ''").run();
+  const isSeoUpgrade = !offerColumnNames.has('details');
+
+  const missingOfferColumns: Array<[string, string]> = [
+    ['button_text', "TEXT NOT NULL DEFAULT ''"],
+    ['slug', "TEXT NOT NULL DEFAULT ''"],
+    ['category', "TEXT NOT NULL DEFAULT 'Gift Cards'"],
+    ['meta_description', "TEXT NOT NULL DEFAULT ''"],
+    ['details', "TEXT NOT NULL DEFAULT ''"],
+    ['eligibility', "TEXT NOT NULL DEFAULT ''"],
+    ['how_it_works', "TEXT NOT NULL DEFAULT ''"],
+    ['terms', "TEXT NOT NULL DEFAULT ''"],
+    ['verified_source', "TEXT NOT NULL DEFAULT ''"],
+    ['last_verified_at', "TEXT NOT NULL DEFAULT ''"],
+  ];
+
+  for (const [colName, colDef] of missingOfferColumns) {
+    if (!offerColumnNames.has(colName)) {
+      await db.prepare(`ALTER TABLE offers ADD COLUMN ${colName} ${colDef}`).run();
+    }
   }
-  if (!offerColumnNames.has('slug')) {
-    await db.prepare("ALTER TABLE offers ADD COLUMN slug TEXT NOT NULL DEFAULT ''").run();
-  }
+
   await seedDefaultRowsIfEmpty(db);
+
+  if (isSeoUpgrade) {
+    for (const seedOffer of DEFAULT_SEED_OFFERS) {
+      await db
+        .prepare(
+          `UPDATE offers SET
+             category = ?, meta_description = ?, details = ?, eligibility = ?,
+             how_it_works = ?, terms = ?, verified_source = ?, last_verified_at = ?
+           WHERE id = ? AND details = ''`,
+        )
+        .bind(
+          seedOffer.category,
+          seedOffer.metaDescription,
+          seedOffer.details,
+          seedOffer.eligibility,
+          seedOffer.howItWorks,
+          seedOffer.terms,
+          seedOffer.verifiedSource,
+          seedOffer.lastVerifiedAt,
+          seedOffer.id,
+        )
+        .run();
+    }
+
+    const existingConfigRow = await db
+      .prepare('SELECT config_json FROM site_config WHERE id = ?')
+      .bind('main')
+      .first<{ config_json: string }>();
+    if (existingConfigRow?.config_json) {
+      try {
+        const parsed = JSON.parse(existingConfigRow.config_json) as Partial<SiteConfig>;
+        const upgraded = sanitizeSiteConfigServer(
+          {
+            ...parsed,
+            bannerAnnouncements: [],
+            ratingScore: '',
+            totalReviewsText: '',
+            privacyPolicyUrl: parsed.privacyPolicyUrl || '/privacy-policy',
+            termsOfServiceUrl: parsed.termsOfServiceUrl || '/terms',
+            editorialName: parsed.editorialName || DEFAULT_SEED_SITE_CONFIG.editorialName,
+            editorialRole: parsed.editorialRole || DEFAULT_SEED_SITE_CONFIG.editorialRole,
+            editorialNote: parsed.editorialNote || DEFAULT_SEED_SITE_CONFIG.editorialNote,
+            contactEmail: parsed.contactEmail || DEFAULT_SEED_SITE_CONFIG.contactEmail,
+            contactLocation: parsed.contactLocation || DEFAULT_SEED_SITE_CONFIG.contactLocation,
+            aboutFullContent: parsed.aboutFullContent || DEFAULT_SEED_SITE_CONFIG.aboutFullContent,
+          },
+          true,
+        );
+        await db
+          .prepare('UPDATE site_config SET config_json = ?, updated_at = ? WHERE id = ?')
+          .bind(JSON.stringify(upgraded), new Date().toISOString(), 'main')
+          .run();
+      } catch {
+        // Ignore malformed legacy config during upgrade
+      }
+    }
+  }
+
   initializedDbs.add(db);
 }
 
@@ -839,6 +950,14 @@ function mapOfferRow(row: OfferRow): OfferItem {
     badgeText: row.badge_text,
     buttonText: row.button_text ?? '',
     slug: row.slug ?? '',
+    category: row.category || DEFAULT_OFFER_CATEGORY,
+    metaDescription: row.meta_description ?? '',
+    details: row.details ?? '',
+    eligibility: row.eligibility ?? '',
+    howItWorks: row.how_it_works ?? '',
+    terms: row.terms ?? '',
+    verifiedSource: row.verified_source ?? '',
+    lastVerifiedAt: row.last_verified_at ?? '',
     active: Boolean(row.active),
     sortOrder: Number(row.sort_order ?? 100),
   };
@@ -890,7 +1009,7 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function resolveCanonicalOrigin(requestUrl: URL, env: EnvBindings): string {
+export function resolveCanonicalOrigin(requestUrl: URL, env: EnvBindings): string {
   const configured = env.APP_URL?.trim();
   if (configured) {
     try {
@@ -900,6 +1019,64 @@ function resolveCanonicalOrigin(requestUrl: URL, env: EnvBindings): string {
     }
   }
   return requestUrl.origin;
+}
+
+export async function loadPublicSeoState(env: EnvBindings): Promise<{
+  siteConfig: SiteConfig;
+  allOffers: OfferItem[];
+  faqs: FaqItem[];
+  isDatabaseSeeded: boolean;
+}> {
+  if (!env?.DB) {
+    return {
+      siteConfig: DEFAULT_SEED_SITE_CONFIG,
+      allOffers: DEFAULT_SEED_OFFERS,
+      faqs: DEFAULT_SEED_FAQS.filter((f) => f.active),
+      isDatabaseSeeded: false,
+    };
+  }
+
+  try {
+    await ensureInitialized(env.DB);
+    const [configRow, offersRes, faqsRes] = await Promise.all([
+      env.DB.prepare('SELECT config_json FROM site_config WHERE id = ?')
+        .bind('main')
+        .first<{ config_json: string }>(),
+      env.DB.prepare(
+        `SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug,
+                category, meta_description, details, eligibility, how_it_works, terms, verified_source, last_verified_at,
+                active, sort_order
+         FROM offers ORDER BY sort_order ASC, created_at ASC LIMIT 200`,
+      ).all<OfferRow>(),
+      env.DB.prepare(
+        'SELECT id, question, answer, active, sort_order FROM faqs WHERE active = 1 ORDER BY sort_order ASC, created_at ASC LIMIT 100',
+      ).all<FaqRow>(),
+    ]);
+
+    let siteConfig = DEFAULT_SEED_SITE_CONFIG;
+    if (configRow?.config_json) {
+      try {
+        siteConfig = sanitizeSiteConfigServer(JSON.parse(configRow.config_json), true);
+      } catch {
+        siteConfig = DEFAULT_SEED_SITE_CONFIG;
+      }
+    }
+
+    return {
+      siteConfig,
+      allOffers: (offersRes.results ?? []).map(mapOfferRow),
+      faqs: (faqsRes.results ?? []).map(mapFaqRow),
+      isDatabaseSeeded: Boolean(configRow),
+    };
+  } catch (err) {
+    console.error('loadPublicSeoState fallback:', err);
+    return {
+      siteConfig: DEFAULT_SEED_SITE_CONFIG,
+      allOffers: DEFAULT_SEED_OFFERS,
+      faqs: DEFAULT_SEED_FAQS.filter((f) => f.active),
+      isDatabaseSeeded: false,
+    };
+  }
 }
 
 export async function handleSeoRequest(request: Request, env: EnvBindings): Promise<Response | null> {
@@ -963,26 +1140,48 @@ export async function handleSeoRequest(request: Request, env: EnvBindings): Prom
     } catch (err) {
       console.error('Sitemap generation D1 read failed:', err);
     }
+  } else {
+    const { offerSlugById } = buildOfferSlugMaps(DEFAULT_SEED_OFFERS.filter((o) => o.active));
+    offerEntries = DEFAULT_SEED_OFFERS.filter((o) => o.active).map((offer) => ({
+      loc: `${origin}/${encodeURIComponent(offerSlugById.get(offer.id) || offer.id)}`,
+      lastmod: offer.lastVerifiedAt || undefined,
+    }));
   }
 
+  const staticEntries: Array<{ loc: string; changefreq: string; priority: string; lastmod?: string }> = [
+    { loc: `${origin}/`, changefreq: 'daily', priority: '1.0', lastmod: homeLastMod || undefined },
+    ...OFFER_CATEGORIES.map((cat) => ({
+      loc: `${origin}/category/${encodeURIComponent(cat.slug)}`,
+      changefreq: 'weekly',
+      priority: '0.85',
+      lastmod: homeLastMod || undefined,
+    })),
+    { loc: `${origin}/about`, changefreq: 'monthly', priority: '0.6', lastmod: homeLastMod || undefined },
+    { loc: `${origin}/contact`, changefreq: 'monthly', priority: '0.6', lastmod: homeLastMod || undefined },
+    { loc: `${origin}/privacy-policy`, changefreq: 'monthly', priority: '0.5', lastmod: homeLastMod || undefined },
+    { loc: `${origin}/terms`, changefreq: 'monthly', priority: '0.5', lastmod: homeLastMod || undefined },
+  ];
+
   const xmlUrls = [
-    [
-      '  <url>',
-      `    <loc>${escapeXml(`${origin}/`)}</loc>`,
-      homeLastMod ? `    <lastmod>${escapeXml(homeLastMod)}</lastmod>` : '',
-      '    <changefreq>daily</changefreq>',
-      '    <priority>1.0</priority>',
-      '  </url>',
-    ]
-      .filter(Boolean)
-      .join('\n'),
+    ...staticEntries.map((entry) =>
+      [
+        '  <url>',
+        `    <loc>${escapeXml(entry.loc)}</loc>`,
+        entry.lastmod ? `    <lastmod>${escapeXml(entry.lastmod)}</lastmod>` : '',
+        `    <changefreq>${entry.changefreq}</changefreq>`,
+        `    <priority>${entry.priority}</priority>`,
+        '  </url>',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    ),
     ...offerEntries.map((entry) =>
       [
         '  <url>',
         `    <loc>${escapeXml(entry.loc)}</loc>`,
         entry.lastmod ? `    <lastmod>${escapeXml(entry.lastmod)}</lastmod>` : '',
-        '    <changefreq>daily</changefreq>',
-        '    <priority>0.8</priority>',
+        '    <changefreq>weekly</changefreq>',
+        '    <priority>0.9</priority>',
         '  </url>',
       ]
         .filter(Boolean)
@@ -1484,10 +1683,20 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
 
     const offersResult = adminMode
       ? await env.DB
-          .prepare('SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug, active, sort_order FROM offers ORDER BY sort_order ASC, created_at ASC LIMIT 100')
+          .prepare(
+            `SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug,
+                    category, meta_description, details, eligibility, how_it_works, terms, verified_source, last_verified_at,
+                    active, sort_order
+             FROM offers ORDER BY sort_order ASC, created_at ASC LIMIT 100`,
+          )
           .all<OfferRow>()
       : await env.DB
-          .prepare('SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug, active, sort_order FROM offers WHERE active = 1 ORDER BY sort_order ASC, created_at ASC LIMIT 100')
+          .prepare(
+            `SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug,
+                    category, meta_description, details, eligibility, how_it_works, terms, verified_source, last_verified_at,
+                    active, sort_order
+             FROM offers WHERE active = 1 ORDER BY sort_order ASC, created_at ASC LIMIT 100`,
+          )
           .all<OfferRow>();
 
     const winnersResult = adminMode
@@ -1606,11 +1815,11 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
       const body = await parseJsonBody<{ dataUrl?: string }>(request);
       const dataUrl = typeof body?.dataUrl === 'string' ? body.dataUrl.trim() : '';
       const match = dataUrl.match(
-        /^data:(image\/(?:png|jpe?g|webp|gif|x-icon|vnd\.microsoft\.icon));base64,([A-Za-z0-9+/=]+)$/i,
+        /^data:(image\/(?:png|jpe?g|webp|avif|gif|x-icon|vnd\.microsoft\.icon));base64,([A-Za-z0-9+/=]+)$/i,
       );
 
       if (!match) {
-        return errorResponse('Please upload a valid PNG, JPG, WebP, GIF, or ICO image.');
+        return errorResponse('Please upload a valid PNG, JPG, WebP, AVIF, GIF, or ICO image.');
       }
 
       const rawMime = match[1].toLowerCase();
@@ -1688,8 +1897,12 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
 
       await env.DB
         .prepare(
-          `INSERT INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug, active, sort_order, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO offers (
+             id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug,
+             category, meta_description, details, eligibility, how_it_works, terms, verified_source, last_verified_at,
+             active, sort_order, created_at, updated_at
+           )
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              name = excluded.name,
              brand = excluded.brand,
@@ -1702,6 +1915,14 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
              badge_text = excluded.badge_text,
              button_text = excluded.button_text,
              slug = excluded.slug,
+             category = excluded.category,
+             meta_description = excluded.meta_description,
+             details = excluded.details,
+             eligibility = excluded.eligibility,
+             how_it_works = excluded.how_it_works,
+             terms = excluded.terms,
+             verified_source = excluded.verified_source,
+             last_verified_at = excluded.last_verified_at,
              active = excluded.active,
              sort_order = excluded.sort_order,
              updated_at = excluded.updated_at`,
@@ -1719,6 +1940,14 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
           sanitized.badgeText,
           sanitized.buttonText,
           sanitized.slug,
+          sanitized.category,
+          sanitized.metaDescription,
+          sanitized.details,
+          sanitized.eligibility,
+          sanitized.howItWorks,
+          sanitized.terms,
+          sanitized.verifiedSource,
+          sanitized.lastVerifiedAt,
           sanitized.active ? 1 : 0,
           sanitized.sortOrder,
           now,
@@ -1961,15 +2190,47 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
         statements.push(
           env.DB
             .prepare(
-              `INSERT INTO offers (id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug, active, sort_order, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              `INSERT INTO offers (
+                 id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug,
+                 category, meta_description, details, eligibility, how_it_works, terms, verified_source, last_verified_at,
+                 active, sort_order, created_at, updated_at
+               )
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET
                  name = excluded.name, brand = excluded.brand, url = excluded.url, amount = excluded.amount,
                  color = excluded.color, image = excluded.image, desc = excluded.desc, claimed = excluded.claimed,
-                 badge_text = excluded.badge_text, button_text = excluded.button_text, slug = excluded.slug, active = excluded.active, sort_order = excluded.sort_order,
-                 updated_at = excluded.updated_at`,
+                 badge_text = excluded.badge_text, button_text = excluded.button_text, slug = excluded.slug,
+                 category = excluded.category, meta_description = excluded.meta_description, details = excluded.details,
+                 eligibility = excluded.eligibility, how_it_works = excluded.how_it_works, terms = excluded.terms,
+                 verified_source = excluded.verified_source, last_verified_at = excluded.last_verified_at,
+                 active = excluded.active, sort_order = excluded.sort_order, updated_at = excluded.updated_at`,
             )
-            .bind(id, s.name, s.brand, s.url, s.amount, s.color, s.image, s.desc, s.claimed, s.badgeText, s.buttonText, s.slug, s.active ? 1 : 0, s.sortOrder, now, now),
+            .bind(
+              id,
+              s.name,
+              s.brand,
+              s.url,
+              s.amount,
+              s.color,
+              s.image,
+              s.desc,
+              s.claimed,
+              s.badgeText,
+              s.buttonText,
+              s.slug,
+              s.category,
+              s.metaDescription,
+              s.details,
+              s.eligibility,
+              s.howItWorks,
+              s.terms,
+              s.verifiedSource,
+              s.lastVerifiedAt,
+              s.active ? 1 : 0,
+              s.sortOrder,
+              now,
+              now,
+            ),
         );
       }
 

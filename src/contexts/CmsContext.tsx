@@ -111,7 +111,37 @@ const EMPTY_SITE_CONFIG: SiteConfig = {
   termsOfServiceLabel: '',
   termsOfServiceUrl: '',
   termsOfServiceContent: '',
+  editorialName: '',
+  editorialRole: '',
+  editorialNote: '',
+  contactEmail: '',
+  contactLocation: '',
+  aboutFullContent: '',
 };
+
+interface InitialCmsPayload {
+  siteConfig?: SiteConfig;
+  offers?: OfferItem[];
+  faqs?: FaqItem[];
+  isDatabaseSeeded?: boolean;
+}
+
+declare global {
+  interface Window {
+    __INITIAL_CMS_DATA__?: InitialCmsPayload;
+  }
+}
+
+function readInitialCmsPayload(): InitialCmsPayload | null {
+  if (typeof window === 'undefined' || !window.__INITIAL_CMS_DATA__) {
+    return null;
+  }
+  const payload = window.__INITIAL_CMS_DATA__;
+  if (!payload || typeof payload !== 'object' || !payload.siteConfig?.brandName) {
+    return null;
+  }
+  return payload;
+}
 
 const CmsContext = createContext<CmsContextValue | null>(null);
 
@@ -144,6 +174,7 @@ async function apiRequest<T>(
 }
 
 export function CmsProvider({ children }: { children: ReactNode }) {
+  const initialPayload = useMemo(() => readInitialCmsPayload(), []);
   const [authReady, setAuthReady] = useState(false);
   // Bearer token stored strictly in React state memory (never persisted to browser storage)
   const [authToken, setAuthToken] = useState<string | null>(null);
@@ -151,21 +182,28 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
   const [ownerEmailHint, setOwnerEmailHint] = useState('adnan76541ashik@gmail.com');
   const [databaseMode, setDatabaseMode] = useState<'cloudflare-d1' | 'local-sqlite'>('cloudflare-d1');
-  const [loadingData, setLoadingData] = useState(true);
-  const [hasLoadedContent, setHasLoadedContent] = useState(false);
+  const [loadingData, setLoadingData] = useState(!initialPayload);
+  const [hasLoadedContent, setHasLoadedContent] = useState(Boolean(initialPayload));
   const [contentError, setContentError] = useState<string | null>(null);
-  const [isDatabaseSeeded, setIsDatabaseSeeded] = useState(true);
+  const [isDatabaseSeeded, setIsDatabaseSeeded] = useState(
+    initialPayload?.isDatabaseSeeded ?? true,
+  );
 
-  const [siteConfig, setSiteConfig] = useState<SiteConfig>(EMPTY_SITE_CONFIG);
-  const [offers, setOffers] = useState<OfferItem[]>([]);
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(() =>
+    initialPayload?.siteConfig ? sanitizeSiteConfig(initialPayload.siteConfig) : EMPTY_SITE_CONFIG,
+  );
+  const [offers, setOffers] = useState<OfferItem[]>(() =>
+    Array.isArray(initialPayload?.offers) ? initialPayload.offers : [],
+  );
   const [winners, setWinners] = useState<WinnerItem[]>([]);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
-  const [faqs, setFaqs] = useState<FaqItem[]>([]);
+  const [faqs, setFaqs] = useState<FaqItem[]>(() =>
+    Array.isArray(initialPayload?.faqs) ? initialPayload.faqs : [],
+  );
 
   const isAdmin = user?.role === 'admin';
 
   const loadSiteContent = useCallback(async (tokenOverride?: string | null) => {
-    setLoadingData(true);
     setContentError(null);
     try {
       const data = await apiRequest<{

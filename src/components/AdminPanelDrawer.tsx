@@ -10,7 +10,6 @@ import {
   HelpCircle,
   LayoutTemplate,
   LogOut,
-  MessageSquare,
   Pencil,
   Plus,
   Search,
@@ -18,7 +17,6 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
-  Trophy,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -27,22 +25,19 @@ import { PRESET_IMAGES } from '../data/defaultContent';
 import { ImageUploadField } from './ImageUploadField';
 import {
   BLUEPRINT_LIMITS,
+  DEFAULT_OFFER_CATEGORY,
+  OFFER_CATEGORIES,
   RESERVED_ROOT_SEGMENTS,
   slugifyOfferTitle,
   type FaqItem,
   type OfferItem,
-  type ReviewItem,
   type SiteConfig,
-  type WinnerItem,
-  type WinnerStatus,
 } from '../types/cms';
 
 export type AdminTab =
   | 'offers'
   | 'hero'
   | 'sections'
-  | 'winners'
-  | 'reviews'
   | 'faqs'
   | 'settings';
 
@@ -63,32 +58,20 @@ const EMPTY_OFFER: OfferItem = {
   color: '#002868',
   image: '',
   desc: '',
-  claimed: '1.0k+',
-  badgeText: 'Featured',
+  claimed: '',
+  badgeText: 'VERIFIED LISTING',
   buttonText: '',
   slug: '',
+  category: DEFAULT_OFFER_CATEGORY,
+  metaDescription: '',
+  details: '',
+  eligibility: '',
+  howItWorks: '',
+  terms: '',
+  verifiedSource: '',
+  lastVerifiedAt: new Date().toISOString().slice(0, 10),
   active: true,
   sortOrder: 11,
-};
-
-const EMPTY_WINNER: WinnerItem = {
-  id: '',
-  name: '',
-  location: '',
-  item: '',
-  status: 'Verified',
-  avatarUrl: '',
-  sortOrder: 10,
-};
-
-const EMPTY_REVIEW: ReviewItem = {
-  id: '',
-  name: '',
-  city: '',
-  comment: '',
-  rating: 5,
-  approved: true,
-  authorId: 'admin',
 };
 
 const EMPTY_FAQ: FaqItem = {
@@ -196,16 +179,10 @@ export function AdminPanelDrawer({
     isDatabaseSeeded,
     siteConfig,
     offers,
-    winners,
-    reviews,
     faqs,
     saveSiteConfig,
     upsertOffer,
     deleteOffer,
-    upsertWinner,
-    deleteWinner,
-    upsertReview,
-    deleteReview,
     upsertFaq,
     deleteFaq,
     seedDefaultsToDatabase,
@@ -221,10 +198,6 @@ export function AdminPanelDrawer({
   // Search & Filters
   const [offerQuery, setOfferQuery] = useState('');
   const [offerFilter, setOfferFilter] = useState<'all' | 'active' | 'hidden'>('all');
-  const [winnerQuery, setWinnerQuery] = useState('');
-  const [winnerFilter, setWinnerFilter] = useState<'all' | WinnerStatus>('all');
-  const [reviewQuery, setReviewQuery] = useState('');
-  const [reviewFilter, setReviewFilter] = useState<'all' | 'approved' | 'pending'>('all');
   const [faqQuery, setFaqQuery] = useState('');
 
   // Draft SiteConfig
@@ -234,24 +207,19 @@ export function AdminPanelDrawer({
 
   // Slide-over entity editors (open on demand so list stays clean & uncluttered)
   const [offerEditorOpen, setOfferEditorOpen] = useState(false);
-  const [winnerEditorOpen, setWinnerEditorOpen] = useState(false);
-  const [reviewEditorOpen, setReviewEditorOpen] = useState(false);
   const [faqEditorOpen, setFaqEditorOpen] = useState(false);
 
   // Draft Entities
   const [offerDraft, setOfferDraft] = useState<OfferItem>(EMPTY_OFFER);
-  const [winnerDraft, setWinnerDraft] = useState<WinnerItem>(EMPTY_WINNER);
-  const [reviewDraft, setReviewDraft] = useState<ReviewItem>(EMPTY_REVIEW);
   const [faqDraft, setFaqDraft] = useState<FaqItem>(EMPTY_FAQ);
 
   // Grant admin form
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const wasOpenRef = useRef(false);
+  const mainViewportRef = useRef<HTMLElement | null>(null);
 
   const closeAllEditors = () => {
     setOfferEditorOpen(false);
-    setWinnerEditorOpen(false);
-    setReviewEditorOpen(false);
     setFaqEditorOpen(false);
   };
 
@@ -302,7 +270,7 @@ export function AdminPanelDrawer({
     if (!open || !isAdmin) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (offerEditorOpen || winnerEditorOpen || reviewEditorOpen || faqEditorOpen) {
+      if (offerEditorOpen || faqEditorOpen) {
         closeAllEditors();
       } else {
         onClose();
@@ -310,26 +278,12 @@ export function AdminPanelDrawer({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, isAdmin, offerEditorOpen, winnerEditorOpen, reviewEditorOpen, faqEditorOpen, onClose]);
+  }, [open, isAdmin, offerEditorOpen, faqEditorOpen, onClose]);
 
   const offerCounts = useMemo(() => {
     const active = offers.filter((o) => o.active).length;
     return { all: offers.length, active, hidden: offers.length - active };
   }, [offers]);
-
-  const winnerCounts = useMemo(() => {
-    return {
-      all: winners.length,
-      Verified: winners.filter((w) => w.status === 'Verified').length,
-      Dispatched: winners.filter((w) => w.status === 'Dispatched').length,
-      Pending: winners.filter((w) => w.status === 'Pending').length,
-    };
-  }, [winners]);
-
-  const reviewCounts = useMemo(() => {
-    const approved = reviews.filter((r) => r.approved).length;
-    return { all: reviews.length, approved, pending: reviews.length - approved };
-  }, [reviews]);
 
   const filteredOffers = useMemo(() => {
     const q = offerQuery.trim().toLowerCase();
@@ -344,33 +298,6 @@ export function AdminPanelDrawer({
       );
     });
   }, [offers, offerQuery, offerFilter]);
-
-  const filteredWinners = useMemo(() => {
-    const q = winnerQuery.trim().toLowerCase();
-    return winners.filter((item) => {
-      if (winnerFilter !== 'all' && item.status !== winnerFilter) return false;
-      if (!q) return true;
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.location.toLowerCase().includes(q) ||
-        item.item.toLowerCase().includes(q)
-      );
-    });
-  }, [winners, winnerQuery, winnerFilter]);
-
-  const filteredReviews = useMemo(() => {
-    const q = reviewQuery.trim().toLowerCase();
-    return reviews.filter((item) => {
-      if (reviewFilter === 'approved' && !item.approved) return false;
-      if (reviewFilter === 'pending' && item.approved) return false;
-      if (!q) return true;
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.city.toLowerCase().includes(q) ||
-        item.comment.toLowerCase().includes(q)
-      );
-    });
-  }, [reviews, reviewQuery, reviewFilter]);
 
   const filteredFaqs = useMemo(() => {
     const q = faqQuery.trim().toLowerCase();
@@ -393,33 +320,17 @@ export function AdminPanelDrawer({
   };
 
   const openNewOffer = () => {
+    setActiveTab('offers');
     setOfferDraft({ ...EMPTY_OFFER, sortOrder: offers.length + 1 });
     setOfferEditorOpen(true);
+    mainViewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openEditOffer = (offer: OfferItem) => {
+    setActiveTab('offers');
     setOfferDraft(offer);
     setOfferEditorOpen(true);
-  };
-
-  const openNewWinner = () => {
-    setWinnerDraft({ ...EMPTY_WINNER, sortOrder: winners.length + 1 });
-    setWinnerEditorOpen(true);
-  };
-
-  const openEditWinner = (winner: WinnerItem) => {
-    setWinnerDraft(winner);
-    setWinnerEditorOpen(true);
-  };
-
-  const openNewReview = () => {
-    setReviewDraft(EMPTY_REVIEW);
-    setReviewEditorOpen(true);
-  };
-
-  const openEditReview = (review: ReviewItem) => {
-    setReviewDraft(review);
-    setReviewEditorOpen(true);
+    mainViewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openNewFaq = () => {
@@ -492,85 +403,6 @@ export function AdminPanelDrawer({
       notify('ok', 'Offer deleted.');
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Failed to delete offer.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSaveWinner = async (e: FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setStatusBanner(null);
-    try {
-      await upsertWinner(winnerDraft);
-      setWinnerDraft({ ...EMPTY_WINNER, sortOrder: winners.length + 1 });
-      setWinnerEditorOpen(false);
-      notify('ok', 'Winner entry saved.');
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to save winner.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDeleteWinner = async (id: string) => {
-    setSaving(true);
-    setStatusBanner(null);
-    try {
-      await deleteWinner(id);
-      if (winnerDraft.id === id) {
-        setWinnerDraft(EMPTY_WINNER);
-        setWinnerEditorOpen(false);
-      }
-      notify('ok', 'Winner entry removed.');
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to remove winner.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSaveReview = async (e: FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setStatusBanner(null);
-    try {
-      await upsertReview(reviewDraft);
-      setReviewDraft(EMPTY_REVIEW);
-      setReviewEditorOpen(false);
-      notify('ok', 'Review saved.');
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to save review.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleToggleReviewApproved = async (rev: ReviewItem) => {
-    setSaving(true);
-    setStatusBanner(null);
-    try {
-      await upsertReview({ ...rev, approved: !rev.approved });
-      notify('ok', rev.approved ? 'Review moved to pending.' : 'Review approved and published.');
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to update review.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDeleteReview = async (id: string) => {
-    setSaving(true);
-    setStatusBanner(null);
-    try {
-      await deleteReview(id);
-      if (reviewDraft.id === id) {
-        setReviewDraft(EMPTY_REVIEW);
-        setReviewEditorOpen(false);
-      }
-      notify('ok', 'Review deleted.');
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Failed to delete review.');
     } finally {
       setSaving(false);
     }
@@ -658,16 +490,14 @@ export function AdminPanelDrawer({
       group: 'Catalog',
       items: [
         { id: 'offers', label: 'Offers', count: offers.length, icon: Gift },
-        { id: 'winners', label: 'Winners', count: winners.length, icon: Trophy },
-        { id: 'reviews', label: 'Reviews', count: reviews.length, icon: MessageSquare },
         { id: 'faqs', label: 'FAQs', count: faqs.length, icon: HelpCircle },
       ],
     },
     {
-      group: 'Appearance',
+      group: 'Appearance & Trust',
       items: [
         { id: 'hero', label: 'Hero & Brand', icon: LayoutTemplate },
-        { id: 'sections', label: 'Sections & Footer', icon: FileText },
+        { id: 'sections', label: 'Trust, Editorial & Legal', icon: FileText },
       ],
     },
     {
@@ -680,17 +510,27 @@ export function AdminPanelDrawer({
   const currentMeta = allTabs.find((t) => t.id === activeTab) || allTabs[0];
 
   const sectionSubtitle: Record<AdminTab, string> = {
-    offers: 'Manage reward cards displayed on your live storefront.',
+    offers: 'Manage verified reward cards, SEO metadata, eligibility, and terms.',
     hero: 'Customize your wordmark, favicon, hero copy, and banner media.',
-    sections: 'Update section headings, footer brand icon, and legal copy.',
-    winners: 'Curate recipient payouts and dispatch statuses.',
-    reviews: 'Approve submitted testimonials or publish verified reviews.',
-    faqs: 'Maintain questions and answers shown to visitors.',
+    sections: 'Update About Us, Editorial Policy, Contact desk, FAQs heading, and legal pages.',
+    faqs: 'Maintain questions and answers shown to visitors and FAQPage schema.',
     settings: 'Synchronize snapshots to Cloudflare D1 and authorize team admins.',
   };
 
   const renderPrimaryAction = () => {
     if (activeTab === 'offers') {
+      if (offerEditorOpen) {
+        return (
+          <button
+            type="button"
+            onClick={() => setOfferEditorOpen(false)}
+            className="px-4 py-2 bg-white border border-slate-200 text-slate-700 hover:border-[#002868] hover:text-[#002868] text-xs font-bold rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Offers</span>
+          </button>
+        );
+      }
       return (
         <button
           type="button"
@@ -699,30 +539,6 @@ export function AdminPanelDrawer({
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New Offer</span>
-        </button>
-      );
-    }
-    if (activeTab === 'winners') {
-      return (
-        <button
-          type="button"
-          onClick={openNewWinner}
-          className="px-4 py-2 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>New Winner</span>
-        </button>
-      );
-    }
-    if (activeTab === 'reviews') {
-      return (
-        <button
-          type="button"
-          onClick={openNewReview}
-          className="px-4 py-2 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>New Review</span>
         </button>
       );
     }
@@ -863,9 +679,27 @@ export function AdminPanelDrawer({
               <span className="text-slate-300 text-xs" aria-hidden="true">
                 /
               </span>
-              <span className="text-sm font-bold text-[#002868] truncate">
-                {currentMeta.label}
-              </span>
+              {activeTab === 'offers' && offerEditorOpen ? (
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setOfferEditorOpen(false)}
+                    className="text-xs font-semibold text-slate-500 hover:text-[#002868] transition-colors truncate"
+                  >
+                    {currentMeta.label}
+                  </button>
+                  <span className="text-slate-300 text-xs" aria-hidden="true">
+                    /
+                  </span>
+                  <span className="text-sm font-bold text-[#002868] truncate">
+                    {offerDraft.id ? offerDraft.name || 'Edit Offer' : 'New Offer'}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-sm font-bold text-[#002868] truncate">
+                  {currentMeta.label}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
@@ -911,15 +745,25 @@ export function AdminPanelDrawer({
           </div>
 
           {/* Main Scrollable Content Viewport */}
-          <main className="flex-1 overflow-y-auto">
-            <div className="max-w-5xl mx-auto px-4 sm:px-8 lg:px-10 py-7 space-y-6">
+          <main ref={mainViewportRef} className="flex-1 overflow-y-auto">
+            <div className="max-w-6xl mx-auto px-4 sm:px-8 lg:px-10 py-7 space-y-6">
               {/* Section Banner Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
-                    {currentMeta.label}
+                    {activeTab === 'offers' && offerEditorOpen
+                      ? offerDraft.id
+                        ? 'Edit Offer'
+                        : 'New Offer'
+                      : currentMeta.label}
                   </h1>
-                  <p className="text-xs sm:text-sm text-slate-500">{sectionSubtitle[activeTab]}</p>
+                  <p className="text-xs sm:text-sm text-slate-500">
+                    {activeTab === 'offers' && offerEditorOpen
+                      ? offerDraft.id
+                        ? `Editing ${offerDraft.name || 'offer'} — full workspace view`
+                        : 'Add a verified reward listing to your catalog'
+                      : sectionSubtitle[activeTab]}
+                  </p>
                 </div>
                 {renderPrimaryAction()}
               </div>
@@ -969,8 +813,479 @@ export function AdminPanelDrawer({
                 </div>
               )}
 
+              {/* INLINE FULL-WORKSPACE OFFER EDITOR */}
+              {activeTab === 'offers' && offerEditorOpen && (
+                <form onSubmit={handleSaveOffer} className="space-y-6">
+                  {/* Live Preview Strip */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-blue-200/70 bg-gradient-to-r from-blue-50/70 via-white to-red-50/40 shadow-xs">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div
+                        className="w-14 h-14 rounded-xl overflow-hidden shrink-0 flex items-center justify-center text-white text-xs font-bold shadow-xs"
+                        style={{
+                          background: `linear-gradient(135deg, ${
+                            BLUEPRINT_LIMITS.hexColorRegex.test(offerDraft.color)
+                              ? offerDraft.color
+                              : '#002868'
+                          } 0%, #0F172A 100%)`,
+                        }}
+                      >
+                        {offerDraft.image && !previewImgFailed ? (
+                          <img
+                            src={offerDraft.image}
+                            alt={offerDraft.name || 'Offer preview'}
+                            referrerPolicy="no-referrer"
+                            onError={() => setPreviewImgFailed(true)}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span>{offerDraft.amount || '$100'}</span>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-base font-extrabold text-slate-900 truncate">
+                            {offerDraft.name || 'Offer Title'}
+                          </span>
+                          {offerDraft.badgeText && (
+                            <span className="px-2 py-0.5 rounded bg-red-50 text-[#BF0A30] text-[10px] font-bold uppercase tracking-wider shrink-0">
+                              {offerDraft.badgeText}
+                            </span>
+                          )}
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+                              offerDraft.active
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-amber-50 text-amber-700'
+                            }`}
+                          >
+                            {offerDraft.active ? 'Active' : 'Hidden'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-xs text-slate-500 font-['JetBrains_Mono',monospace] tabular-nums truncate mt-1">
+                          <span className="font-sans font-semibold text-[#002868]">
+                            {offerDraft.brand || 'Brand'}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{offerDraft.amount || '$100'}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-sans">
+                            {offerDraft.category || DEFAULT_OFFER_CATEGORY}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setOfferEditorOpen(false)}
+                        className="px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:text-slate-950 rounded-lg transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="px-5 py-2 bg-gradient-to-r from-[#002868] to-[#0B3B8C] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-50 whitespace-nowrap"
+                      >
+                        {saving ? 'Saving...' : offerDraft.id ? 'Save Changes' : 'Create Offer'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Card 1: Basic Info & URLs */}
+                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
+                    <div className="pb-3 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-[#002868]">Core Offer Details &amp; Links</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Primary title, reward amount, category, custom slug, and action button label.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Offer Title</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.offerNameMax}
+                          value={offerDraft.name}
+                          onChange={(e) => setOfferDraft({ ...offerDraft, name: e.target.value })}
+                          placeholder="CashApp $850 Gift"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Brand Name</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.offerBrandMax}
+                          value={offerDraft.brand}
+                          onChange={(e) => setOfferDraft({ ...offerDraft, brand: e.target.value })}
+                          placeholder="CashApp"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Value</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.offerAmountMax}
+                          value={offerDraft.amount}
+                          onChange={(e) => setOfferDraft({ ...offerDraft, amount: e.target.value })}
+                          placeholder="$850"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Category</label>
+                        <select
+                          value={offerDraft.category || DEFAULT_OFFER_CATEGORY}
+                          onChange={(e) =>
+                            setOfferDraft({ ...offerDraft, category: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        >
+                          {OFFER_CATEGORIES.map((cat) => (
+                            <option key={cat.slug} value={cat.label}>
+                              {cat.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Badge Label</label>
+                        <input
+                          type="text"
+                          maxLength={BLUEPRINT_LIMITS.offerBadgeMax}
+                          value={offerDraft.badgeText}
+                          onChange={(e) =>
+                            setOfferDraft({ ...offerDraft, badgeText: e.target.value })
+                          }
+                          placeholder="VERIFIED LISTING"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Destination Claim URL</label>
+                        <input
+                          type="url"
+                          required
+                          maxLength={BLUEPRINT_LIMITS.urlMax}
+                          value={offerDraft.url}
+                          onChange={(e) => setOfferDraft({ ...offerDraft, url: e.target.value })}
+                          placeholder="https://your-offer-link.com"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Action Button Text (optional)</label>
+                        <input
+                          type="text"
+                          maxLength={BLUEPRINT_LIMITS.offerButtonTextMax}
+                          value={offerDraft.buttonText ?? ''}
+                          onChange={(e) =>
+                            setOfferDraft({ ...offerDraft, buttonText: e.target.value })
+                          }
+                          placeholder="CLAIM REWARD (leave blank for default)"
+                          className={INPUT_CLASS}
+                        />
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Customizes the action button label on offer cards and the detail page.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className={LABEL_CLASS}>Custom URL Slug (optional)</label>
+                      <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden focus-within:border-[#002868] focus-within:ring-2 focus-within:ring-[#002868]/15">
+                        <span className="px-3 py-2 text-xs font-['JetBrains_Mono',monospace] text-slate-500 border-r border-slate-200 select-none shrink-0">
+                          /
+                        </span>
+                        <input
+                          type="text"
+                          maxLength={BLUEPRINT_LIMITS.offerSlugMax}
+                          value={offerDraft.slug ?? ''}
+                          onChange={(e) => setOfferDraft({ ...offerDraft, slug: e.target.value })}
+                          placeholder={slugifyOfferTitle(offerDraft.name) || 'auto-from-title'}
+                          className="w-full px-3 py-2 text-sm font-['JetBrains_Mono',monospace] text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none"
+                        />
+                      </div>
+                      {(() => {
+                        const previewSlug =
+                          slugifyOfferTitle(offerDraft.slug ?? '') ||
+                          slugifyOfferTitle(offerDraft.name) ||
+                          'offer-slug';
+                        const reserved = RESERVED_ROOT_SEGMENTS.has(previewSlug);
+                        const finalPreviewSlug = reserved ? `${previewSlug}-2` : previewSlug;
+                        return (
+                          <p className="text-[11px] text-slate-500 mt-1 break-all">
+                            Page URL:{' '}
+                            <span className="font-['JetBrains_Mono',monospace] text-[#002868]">
+                              {typeof window !== 'undefined' ? window.location.origin : ''}/
+                              {finalPreviewSlug}
+                            </span>
+                            {reserved ? ' (adjusted because this word is reserved)' : ''}
+                          </p>
+                        );
+                      })()}
+                    </div>
+
+                    <div>
+                      <label className={LABEL_CLASS}>Card Summary Description</label>
+                      <textarea
+                        required
+                        rows={2}
+                        maxLength={BLUEPRINT_LIMITS.offerDescMax}
+                        value={offerDraft.desc}
+                        onChange={(e) => setOfferDraft({ ...offerDraft, desc: e.target.value })}
+                        placeholder="Short summary shown on offer cards..."
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </section>
+
+                  {/* Card 2: Content SEO & Editorial Verification */}
+                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
+                    <div className="pb-3 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-[#002868]">
+                        Content SEO &amp; Editorial Verification
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Unique Google meta description (150–160 chars), overview, eligibility, steps, and disclosures.
+                      </p>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-semibold text-slate-600">
+                          SEO Meta Description (150–160 chars)
+                        </label>
+                        <span
+                          className={`text-[11px] font-['JetBrains_Mono',monospace] tabular-nums ${
+                            (offerDraft.metaDescription || '').length >= 150 &&
+                            (offerDraft.metaDescription || '').length <= 160
+                              ? 'text-emerald-600 font-bold'
+                              : 'text-slate-400'
+                          }`}
+                        >
+                          {(offerDraft.metaDescription || '').length}/160
+                        </span>
+                      </div>
+                      <textarea
+                        rows={2}
+                        maxLength={BLUEPRINT_LIMITS.offerMetaDescMax}
+                        value={offerDraft.metaDescription ?? ''}
+                        onChange={(e) =>
+                          setOfferDraft({ ...offerDraft, metaDescription: e.target.value })
+                        }
+                        placeholder="Unique 150–160 character description for Google search results..."
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Detailed Offer Overview</label>
+                        <textarea
+                          rows={4}
+                          maxLength={BLUEPRINT_LIMITS.offerDetailsMax}
+                          value={offerDraft.details ?? ''}
+                          onChange={(e) =>
+                            setOfferDraft({ ...offerDraft, details: e.target.value })
+                          }
+                          placeholder="Comprehensive explanation of what the offer includes..."
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>How It Works (one step per line)</label>
+                        <textarea
+                          rows={4}
+                          maxLength={BLUEPRINT_LIMITS.offerHowItWorksMax}
+                          value={offerDraft.howItWorks ?? ''}
+                          onChange={(e) =>
+                            setOfferDraft({ ...offerDraft, howItWorks: e.target.value })
+                          }
+                          placeholder={
+                            'Visit the official portal.\nComplete verification.\nReceive confirmation.'
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Eligibility Rules</label>
+                        <textarea
+                          rows={3}
+                          maxLength={BLUEPRINT_LIMITS.offerEligibilityMax}
+                          value={offerDraft.eligibility ?? ''}
+                          onChange={(e) =>
+                            setOfferDraft({ ...offerDraft, eligibility: e.target.value })
+                          }
+                          placeholder="Legal residents of the US aged 18+..."
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Offer Terms &amp; Disclosures</label>
+                        <textarea
+                          rows={3}
+                          maxLength={BLUEPRINT_LIMITS.offerTermsMax}
+                          value={offerDraft.terms ?? ''}
+                          onChange={(e) => setOfferDraft({ ...offerDraft, terms: e.target.value })}
+                          placeholder="Limit one per household. Independent directory disclosure..."
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className={LABEL_CLASS}>Verified Source</label>
+                        <input
+                          type="text"
+                          maxLength={BLUEPRINT_LIMITS.offerSourceMax}
+                          value={offerDraft.verifiedSource ?? ''}
+                          onChange={(e) =>
+                            setOfferDraft({ ...offerDraft, verifiedSource: e.target.value })
+                          }
+                          placeholder="Official Partner Portal"
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Last Verified Date</label>
+                        <input
+                          type="date"
+                          maxLength={BLUEPRINT_LIMITS.offerVerifiedAtMax}
+                          value={offerDraft.lastVerifiedAt ?? ''}
+                          onChange={(e) =>
+                            setOfferDraft({ ...offerDraft, lastVerifiedAt: e.target.value })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* Card 3: Visuals, Styling & Visibility */}
+                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
+                    <div className="pb-3 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-[#002868]">
+                        Banner Visuals, Accent &amp; Visibility
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Upload an AVIF/WebP banner image, choose card accent color, sort order, and status.
+                      </p>
+                    </div>
+
+                    <ImageUploadField
+                      label="Offer Banner / Image (blank uses gradient)"
+                      value={offerDraft.image}
+                      onChange={(nextUrl) => setOfferDraft({ ...offerDraft, image: nextUrl })}
+                      onUpload={uploadMedia}
+                      maxDimension={1200}
+                      presets={PRESET_IMAGES}
+                      emptyLabel="Card Style"
+                      hidePreview
+                      helperText="Upload banner image or pick a preset"
+                    />
+
+                    <div className="border-t border-slate-100 pt-4 grid grid-cols-1 md:grid-cols-2 gap-6 items-end">
+                      <div>
+                        <label className={LABEL_CLASS}>Card Accent</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={
+                              BLUEPRINT_LIMITS.hexColorRegex.test(offerDraft.color)
+                                ? offerDraft.color
+                                : '#002868'
+                            }
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, color: e.target.value })
+                            }
+                            className="w-8 h-8 p-0.5 bg-white border border-slate-200 rounded-md cursor-pointer shrink-0"
+                          />
+                          <div className="flex items-center gap-1.5">
+                            {COLOR_SWATCHES.map((hex) => (
+                              <button
+                                key={hex}
+                                type="button"
+                                aria-label={`Select color ${hex}`}
+                                onClick={() => setOfferDraft({ ...offerDraft, color: hex })}
+                                className={`w-6 h-6 rounded-md border transition-transform ${
+                                  offerDraft.color.toLowerCase() === hex.toLowerCase()
+                                    ? 'border-[#002868] scale-110 ring-2 ring-[#002868]/25'
+                                    : 'border-slate-300'
+                                }`}
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4 items-end">
+                        <div>
+                          <label className={LABEL_CLASS}>Sort Order</label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={10000}
+                            value={offerDraft.sortOrder}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, sortOrder: Number(e.target.value) })
+                            }
+                            className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
+                          />
+                        </div>
+                        <label className="flex items-center gap-2 pb-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={offerDraft.active}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, active: e.target.checked })
+                            }
+                            className="rounded border-slate-300 accent-[#002868]"
+                          />
+                          <span>Active on Live Site</span>
+                        </label>
+                      </div>
+                    </div>
+                  </section>
+
+                  <div className="flex items-center justify-end gap-3 pt-1 pb-4">
+                    <button
+                      type="button"
+                      onClick={() => setOfferEditorOpen(false)}
+                      className="px-5 py-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:text-slate-950 rounded-lg transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="px-6 py-2.5 bg-gradient-to-r from-[#002868] to-[#0B3B8C] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-50"
+                    >
+                      {saving ? 'Saving...' : offerDraft.id ? 'Save Changes' : 'Create Offer'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
               {/* OFFERS LIST */}
-              {activeTab === 'offers' && (
+              {activeTab === 'offers' && !offerEditorOpen && (
                 <div className="space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="relative flex-1 max-w-sm">
@@ -1081,9 +1396,7 @@ export function AdminPanelDrawer({
                                 <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate mt-0.5">
                                   <span>{offer.brand}</span>
                                   <span aria-hidden="true">·</span>
-                                  <span className="font-['JetBrains_Mono',monospace] tabular-nums">
-                                    {offer.claimed}
-                                  </span>
+                                  <span>{offer.category || DEFAULT_OFFER_CATEGORY}</span>
                                   <span aria-hidden="true">·</span>
                                   <span className="font-['JetBrains_Mono',monospace] tabular-nums">
                                     #{offer.sortOrder}
@@ -1146,230 +1459,6 @@ export function AdminPanelDrawer({
                           </div>
                         ))}
                       </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* WINNERS LIST */}
-              {activeTab === 'winners' && (
-                <div className="space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="relative flex-1 max-w-sm">
-                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={winnerQuery}
-                        onChange={(e) => setWinnerQuery(e.target.value)}
-                        placeholder="Search winners..."
-                        className="w-full pl-9 pr-3.5 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/10"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start sm:self-auto overflow-x-auto max-w-full">
-                      {(['all', 'Verified', 'Dispatched', 'Pending'] as const).map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => setWinnerFilter(st)}
-                          className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
-                            winnerFilter === st
-                              ? 'bg-white text-[#002868] shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          <span>{st === 'all' ? 'All' : st}</span>
-                          <span className="text-[11px] font-['JetBrains_Mono',monospace] tabular-nums opacity-70">
-                            {winnerCounts[st]}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {filteredWinners.length === 0 ? (
-                    <div className="bg-white border border-slate-200/80 rounded-xl py-12 px-6 text-center space-y-3 shadow-xs">
-                      <p className="text-sm font-bold text-slate-900">No winner entries found</p>
-                      <p className="text-xs text-slate-500">
-                        Adjust your search or add a new verified payout entry.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={openNewWinner}
-                        className="px-4 py-1.5 text-xs font-bold bg-[#002868] text-white rounded-lg hover:bg-[#BF0A30] transition-colors"
-                      >
-                        Add Winner
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="bg-white border border-slate-200/80 rounded-xl shadow-[0_1px_4px_rgba(0,40,104,0.05)] divide-y divide-slate-100 overflow-hidden">
-                      {filteredWinners.map((w) => (
-                        <div
-                          key={w.id}
-                          className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-blue-50/35 transition-colors"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => openEditWinner(w)}
-                            className="min-w-0 flex-1 text-left"
-                          >
-                            <div className="text-sm font-bold text-slate-900 truncate">
-                              {w.name}{' '}
-                              <span className="text-[#002868] font-semibold">· {w.item}</span>
-                            </div>
-                            <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
-                              <span>{w.location}</span>
-                              <span aria-hidden="true">·</span>
-                              <span
-                                className={`font-semibold ${
-                                  w.status === 'Pending' ? 'text-[#D97706]' : 'text-[#16A34A]'
-                                }`}
-                              >
-                                {w.status}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-['JetBrains_Mono',monospace] tabular-nums">
-                                #{w.sortOrder}
-                              </span>
-                            </div>
-                          </button>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => openEditWinner(w)}
-                              aria-label={`Edit ${w.name}`}
-                              className="p-2 text-slate-500 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={saving}
-                              onClick={() => void handleDeleteWinner(w.id)}
-                              aria-label={`Delete ${w.name}`}
-                              className="p-2 text-slate-400 hover:text-[#BF0A30] rounded-lg hover:bg-red-50 transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* REVIEWS LIST */}
-              {activeTab === 'reviews' && (
-                <div className="space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="relative flex-1 max-w-sm">
-                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={reviewQuery}
-                        onChange={(e) => setReviewQuery(e.target.value)}
-                        placeholder="Search reviews..."
-                        className="w-full pl-9 pr-3.5 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/10"
-                      />
-                    </div>
-                    <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start sm:self-auto">
-                      {(['all', 'approved', 'pending'] as const).map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => setReviewFilter(st)}
-                          className={`px-3 py-1 text-xs font-semibold rounded-md capitalize transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
-                            reviewFilter === st
-                              ? 'bg-white text-[#002868] shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          <span>{st}</span>
-                          <span className="text-[11px] font-['JetBrains_Mono',monospace] tabular-nums opacity-70">
-                            {reviewCounts[st]}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {filteredReviews.length === 0 ? (
-                    <div className="bg-white border border-slate-200/80 rounded-xl py-12 px-6 text-center space-y-3 shadow-xs">
-                      <p className="text-sm font-bold text-slate-900">No reviews match this filter</p>
-                      <p className="text-xs text-slate-500">
-                        Reviews submitted by users appear here for approval.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={openNewReview}
-                        className="px-4 py-1.5 text-xs font-bold bg-[#002868] text-white rounded-lg hover:bg-[#BF0A30] transition-colors"
-                      >
-                        Add Review
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="bg-white border border-slate-200/80 rounded-xl shadow-[0_1px_4px_rgba(0,40,104,0.05)] divide-y divide-slate-100 overflow-hidden">
-                      {filteredReviews.map((rev) => (
-                        <div
-                          key={rev.id}
-                          className="px-4 sm:px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-blue-50/35 transition-colors"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => openEditReview(rev)}
-                            className="min-w-0 flex-1 text-left space-y-1"
-                          >
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                              <span className="text-sm font-bold text-slate-900">{rev.name}</span>
-                              <span aria-hidden="true">·</span>
-                              <span>{rev.city}</span>
-                              <span aria-hidden="true">·</span>
-                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-['JetBrains_Mono',monospace] tabular-nums font-semibold">
-                                {rev.rating}/5
-                              </span>
-                              <span
-                                className={`font-semibold ${
-                                  rev.approved ? 'text-[#16A34A]' : 'text-[#D97706]'
-                                }`}
-                              >
-                                {rev.approved ? 'Approved' : 'Pending'}
-                              </span>
-                            </div>
-                            <p className="text-xs text-slate-600 line-clamp-2">{rev.comment}</p>
-                          </button>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              disabled={saving}
-                              onClick={() => void handleToggleReviewApproved(rev)}
-                              className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-colors ${
-                                rev.approved
-                                  ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                                  : 'bg-[#002868] text-white hover:bg-[#BF0A30]'
-                              }`}
-                            >
-                              {rev.approved ? 'Unapprove' : 'Approve'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditReview(rev)}
-                              aria-label={`Edit review by ${rev.name}`}
-                              className="p-2 text-slate-500 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={saving}
-                              onClick={() => void handleDeleteReview(rev.id)}
-                              aria-label={`Delete review by ${rev.name}`}
-                              className="p-2 text-slate-400 hover:text-[#BF0A30] rounded-lg hover:bg-red-50 transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
                     </div>
                   )}
                 </div>
@@ -1790,84 +1879,87 @@ export function AdminPanelDrawer({
                   <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
                     <div className="pb-3 border-b border-slate-100">
                       <h2 className="text-sm font-bold text-[#002868]">
-                        Winners, Reviews & FAQ Headings
+                        Editorial Trust, Contact &amp; About Us (E-E-A-T)
                       </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Displayed on the About page, Contact page, and offer verification disclosures.
+                      </p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className={LABEL_CLASS}>Winners Heading</label>
+                        <label className={LABEL_CLASS}>Editorial Team / Author Name</label>
                         <input
                           type="text"
                           required
-                          maxLength={BLUEPRINT_LIMITS.headingMax}
-                          value={configDraft.winnersHeading}
+                          maxLength={BLUEPRINT_LIMITS.editorialNameMax}
+                          value={configDraft.editorialName}
                           onChange={(e) =>
-                            setConfigDraft({ ...configDraft, winnersHeading: e.target.value })
+                            setConfigDraft({ ...configDraft, editorialName: e.target.value })
                           }
                           className={INPUT_CLASS}
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Winners Subheading</label>
+                        <label className={LABEL_CLASS}>Editorial Role / Desk</label>
                         <input
                           type="text"
                           required
-                          maxLength={BLUEPRINT_LIMITS.subheadingMax}
-                          value={configDraft.winnersSubheading}
+                          maxLength={BLUEPRINT_LIMITS.editorialRoleMax}
+                          value={configDraft.editorialRole}
                           onChange={(e) =>
-                            setConfigDraft({ ...configDraft, winnersSubheading: e.target.value })
+                            setConfigDraft({ ...configDraft, editorialRole: e.target.value })
                           }
                           className={INPUT_CLASS}
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Reviews Heading</label>
+                        <label className={LABEL_CLASS}>Support Contact Email</label>
                         <input
-                          type="text"
+                          type="email"
                           required
-                          maxLength={BLUEPRINT_LIMITS.headingMax}
-                          value={configDraft.reviewsHeading}
+                          maxLength={BLUEPRINT_LIMITS.contactEmailMax}
+                          value={configDraft.contactEmail}
                           onChange={(e) =>
-                            setConfigDraft({ ...configDraft, reviewsHeading: e.target.value })
+                            setConfigDraft({ ...configDraft, contactEmail: e.target.value })
                           }
                           className={INPUT_CLASS}
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Reviews Subheading</label>
+                        <label className={LABEL_CLASS}>Contact Desk Location</label>
                         <input
                           type="text"
                           required
-                          maxLength={BLUEPRINT_LIMITS.subheadingMax}
-                          value={configDraft.reviewsSubheading}
+                          maxLength={BLUEPRINT_LIMITS.contactLocationMax}
+                          value={configDraft.contactLocation}
                           onChange={(e) =>
-                            setConfigDraft({ ...configDraft, reviewsSubheading: e.target.value })
+                            setConfigDraft({ ...configDraft, contactLocation: e.target.value })
                           }
                           className={INPUT_CLASS}
                         />
                       </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Displayed Rating Score</label>
-                        <input
-                          type="text"
+                      <div className="sm:col-span-2">
+                        <label className={LABEL_CLASS}>Editorial Verification Note</label>
+                        <textarea
+                          rows={2}
                           required
-                          maxLength={BLUEPRINT_LIMITS.ratingScoreMax}
-                          value={configDraft.ratingScore}
+                          maxLength={BLUEPRINT_LIMITS.editorialNoteMax}
+                          value={configDraft.editorialNote}
                           onChange={(e) =>
-                            setConfigDraft({ ...configDraft, ratingScore: e.target.value })
+                            setConfigDraft({ ...configDraft, editorialNote: e.target.value })
                           }
-                          className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
+                          className={INPUT_CLASS}
                         />
                       </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Total Reviews Summary</label>
-                        <input
-                          type="text"
+                      <div className="sm:col-span-2">
+                        <label className={LABEL_CLASS}>About Us Full Page Content</label>
+                        <textarea
+                          rows={4}
                           required
-                          maxLength={BLUEPRINT_LIMITS.totalReviewsTextMax}
-                          value={configDraft.totalReviewsText}
+                          maxLength={BLUEPRINT_LIMITS.aboutFullContentMax}
+                          value={configDraft.aboutFullContent}
                           onChange={(e) =>
-                            setConfigDraft({ ...configDraft, totalReviewsText: e.target.value })
+                            setConfigDraft({ ...configDraft, aboutFullContent: e.target.value })
                           }
                           className={INPUT_CLASS}
                         />
@@ -2170,432 +2262,6 @@ export function AdminPanelDrawer({
           </main>
         </div>
       </div>
-
-      {/* OFFER SLIDE-OVER EDITOR */}
-      <EditorSlideOver
-        open={offerEditorOpen}
-        title={offerDraft.id ? 'Edit Offer' : 'New Offer'}
-        subtitle={
-          offerDraft.id ? `Editing ${offerDraft.name || 'offer'}` : 'Add a reward card to the catalog'
-        }
-        onClose={() => setOfferEditorOpen(false)}
-        onSubmit={handleSaveOffer}
-        submitLabel={offerDraft.id ? 'Save Changes' : 'Create Offer'}
-        saving={saving}
-      >
-        {/* Brand-Styled Live Preview Strip */}
-        <div className="flex items-center gap-3.5 p-3 rounded-xl border border-blue-200/70 bg-gradient-to-r from-blue-50/60 via-white to-red-50/40">
-          <div
-            className="w-14 h-14 rounded-lg overflow-hidden shrink-0 flex items-center justify-center text-white text-xs font-bold shadow-xs"
-            style={{
-              background: `linear-gradient(135deg, ${
-                BLUEPRINT_LIMITS.hexColorRegex.test(offerDraft.color) ? offerDraft.color : '#002868'
-              } 0%, #0F172A 100%)`,
-            }}
-          >
-            {offerDraft.image && !previewImgFailed ? (
-              <img
-                src={offerDraft.image}
-                alt={offerDraft.name || 'Offer preview'}
-                referrerPolicy="no-referrer"
-                onError={() => setPreviewImgFailed(true)}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span>{offerDraft.amount || '$100'}</span>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-slate-900 truncate">
-                {offerDraft.name || 'Offer Title'}
-              </span>
-              {offerDraft.badgeText && (
-                <span className="px-1.5 py-0.5 rounded bg-red-50 text-[#BF0A30] text-[10px] font-bold uppercase tracking-wider shrink-0">
-                  {offerDraft.badgeText}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 font-['JetBrains_Mono',monospace] tabular-nums truncate mt-0.5">
-              <span className="font-sans font-medium text-[#002868]">
-                {offerDraft.brand || 'Brand'}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{offerDraft.amount || '$100'}</span>
-              <span aria-hidden="true">·</span>
-              <span>{offerDraft.claimed || '1.0k+'}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <div>
-            <label className={LABEL_CLASS}>Offer Title</label>
-            <input
-              type="text"
-              required
-              maxLength={BLUEPRINT_LIMITS.offerNameMax}
-              value={offerDraft.name}
-              onChange={(e) => setOfferDraft({ ...offerDraft, name: e.target.value })}
-              placeholder="CashApp $850 Gift"
-              className={INPUT_CLASS}
-            />
-          </div>
-          <div>
-            <label className={LABEL_CLASS}>Brand Name</label>
-            <input
-              type="text"
-              required
-              maxLength={BLUEPRINT_LIMITS.offerBrandMax}
-              value={offerDraft.brand}
-              onChange={(e) => setOfferDraft({ ...offerDraft, brand: e.target.value })}
-              placeholder="CashApp"
-              className={INPUT_CLASS}
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-3">
-          <div>
-            <label className={LABEL_CLASS}>Value</label>
-            <input
-              type="text"
-              required
-              maxLength={BLUEPRINT_LIMITS.offerAmountMax}
-              value={offerDraft.amount}
-              onChange={(e) => setOfferDraft({ ...offerDraft, amount: e.target.value })}
-              placeholder="$850"
-              className={INPUT_CLASS}
-            />
-          </div>
-          <div>
-            <label className={LABEL_CLASS}>Claimed</label>
-            <input
-              type="text"
-              required
-              maxLength={BLUEPRINT_LIMITS.offerClaimedMax}
-              value={offerDraft.claimed}
-              onChange={(e) => setOfferDraft({ ...offerDraft, claimed: e.target.value })}
-              placeholder="12.4k+"
-              className={INPUT_CLASS}
-            />
-          </div>
-          <div>
-            <label className={LABEL_CLASS}>Label</label>
-            <input
-              type="text"
-              maxLength={BLUEPRINT_LIMITS.offerBadgeMax}
-              value={offerDraft.badgeText}
-              onChange={(e) => setOfferDraft({ ...offerDraft, badgeText: e.target.value })}
-              placeholder="Featured"
-              className={INPUT_CLASS}
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className={LABEL_CLASS}>Destination Claim URL</label>
-          <input
-            type="url"
-            required
-            maxLength={BLUEPRINT_LIMITS.urlMax}
-            value={offerDraft.url}
-            onChange={(e) => setOfferDraft({ ...offerDraft, url: e.target.value })}
-            placeholder="https://your-offer-link.com"
-            className={INPUT_CLASS}
-          />
-        </div>
-
-        <div>
-          <label className={LABEL_CLASS}>Custom URL Slug (optional)</label>
-          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden focus-within:border-[#002868] focus-within:ring-2 focus-within:ring-[#002868]/15">
-            <span className="px-3 py-2 text-xs font-['JetBrains_Mono',monospace] text-slate-500 border-r border-slate-200 select-none shrink-0">
-              /
-            </span>
-            <input
-              type="text"
-              maxLength={BLUEPRINT_LIMITS.offerSlugMax}
-              value={offerDraft.slug ?? ''}
-              onChange={(e) => setOfferDraft({ ...offerDraft, slug: e.target.value })}
-              placeholder={slugifyOfferTitle(offerDraft.name) || 'auto-from-title'}
-              className="w-full px-3 py-2 text-sm font-['JetBrains_Mono',monospace] text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none"
-            />
-          </div>
-          {(() => {
-            const previewSlug =
-              slugifyOfferTitle(offerDraft.slug ?? '') ||
-              slugifyOfferTitle(offerDraft.name) ||
-              'offer-slug';
-            const reserved = RESERVED_ROOT_SEGMENTS.has(previewSlug);
-            const finalPreviewSlug = reserved ? `${previewSlug}-2` : previewSlug;
-            return (
-              <p className="text-[11px] text-slate-500 mt-1 break-all">
-                Page URL:{' '}
-                <span className="font-['JetBrains_Mono',monospace] text-[#002868]">
-                  {typeof window !== 'undefined' ? window.location.origin : ''}/{finalPreviewSlug}
-                </span>
-                {reserved ? ' (adjusted because this word is reserved)' : ''}
-              </p>
-            );
-          })()}
-        </div>
-
-        <div>
-          <label className={LABEL_CLASS}>Action Button Text (optional)</label>
-          <input
-            type="text"
-            maxLength={BLUEPRINT_LIMITS.offerButtonTextMax}
-            value={offerDraft.buttonText ?? ''}
-            onChange={(e) => setOfferDraft({ ...offerDraft, buttonText: e.target.value })}
-            placeholder="CLAIM REWARD (leave blank for default)"
-            className={INPUT_CLASS}
-          />
-          <p className="text-[11px] text-slate-400 mt-1">
-            Customizes the action button label shown on the offer card and detail page.
-          </p>
-        </div>
-
-        <div>
-          <label className={LABEL_CLASS}>Description</label>
-          <textarea
-            required
-            rows={2}
-            maxLength={BLUEPRINT_LIMITS.offerDescMax}
-            value={offerDraft.desc}
-            onChange={(e) => setOfferDraft({ ...offerDraft, desc: e.target.value })}
-            placeholder="Short description shown on the offer card..."
-            className={INPUT_CLASS}
-          />
-        </div>
-
-        <div className="border-t border-slate-100 pt-4">
-          <ImageUploadField
-            label="Offer Banner / Image (blank uses gradient)"
-            value={offerDraft.image}
-            onChange={(nextUrl) => setOfferDraft({ ...offerDraft, image: nextUrl })}
-            onUpload={uploadMedia}
-            maxDimension={1200}
-            presets={PRESET_IMAGES}
-            emptyLabel="Card Style"
-            hidePreview
-            helperText="Upload banner image or pick a preset"
-          />
-        </div>
-
-        <div className="border-t border-slate-100 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-          <div>
-            <label className={LABEL_CLASS}>Card Accent</label>
-            <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={
-                  BLUEPRINT_LIMITS.hexColorRegex.test(offerDraft.color)
-                    ? offerDraft.color
-                    : '#002868'
-                }
-                onChange={(e) => setOfferDraft({ ...offerDraft, color: e.target.value })}
-                className="w-8 h-8 p-0.5 bg-white border border-slate-200 rounded-md cursor-pointer shrink-0"
-              />
-              <div className="flex items-center gap-1.5">
-                {COLOR_SWATCHES.map((hex) => (
-                  <button
-                    key={hex}
-                    type="button"
-                    aria-label={`Select color ${hex}`}
-                    onClick={() => setOfferDraft({ ...offerDraft, color: hex })}
-                    className={`w-6 h-6 rounded-md border transition-transform ${
-                      offerDraft.color.toLowerCase() === hex.toLowerCase()
-                        ? 'border-[#002868] scale-110 ring-2 ring-[#002868]/25'
-                        : 'border-slate-300'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 items-end">
-            <div>
-              <label className={LABEL_CLASS}>Order</label>
-              <input
-                type="number"
-                min={0}
-                max={10000}
-                value={offerDraft.sortOrder}
-                onChange={(e) =>
-                  setOfferDraft({ ...offerDraft, sortOrder: Number(e.target.value) })
-                }
-                className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
-              />
-            </div>
-            <label className="flex items-center gap-2 pb-2 text-xs font-semibold text-slate-800 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={offerDraft.active}
-                onChange={(e) => setOfferDraft({ ...offerDraft, active: e.target.checked })}
-                className="rounded border-slate-300 accent-[#002868]"
-              />
-              <span>Active</span>
-            </label>
-          </div>
-        </div>
-      </EditorSlideOver>
-
-      {/* WINNER SLIDE-OVER EDITOR */}
-      <EditorSlideOver
-        open={winnerEditorOpen}
-        title={winnerDraft.id ? 'Edit Winner Entry' : 'New Winner Entry'}
-        subtitle="Displayed in the Hall of Fame payout table"
-        onClose={() => setWinnerEditorOpen(false)}
-        onSubmit={handleSaveWinner}
-        submitLabel={winnerDraft.id ? 'Save Changes' : 'Add Winner'}
-        saving={saving}
-      >
-        <div>
-          <label className={LABEL_CLASS}>Recipient Name</label>
-          <input
-            type="text"
-            required
-            maxLength={BLUEPRINT_LIMITS.winnerNameMax}
-            value={winnerDraft.name}
-            onChange={(e) => setWinnerDraft({ ...winnerDraft, name: e.target.value })}
-            placeholder="Sarah M."
-            className={INPUT_CLASS}
-          />
-        </div>
-        <div>
-          <label className={LABEL_CLASS}>Location</label>
-          <input
-            type="text"
-            required
-            maxLength={BLUEPRINT_LIMITS.winnerLocationMax}
-            value={winnerDraft.location}
-            onChange={(e) => setWinnerDraft({ ...winnerDraft, location: e.target.value })}
-            placeholder="Texas"
-            className={INPUT_CLASS}
-          />
-        </div>
-        <div>
-          <label className={LABEL_CLASS}>Reward Item</label>
-          <input
-            type="text"
-            required
-            maxLength={BLUEPRINT_LIMITS.winnerItemMax}
-            value={winnerDraft.item}
-            onChange={(e) => setWinnerDraft({ ...winnerDraft, item: e.target.value })}
-            placeholder="$850 CashApp"
-            className={INPUT_CLASS}
-          />
-        </div>
-        <ImageUploadField
-          label="Winner Avatar (optional)"
-          value={winnerDraft.avatarUrl}
-          onChange={(nextUrl) => setWinnerDraft({ ...winnerDraft, avatarUrl: nextUrl })}
-          onUpload={uploadMedia}
-          maxDimension={512}
-          previewShape="circle"
-          helperText="Upload winner photo (optional)"
-        />
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={LABEL_CLASS}>Status</label>
-            <select
-              value={winnerDraft.status}
-              onChange={(e) =>
-                setWinnerDraft({ ...winnerDraft, status: e.target.value as WinnerStatus })
-              }
-              className={INPUT_CLASS}
-            >
-              <option value="Verified">Verified</option>
-              <option value="Dispatched">Dispatched</option>
-              <option value="Pending">Pending</option>
-            </select>
-          </div>
-          <div>
-            <label className={LABEL_CLASS}>Sort Order</label>
-            <input
-              type="number"
-              min={0}
-              max={10000}
-              value={winnerDraft.sortOrder}
-              onChange={(e) =>
-                setWinnerDraft({ ...winnerDraft, sortOrder: Number(e.target.value) })
-              }
-              className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
-            />
-          </div>
-        </div>
-      </EditorSlideOver>
-
-      {/* REVIEW SLIDE-OVER EDITOR */}
-      <EditorSlideOver
-        open={reviewEditorOpen}
-        title={reviewDraft.id ? 'Edit Review' : 'New Review'}
-        subtitle="Manage participant testimonial details"
-        onClose={() => setReviewEditorOpen(false)}
-        onSubmit={handleSaveReview}
-        submitLabel={reviewDraft.id ? 'Save Changes' : 'Add Review'}
-        saving={saving}
-      >
-        <div>
-          <label className={LABEL_CLASS}>Reviewer Name</label>
-          <input
-            type="text"
-            required
-            maxLength={BLUEPRINT_LIMITS.reviewNameMax}
-            value={reviewDraft.name}
-            onChange={(e) => setReviewDraft({ ...reviewDraft, name: e.target.value })}
-            placeholder="Jordan K."
-            className={INPUT_CLASS}
-          />
-        </div>
-        <div>
-          <label className={LABEL_CLASS}>City & State</label>
-          <input
-            type="text"
-            required
-            maxLength={BLUEPRINT_LIMITS.reviewCityMax}
-            value={reviewDraft.city}
-            onChange={(e) => setReviewDraft({ ...reviewDraft, city: e.target.value })}
-            placeholder="Houston, TX"
-            className={INPUT_CLASS}
-          />
-        </div>
-        <div>
-          <label className={LABEL_CLASS}>Comment</label>
-          <textarea
-            required
-            rows={4}
-            maxLength={BLUEPRINT_LIMITS.reviewCommentMax}
-            value={reviewDraft.comment}
-            onChange={(e) => setReviewDraft({ ...reviewDraft, comment: e.target.value })}
-            className={INPUT_CLASS}
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-3 items-end">
-          <div>
-            <label className={LABEL_CLASS}>Rating (1–5)</label>
-            <input
-              type="number"
-              min={1}
-              max={5}
-              value={reviewDraft.rating}
-              onChange={(e) => setReviewDraft({ ...reviewDraft, rating: Number(e.target.value) })}
-              className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
-            />
-          </div>
-          <label className="flex items-center gap-2 pb-2 text-xs font-semibold text-slate-800 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={reviewDraft.approved}
-              onChange={(e) => setReviewDraft({ ...reviewDraft, approved: e.target.checked })}
-              className="rounded border-slate-300 accent-[#002868]"
-            />
-            <span>Approved / Live</span>
-          </label>
-        </div>
-      </EditorSlideOver>
 
       {/* FAQ SLIDE-OVER EDITOR */}
       <EditorSlideOver

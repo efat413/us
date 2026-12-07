@@ -1,4 +1,5 @@
 import { handleApiRequest, handleSeoRequest, type D1DatabaseLike } from '../shared/backend/d1Handler.ts';
+import { injectSeoIntoTemplate, resolveSeoPage } from '../shared/backend/seoRenderer.ts';
 
 interface AssetsBinding {
   fetch(request: Request | string): Promise<Response>;
@@ -15,16 +16,63 @@ interface WorkerEnv {
   APP_URL?: string;
 }
 
+function isHtmlPageRoute(pathname: string): boolean {
+  if (
+    pathname === '/api' ||
+    pathname.startsWith('/api/') ||
+    pathname.startsWith('/assets/')
+  ) {
+    return false;
+  }
+  const lastSegment = pathname.split('/').filter(Boolean).pop() || '';
+  if (lastSegment.includes('.')) {
+    return /\.html$/i.test(lastSegment);
+  }
+  return true;
+}
+
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
+    const method = request.method.toUpperCase();
+
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       return handleApiRequest(request, env);
     }
+
     const seoResponse = await handleSeoRequest(request, env);
     if (seoResponse) {
       return seoResponse;
     }
+
+    if ((method === 'GET' || method === 'HEAD') && isHtmlPageRoute(url.pathname)) {
+      try {
+        const seo = await resolveSeoPage(url, env);
+        if (seo.redirectLocation) {
+          return Response.redirect(seo.redirectLocation, seo.status || 301);
+        }
+        const indexRequest = new Request(new URL('/index.html', url.origin).toString(), {
+          method: 'GET',
+          headers: request.headers,
+        });
+        const templateRes = await env.ASSETS.fetch(indexRequest);
+        if (templateRes.ok) {
+          const templateHtml = await templateRes.text();
+          const finalHtml = injectSeoIntoTemplate(templateHtml, seo);
+          const headers = new Headers(templateRes.headers);
+          headers.set('Content-Type', 'text/html; charset=utf-8');
+          headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+          headers.set('Pragma', 'no-cache');
+          return new Response(method === 'HEAD' ? null : finalHtml, {
+            status: seo.status,
+            headers,
+          });
+        }
+      } catch (err) {
+        console.error('Worker SSR error:', err);
+      }
+    }
+
     const assetRes = await env.ASSETS.fetch(request);
     const contentType = assetRes.headers.get('Content-Type') || '';
     if (contentType.includes('text/html')) {

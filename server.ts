@@ -12,6 +12,29 @@ import {
   type D1Result,
   type EnvBindings,
 } from './shared/backend/d1Handler.ts';
+import { injectSeoIntoTemplate, resolveSeoPage } from './shared/backend/seoRenderer.ts';
+
+function isHtmlPageRoute(pathname: string): boolean {
+  if (
+    pathname === '/api' ||
+    pathname.startsWith('/api/') ||
+    pathname.startsWith('/@') ||
+    pathname.startsWith('/src/') ||
+    pathname.startsWith('/node_modules/') ||
+    pathname.startsWith('/assets/') ||
+    pathname.startsWith('/__vite')
+  ) {
+    return false;
+  }
+  if (/\.html$/i.test(pathname)) {
+    return true;
+  }
+  const lastSegment = pathname.split('/').filter(Boolean).pop() || '';
+  if (lastSegment.includes('.')) {
+    return false;
+  }
+  return true;
+}
 
 function toSqlParams(values: unknown[]): SQLInputValue[] {
   return values.map((v) => {
@@ -264,11 +287,49 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+
+    app.use(async (req: ExpressRequest, res: ExpressResponse, next) => {
+      const method = req.method.toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD') {
+        next();
+        return;
+      }
+      const host = req.headers.host || `localhost:${port}`;
+      const protocol = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+      const targetUrl = new URL(req.originalUrl, `${protocol}://${host}`);
+      if (!isHtmlPageRoute(targetUrl.pathname)) {
+        next();
+        return;
+      }
+
+      try {
+        const seo = await resolveSeoPage(targetUrl, envBindings);
+        if (seo.redirectLocation) {
+          res.redirect(seo.status || 301, seo.redirectLocation);
+          return;
+        }
+        const indexPath = path.join(process.cwd(), 'index.html');
+        const rawTemplate = fs.readFileSync(indexPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+        const finalHtml = injectSeoIntoTemplate(transformed, seo);
+        res.status(seo.status);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.end(method === 'HEAD' ? undefined : finalHtml);
+      } catch (err) {
+        console.error('Dev SSR error:', err);
+        next();
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.join(process.cwd(), 'dist');
+    const distIndexPath = path.join(distDir, 'index.html');
     app.use(
       express.static(distDir, {
+        index: false,
         setHeaders(res, filePath) {
           if (filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -277,10 +338,29 @@ async function startServer() {
         },
       }),
     );
-    app.get('*', (_req, res) => {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      res.setHeader('Pragma', 'no-cache');
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.get('*', async (req: ExpressRequest, res: ExpressResponse) => {
+      try {
+        const host = req.headers.host || `localhost:${port}`;
+        const protocol = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+        const targetUrl = new URL(req.originalUrl, `${protocol}://${host}`);
+        const seo = await resolveSeoPage(targetUrl, envBindings);
+        if (seo.redirectLocation) {
+          res.redirect(seo.status || 301, seo.redirectLocation);
+          return;
+        }
+        const rawTemplate = fs.readFileSync(distIndexPath, 'utf-8');
+        const finalHtml = injectSeoIntoTemplate(rawTemplate, seo);
+        res.status(seo.status);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.send(finalHtml);
+      } catch (err) {
+        console.error('Prod SSR error:', err);
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.sendFile(distIndexPath);
+      }
     });
   }
 

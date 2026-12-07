@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Gift, TrendingUp } from 'lucide-react';
+import { Gift, ShieldCheck } from 'lucide-react';
 
 interface OfferVisualProps {
   image: string;
@@ -8,9 +8,18 @@ interface OfferVisualProps {
   color: string;
   name: string;
   badgeText?: string;
+  priority?: boolean;
 }
 
-export function OfferVisual({ image, brand, amount, color, name, badgeText }: OfferVisualProps) {
+export function OfferVisual({
+  image,
+  brand,
+  amount,
+  color,
+  name,
+  badgeText,
+  priority = false,
+}: OfferVisualProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
@@ -18,20 +27,26 @@ export function OfferVisual({ image, brand, amount, color, name, badgeText }: Of
   }, [image]);
 
   const showImage = Boolean(image && !imgFailed);
+  const altText = `${name} – ${brand} ${amount} verified US reward`;
 
   return (
-    <div className="w-full relative overflow-hidden">
+    <div className="w-full relative overflow-hidden aspect-[16/9] bg-slate-100">
       {showImage ? (
         <img
           src={image}
-          alt={name}
+          alt={altText}
+          width={800}
+          height={450}
+          loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
+          fetchPriority={priority ? 'high' : 'auto'}
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
-          className="w-full h-auto block transition-opacity duration-300 group-hover:opacity-95"
+          className="w-full h-full object-cover block transition-opacity duration-300 group-hover:opacity-95"
         />
       ) : (
         <div
-          className="w-full aspect-[16/9] p-7 flex flex-col justify-between text-white"
+          className="w-full h-full p-7 flex flex-col justify-between text-white"
           style={{
             background: `linear-gradient(135deg, ${color || '#002868'} 0%, #0F172A 100%)`,
           }}
@@ -47,8 +62,8 @@ export function OfferVisual({ image, brand, amount, color, name, badgeText }: Of
         </div>
       )}
       <div className="absolute top-3 right-3 z-20">
-        <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-black/50 backdrop-blur-md border border-white/20 text-white text-[10px] font-bold uppercase">
-          <TrendingUp className="w-3 h-3" /> {badgeText || 'HIGH DEMAND'}
+        <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white text-[10px] font-bold uppercase">
+          <ShieldCheck className="w-3 h-3 text-emerald-300" /> {badgeText || 'VERIFIED LISTING'}
         </div>
       </div>
     </div>

@@ -27,6 +27,12 @@ export const BLUEPRINT_LIMITS = {
   footerDisclaimerMax: 500,
   footerCopyrightMax: 120,
   footerRegionMax: 60,
+  editorialNameMax: 80,
+  editorialRoleMax: 80,
+  editorialNoteMax: 400,
+  contactEmailMax: 120,
+  contactLocationMax: 120,
+  aboutFullContentMax: 3000,
   offerNameMax: 120,
   offerBrandMax: 80,
   offerAmountMax: 40,
@@ -36,6 +42,14 @@ export const BLUEPRINT_LIMITS = {
   offerBadgeMax: 40,
   offerButtonTextMax: 50,
   offerSlugMax: 120,
+  offerCategoryMax: 60,
+  offerMetaDescMax: 180,
+  offerDetailsMax: 1600,
+  offerEligibilityMax: 500,
+  offerHowItWorksMax: 1000,
+  offerTermsMax: 1000,
+  offerSourceMax: 160,
+  offerVerifiedAtMax: 40,
   winnerNameMax: 80,
   winnerLocationMax: 80,
   winnerItemMax: 100,
@@ -48,6 +62,55 @@ export const BLUEPRINT_LIMITS = {
   legalLabelMax: 60,
   legalContentMax: 5000,
 } as const;
+
+export interface OfferCategoryInfo {
+  slug: string;
+  label: string;
+  description: string;
+}
+
+export const OFFER_CATEGORIES: OfferCategoryInfo[] = [
+  {
+    slug: 'cash-rewards',
+    label: 'Cash Rewards',
+    description:
+      'Verified peer-to-peer payment promotions and cash reward programs available to eligible US residents.',
+  },
+  {
+    slug: 'gift-cards',
+    label: 'Gift Cards',
+    description:
+      'Official retail, grocery, and dining gift card offers reviewed for eligibility and clear redemption steps.',
+  },
+  {
+    slug: 'unclaimed-funds',
+    label: 'Unclaimed Funds',
+    description:
+      'Resources and lookup guides for locating unclaimed state property, utility deposits, and dormant accounts.',
+  },
+  {
+    slug: 'streaming',
+    label: 'Streaming & Entertainment',
+    description:
+      'Subscription credits and digital entertainment promotions verified for US households.',
+  },
+];
+
+export const DEFAULT_OFFER_CATEGORY = 'Gift Cards';
+
+export function getCategorySlug(categoryLabel: string): string {
+  const normalized = categoryLabel.trim().toLowerCase();
+  const matched = OFFER_CATEGORIES.find(
+    (c) => c.label.toLowerCase() === normalized || c.slug === normalized,
+  );
+  if (matched) return matched.slug;
+  return slugifyOfferTitle(categoryLabel) || 'gift-cards';
+}
+
+export function getCategoryBySlug(slug: string): OfferCategoryInfo | null {
+  const normalized = slug.trim().toLowerCase();
+  return OFFER_CATEGORIES.find((c) => c.slug === normalized) ?? null;
+}
 
 export interface SiteConfig {
   brandName: string;
@@ -91,6 +154,12 @@ export interface SiteConfig {
   termsOfServiceLabel: string;
   termsOfServiceUrl: string;
   termsOfServiceContent: string;
+  editorialName: string;
+  editorialRole: string;
+  editorialNote: string;
+  contactEmail: string;
+  contactLocation: string;
+  aboutFullContent: string;
 }
 
 export interface OfferItem {
@@ -106,6 +175,14 @@ export interface OfferItem {
   badgeText: string;
   buttonText: string;
   slug: string;
+  category: string;
+  metaDescription: string;
+  details: string;
+  eligibility: string;
+  howItWorks: string;
+  terms: string;
+  verifiedSource: string;
+  lastVerifiedAt: string;
   active: boolean;
   sortOrder: number;
 }
@@ -151,7 +228,7 @@ export function sanitizeMediaUrl(val: string | undefined | null, max = BLUEPRINT
   if (!trimmed) return '';
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
   if (/^https?:\/\/.+/i.test(trimmed)) return trimmed;
-  if (/^data:image\/(png|jpe?g|webp|gif|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) return trimmed;
+  if (/^data:image\/(png|jpe?g|webp|avif|gif|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) return trimmed;
   return '';
 }
 
@@ -178,52 +255,70 @@ export function sanitizeSiteConfig(input: SiteConfig): SiteConfig {
   return {
     brandName: clampStr(input.brandName, BLUEPRINT_LIMITS.brandNameMax, 'Reward Radar US'),
     brandAccent: (input.brandAccent ?? '').trim().slice(0, BLUEPRINT_LIMITS.brandAccentMax),
-    brandTagline: clampStr(input.brandTagline, BLUEPRINT_LIMITS.brandTaglineMax, 'Verified Rewards Platform'),
+    brandTagline: clampStr(input.brandTagline, BLUEPRINT_LIMITS.brandTaglineMax, 'Verified US Rewards Directory'),
     logoUrl: sanitizeMediaUrl(input.logoUrl, BLUEPRINT_LIMITS.imageUrlMax),
     faviconUrl: sanitizeMediaUrl(input.faviconUrl, BLUEPRINT_LIMITS.imageUrlMax),
     footerIconUrl: sanitizeMediaUrl(input.footerIconUrl, BLUEPRINT_LIMITS.imageUrlMax),
     topBannerPrefix: clampStr(input.topBannerPrefix, BLUEPRINT_LIMITS.topBannerPrefixMax, 'LIVE'),
     topBannerBadge: clampStr(input.topBannerBadge, BLUEPRINT_LIMITS.topBannerBadgeMax, 'US ONLY'),
     bannerAnnouncements: announcements,
-    heroEyebrow: clampStr(input.heroEyebrow, BLUEPRINT_LIMITS.heroEyebrowMax, 'Verified Rewards 2026'),
-    heroTitleLine1: clampStr(input.heroTitleLine1, BLUEPRINT_LIMITS.heroTitleMax, 'Get Your Share of'),
-    heroTitleLine2: clampStr(input.heroTitleLine2, BLUEPRINT_LIMITS.heroTitleMax, 'Premium US Rewards'),
-    heroSubtitle: clampStr(input.heroSubtitle, BLUEPRINT_LIMITS.heroSubtitleMax, 'Verified unclaimed funds and private giveaways.'),
+    heroEyebrow: clampStr(input.heroEyebrow, BLUEPRINT_LIMITS.heroEyebrowMax, 'US Rewards Directory 2026'),
+    heroTitleLine1: clampStr(input.heroTitleLine1, BLUEPRINT_LIMITS.heroTitleMax, 'Discover Verified'),
+    heroTitleLine2: clampStr(input.heroTitleLine2, BLUEPRINT_LIMITS.heroTitleMax, 'US Rewards & Funds'),
+    heroSubtitle: clampStr(
+      input.heroSubtitle,
+      BLUEPRINT_LIMITS.heroSubtitleMax,
+      'Browse manually reviewed US gift card offers, promotional payouts, and official unclaimed property lookup resources with clear eligibility details.',
+    ),
     heroCtaLabel: clampStr(input.heroCtaLabel, BLUEPRINT_LIMITS.heroCtaLabelMax, 'Browse Current Offers'),
     heroImageUrl: sanitizeMediaUrl(input.heroImageUrl, BLUEPRINT_LIMITS.imageUrlMax),
     trustBadges: badges,
-    offersHeading: clampStr(input.offersHeading, BLUEPRINT_LIMITS.headingMax, 'Current Openings'),
-    offersSubheading: clampStr(input.offersSubheading, BLUEPRINT_LIMITS.subheadingMax, 'Active Today · Verified US Distribution'),
+    offersHeading: clampStr(input.offersHeading, BLUEPRINT_LIMITS.headingMax, 'Current Verified Offers'),
+    offersSubheading: clampStr(input.offersSubheading, BLUEPRINT_LIMITS.subheadingMax, 'Editorially Reviewed · US Residents 18+'),
     aboutHeading: clampStr(input.aboutHeading, BLUEPRINT_LIMITS.longHeadingMax, 'Why Americans Trust Reward Radar'),
-    aboutSubheading: clampStr(input.aboutSubheading, BLUEPRINT_LIMITS.longSubheadingMax, 'Every listing undergoes manual verification before publishing.'),
-    aboutFeature1Title: clampStr(input.aboutFeature1Title, BLUEPRINT_LIMITS.headingMax, 'State & Private Verification'),
-    aboutFeature1Desc: clampStr(input.aboutFeature1Desc, BLUEPRINT_LIMITS.featureDescMax, 'We manually vet every offer to ensure compliance with US sweepstakes disclosure rules.'),
-    aboutFeature2Title: clampStr(input.aboutFeature2Title, BLUEPRINT_LIMITS.headingMax, 'Direct Digital Dispatch'),
-    aboutFeature2Desc: clampStr(input.aboutFeature2Desc, BLUEPRINT_LIMITS.featureDescMax, 'Digital rewards are delivered via secure email links within 48 to 72 hours of verification.'),
-    winnersHeading: clampStr(input.winnersHeading, BLUEPRINT_LIMITS.headingMax, 'Verified Hall of Fame'),
-    winnersSubheading: clampStr(input.winnersSubheading, BLUEPRINT_LIMITS.subheadingMax, 'Recent verified distributions across the United States.'),
-    reviewsHeading: clampStr(input.reviewsHeading, BLUEPRINT_LIMITS.headingMax, 'Customer Voice'),
-    reviewsSubheading: clampStr(input.reviewsSubheading, BLUEPRINT_LIMITS.subheadingMax, 'Verified participant ratings from across the US.'),
-    ratingScore: clampStr(input.ratingScore, BLUEPRINT_LIMITS.ratingScoreMax, '4.9'),
-    totalReviewsText: clampStr(input.totalReviewsText, BLUEPRINT_LIMITS.totalReviewsTextMax, '89,421 Total Reviews'),
+    aboutSubheading: clampStr(input.aboutSubheading, BLUEPRINT_LIMITS.longSubheadingMax, 'Every listing undergoes manual editorial verification before publishing.'),
+    aboutFeature1Title: clampStr(input.aboutFeature1Title, BLUEPRINT_LIMITS.headingMax, 'Transparent Eligibility & Terms'),
+    aboutFeature1Desc: clampStr(input.aboutFeature1Desc, BLUEPRINT_LIMITS.featureDescMax, 'We manually review every listing to document eligibility rules, sponsor requirements, and official source links.'),
+    aboutFeature2Title: clampStr(input.aboutFeature2Title, BLUEPRINT_LIMITS.headingMax, 'Verified Direct Sources'),
+    aboutFeature2Desc: clampStr(input.aboutFeature2Desc, BLUEPRINT_LIMITS.featureDescMax, 'Offers link directly to partner promotion portals or official state unclaimed property registries with no hidden fees.'),
+    winnersHeading: clampStr(input.winnersHeading, BLUEPRINT_LIMITS.headingMax, 'Editorial Standards'),
+    winnersSubheading: clampStr(input.winnersSubheading, BLUEPRINT_LIMITS.subheadingMax, 'How we review and verify each US offer.'),
+    reviewsHeading: clampStr(input.reviewsHeading, BLUEPRINT_LIMITS.headingMax, 'Editorial Policy'),
+    reviewsSubheading: clampStr(input.reviewsSubheading, BLUEPRINT_LIMITS.subheadingMax, 'Independent review standards for US residents.'),
+    ratingScore: clampStr(input.ratingScore, BLUEPRINT_LIMITS.ratingScoreMax, ''),
+    totalReviewsText: clampStr(input.totalReviewsText, BLUEPRINT_LIMITS.totalReviewsTextMax, ''),
     faqHeading: clampStr(input.faqHeading, BLUEPRINT_LIMITS.longHeadingMax, 'Program Details & Trust FAQ'),
-    footerDisclaimer: clampStr(input.footerDisclaimer, BLUEPRINT_LIMITS.footerDisclaimerMax, 'Independent reward discovery platform.'),
+    footerDisclaimer: clampStr(input.footerDisclaimer, BLUEPRINT_LIMITS.footerDisclaimerMax, 'Reward Radar US is an independent informational directory. We are not endorsed by, sponsored by, or affiliated with any featured trademark owners.'),
     footerCopyright: clampStr(input.footerCopyright, BLUEPRINT_LIMITS.footerCopyrightMax, '2026 Reward Radar US. All rights reserved.'),
     footerRegion: clampStr(input.footerRegion, BLUEPRINT_LIMITS.footerRegionMax, 'United States'),
-    footerLinksHeading: clampStr(input.footerLinksHeading, BLUEPRINT_LIMITS.legalHeadingMax, 'Legal & Account'),
+    footerLinksHeading: clampStr(input.footerLinksHeading, BLUEPRINT_LIMITS.legalHeadingMax, 'Trust & Legal'),
     privacyPolicyLabel: clampStr(input.privacyPolicyLabel, BLUEPRINT_LIMITS.legalLabelMax, 'Privacy Policy'),
     privacyPolicyUrl: sanitizeLinkUrl(input.privacyPolicyUrl, BLUEPRINT_LIMITS.urlMax),
     privacyPolicyContent: clampStr(
       input.privacyPolicyContent,
       BLUEPRINT_LIMITS.legalContentMax,
-      'We respect your privacy and use 256-bit SSL encryption to protect your information. We never sell your personal registration details to unauthorized third parties.',
+      'Reward Radar US respects your privacy and uses HTTPS encryption across all pages. We do not sell personal browsing or registration information to unauthorized third parties. External partner offer pages maintain their own privacy notices, which you should review before participating.',
     ),
     termsOfServiceLabel: clampStr(input.termsOfServiceLabel, BLUEPRINT_LIMITS.legalLabelMax, 'Terms of Service'),
     termsOfServiceUrl: sanitizeLinkUrl(input.termsOfServiceUrl, BLUEPRINT_LIMITS.urlMax),
     termsOfServiceContent: clampStr(
       input.termsOfServiceContent,
       BLUEPRINT_LIMITS.legalContentMax,
-      'Participation is open to legal residents of the United States aged 18 or older. Offers are subject to partner availability and verification rules.',
+      'Participation in listed promotions is open to legal residents of the United States aged 18 or older unless otherwise stated. Reward Radar US provides informational listings and links to third-party promotional partners and public unclaimed-property portals; fulfillment is subject to each partner’s official verification terms.',
+    ),
+    editorialName: clampStr(input.editorialName, BLUEPRINT_LIMITS.editorialNameMax, 'Reward Radar US Editorial Team'),
+    editorialRole: clampStr(input.editorialRole, BLUEPRINT_LIMITS.editorialRoleMax, 'Consumer Promotions & Verification Desk'),
+    editorialNote: clampStr(
+      input.editorialNote,
+      BLUEPRINT_LIMITS.editorialNoteMax,
+      'Each listing is reviewed for active landing pages, transparent US eligibility requirements, and clear partner disclosures before publication.',
+    ),
+    contactEmail: clampStr(input.contactEmail, BLUEPRINT_LIMITS.contactEmailMax, 'editorial@rewardradarus.com'),
+    contactLocation: clampStr(input.contactLocation, BLUEPRINT_LIMITS.contactLocationMax, 'United States (Online Editorial Desk)'),
+    aboutFullContent: clampStr(
+      input.aboutFullContent,
+      BLUEPRINT_LIMITS.aboutFullContentMax,
+      'Reward Radar US is an independent consumer discovery directory dedicated to helping legal US residents navigate verified gift card promotions, brand giveaways, and official unclaimed property databases.\n\nBefore any offer appears on our directory, our editorial team checks destination URL availability, documents US residency and age rules, outlines required participation steps, and verifies sponsor terms so visitors know exactly what to expect before clicking through.',
     ),
   };
 }
@@ -249,10 +344,18 @@ export function sanitizeOffer(input: Omit<OfferItem, 'id'>): Omit<OfferItem, 'id
     color: safeColor,
     image: sanitizeMediaUrl(input.image, BLUEPRINT_LIMITS.imageUrlMax),
     desc: clampStr(input.desc, BLUEPRINT_LIMITS.offerDescMax, 'Reward offer details.'),
-    claimed: clampStr(input.claimed, BLUEPRINT_LIMITS.offerClaimedMax, '1.2k+'),
+    claimed: clampStr(input.claimed, BLUEPRINT_LIMITS.offerClaimedMax, ''),
     badgeText: (input.badgeText ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerBadgeMax),
     buttonText: (input.buttonText ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerButtonTextMax),
     slug: slugifyOfferTitle(input.slug ?? '').slice(0, BLUEPRINT_LIMITS.offerSlugMax),
+    category: clampStr(input.category, BLUEPRINT_LIMITS.offerCategoryMax, DEFAULT_OFFER_CATEGORY),
+    metaDescription: (input.metaDescription ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerMetaDescMax),
+    details: (input.details ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerDetailsMax),
+    eligibility: (input.eligibility ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerEligibilityMax),
+    howItWorks: (input.howItWorks ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerHowItWorksMax),
+    terms: (input.terms ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerTermsMax),
+    verifiedSource: (input.verifiedSource ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerSourceMax),
+    lastVerifiedAt: (input.lastVerifiedAt ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerVerifiedAtMax),
     active: Boolean(input.active),
     sortOrder,
   };
@@ -306,6 +409,12 @@ export const RESERVED_ROOT_SEGMENTS = new Set([
   'offers',
   'assets',
   'src',
+  'about',
+  'contact',
+  'privacy-policy',
+  'terms',
+  'category',
+  '404',
   'robots.txt',
   'sitemap.xml',
   'site.webmanifest',
@@ -348,3 +457,55 @@ export function buildOfferSlugMaps(offers: Array<Pick<OfferItem, 'id' | 'name'> 
   return { offerSlugById: slugById, offerIdBySlug: idBySlug };
 }
 
+export function formatMetaDescription(text: string, suffix = ''): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  const cleanSuffix = suffix.replace(/\s+/g, ' ').trim();
+  let combined = clean;
+  if (combined.length < 150 && cleanSuffix) {
+    combined = combined.endsWith('.') ? `${combined} ${cleanSuffix}` : `${combined}. ${cleanSuffix}`;
+  }
+  if (combined.length <= 160) {
+    return combined;
+  }
+  const sliced = combined.slice(0, 159);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const trimmed = (lastSpace > 110 ? sliced.slice(0, lastSpace) : sliced).replace(/[,:;.\s-]+$/, '');
+  return `${trimmed}.`;
+}
+
+export function buildHomeMetaTitle(siteConfig: Pick<SiteConfig, 'brandName' | 'brandTagline'>): string {
+  const brand = (siteConfig.brandName || 'Reward Radar US').trim();
+  const tagline = (siteConfig.brandTagline || 'Verified US Rewards & Unclaimed Funds').trim();
+  const candidate = `${brand} – ${tagline}`;
+  if (candidate.length <= 60) return candidate;
+  return `${brand} – Verified US Rewards`.slice(0, 60);
+}
+
+export function buildHomeMetaDescription(siteConfig: Pick<SiteConfig, 'brandName' | 'heroSubtitle'>): string {
+  const brand = (siteConfig.brandName || 'Reward Radar US').trim();
+  const base = (siteConfig.heroSubtitle || '').trim();
+  return formatMetaDescription(
+    base || `${brand} helps US residents explore verified gift cards, cash promotions, and unclaimed property resources.`,
+    'Compare eligibility, steps, and official terms on Reward Radar US.',
+  );
+}
+
+export function buildOfferMetaTitle(offer: Pick<OfferItem, 'name' | 'brand' | 'amount'>, brandName: string): string {
+  const site = (brandName || 'Reward Radar US').trim();
+  const full = `${offer.name} (${offer.amount}) | ${site}`;
+  if (full.length <= 64) return full;
+  const compact = `${offer.name} | ${site}`;
+  if (compact.length <= 64) return compact;
+  return `${offer.name.slice(0, 44).trim()} | ${site}`.slice(0, 64);
+}
+
+export function buildOfferMetaDescription(offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'desc' | 'metaDescription' | 'eligibility'>): string {
+  if (offer.metaDescription && offer.metaDescription.trim().length >= 120) {
+    return formatMetaDescription(offer.metaDescription);
+  }
+  const base = offer.metaDescription?.trim() || `${offer.name} (${offer.amount}) from ${offer.brand}. ${offer.desc}`;
+  return formatMetaDescription(
+    base,
+    offer.eligibility || 'Review US 18+ eligibility, how-it-works steps, and official terms.',
+  );
+}

@@ -106,7 +106,14 @@ async function optimizeImageToDataUrl(
     }
   }
 
-  const qualities = [0.9, 0.82, 0.72, 0.6];
+  const qualities = [0.85, 0.76, 0.68, 0.58];
+  for (const q of qualities) {
+    const avif = canvas.toDataURL('image/avif', q);
+    if (avif.startsWith('data:image/avif') && estimateDataUrlBytes(avif) <= MAX_OPTIMIZED_BYTES) {
+      return avif;
+    }
+  }
+
   for (const q of qualities) {
     const webp = canvas.toDataURL('image/webp', q);
     if (webp.startsWith('data:image/webp') && estimateDataUrlBytes(webp) <= MAX_OPTIMIZED_BYTES) {
@@ -226,7 +233,7 @@ export function ImageUploadField({
         ref={fileInputRef}
         id={inputId}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,image/vnd.microsoft.icon,.ico"
+        accept="image/avif,image/webp,image/png,image/jpeg,image/gif,image/x-icon,image/vnd.microsoft.icon,.ico"
         onChange={handleFileChange}
         className="hidden"
       />
@@ -302,7 +309,7 @@ export function ImageUploadField({
               <p className="text-[11px] text-slate-400 truncate">
                 {hasValidPreview
                   ? value
-                  : helperText || 'PNG, JPG, WebP, GIF, or ICO'}
+                  : helperText || 'AVIF, WebP, PNG, JPG, GIF, or ICO'}
               </p>
             </div>
           </div>
