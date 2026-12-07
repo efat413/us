@@ -165,7 +165,7 @@ export function OfferDetailPage({
 
   return (
     <div className="pb-20">
-      <article className="max-w-6xl mx-auto px-4 pt-8 pb-16">
+      <article className="max-w-4xl mx-auto px-4 pt-8 pb-16">
         {/* SEO Breadcrumb Navigation */}
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-500 mb-6">
           <a
@@ -236,37 +236,98 @@ export function OfferDetailPage({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          {/* Primary Content Column (First in DOM for H1 hierarchy & mobile UX) */}
-          <div className="lg:col-span-7 lg:order-2 h-full bg-white rounded-[2rem] p-8 md:p-10 shadow-2xl shadow-slate-200/70 border border-slate-100 flex flex-col justify-between space-y-8">
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="px-3 py-1 rounded-full bg-brand-blue/10 text-brand-blue text-xs font-black uppercase tracking-wider">
-                  {offer.brand}
-                </span>
-                <span className="px-3 py-1 rounded-full bg-red-50 text-brand-red text-xs font-black uppercase tracking-wider">
-                  Value: {offer.amount}
-                </span>
-                <a
-                  href={categoryPath}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigatePath(categoryPath);
-                  }}
-                  className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition-colors"
-                >
-                  {offer.category}
-                </a>
+        <div className="space-y-8">
+          {/* 1. Offer Image / Banner at the very top */}
+          <div className="relative rounded-[2rem] overflow-hidden shadow-2xl shadow-slate-200/70 border border-slate-100 bg-white aspect-[16/9]">
+            {showImage ? (
+              <img
+                src={offer.image}
+                alt={`${offer.name} – ${offer.brand} ${offer.amount} verified US reward`}
+                width={1200}
+                height={675}
+                loading="eager"
+                decoding="async"
+                fetchPriority="high"
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="w-full h-full object-cover block"
+              />
+            ) : (
+              <div
+                className="w-full h-full p-8 sm:p-12 flex flex-col justify-between text-white"
+                style={{
+                  background: `linear-gradient(135deg, ${offer.color || '#002868'} 0%, #0F172A 100%)`,
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold tracking-widest uppercase text-white/80">
+                    {offer.brand}
+                  </span>
+                  <Gift className="w-6 h-6 text-white/80" />
+                </div>
+                <div>
+                  <div className="text-4xl sm:text-5xl font-black tracking-tight">{offer.amount}</div>
+                  <div className="text-sm text-white/80 mt-2 font-medium">{offer.name}</div>
+                </div>
               </div>
+            )}
 
-              <div>
-                <h1 className="text-3xl md:text-4xl font-black text-slate-900 tracking-tight">
-                  {offer.name}
-                </h1>
-                <p className="mt-4 text-slate-700 text-base md:text-lg leading-relaxed">
-                  {offer.details || offer.desc}
-                </p>
-              </div>
+            <div className="absolute top-4 left-4 sm:top-5 sm:left-5 z-20 flex flex-wrap gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white text-[11px] font-bold uppercase">
+                <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
+                {offer.badgeText || 'VERIFIED LISTING'}
+              </span>
+              {!offer.active && (
+                <span className="px-3 py-1.5 rounded-full bg-amber-500 text-white text-[11px] font-black uppercase">
+                  HIDDEN
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 2. Headline, 3. Description, 4. Details, 5. Action Button */}
+          <div className="bg-white rounded-[2rem] p-6 sm:p-8 md:p-10 shadow-2xl shadow-slate-200/70 border border-slate-100 space-y-6">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="px-3 py-1 rounded-full bg-brand-blue/10 text-brand-blue text-xs font-black uppercase tracking-wider">
+                {offer.brand}
+              </span>
+              <span className="px-3 py-1 rounded-full bg-red-50 text-brand-red text-xs font-black uppercase tracking-wider">
+                Value: {offer.amount}
+              </span>
+              <a
+                href={categoryPath}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigatePath(categoryPath);
+                }}
+                className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition-colors"
+              >
+                {offer.category}
+              </a>
+            </div>
+
+            {/* 2. Headline & 3. Description */}
+            <div>
+              <h1 className="text-3xl md:text-4xl font-black text-slate-900 tracking-tight">
+                {offer.name}
+              </h1>
+              <p className="mt-4 text-slate-700 text-base md:text-lg leading-relaxed">
+                {offer.desc || offer.details}
+              </p>
+            </div>
+
+            {/* 4. Details */}
+            <div className="space-y-4">
+              {offer.details && offer.details.trim() !== (offer.desc || '').trim() && (
+                <section className="p-5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
+                  <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
+                    Offer Details
+                  </h2>
+                  <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                    {offer.details}
+                  </p>
+                </section>
+              )}
 
               <section className="p-5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
                 <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
@@ -301,84 +362,7 @@ export function OfferDetailPage({
                 </ol>
               </section>
 
-              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3 text-xs text-slate-500">
-                <a
-                  href="/contact"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigatePath('/contact');
-                  }}
-                  className="font-bold text-brand-blue hover:text-brand-red hover:underline inline-flex items-center gap-1"
-                >
-                  <FileText className="w-3.5 h-3.5" /> Report an Issue / Abuse
-                </a>
-              </div>
-            </div>
-
-            <div className="pt-2">
-              <a
-                href={offer.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full flex items-center justify-center gap-2.5 py-4 px-6 bg-brand-red text-white rounded-2xl font-black text-base tracking-wide shadow-xl shadow-red-200/60 hover:bg-red-700 transition-all"
-              >
-                {offer.buttonText?.trim() || `CLAIM ${offer.amount} REWARD NOW`}{' '}
-                <ExternalLink className="w-5 h-5" />
-              </a>
-            </div>
-          </div>
-
-          {/* Left Visual & Factual Snapshot Column */}
-          <div className="lg:col-span-5 lg:order-1 flex flex-col gap-6 h-full">
-            <div className="relative shrink-0 rounded-[2rem] overflow-hidden shadow-2xl shadow-slate-200/70 border border-slate-100 bg-white aspect-[16/9]">
-              {showImage ? (
-                <img
-                  src={offer.image}
-                  alt={`${offer.name} – ${offer.brand} ${offer.amount} verified US reward`}
-                  width={800}
-                  height={450}
-                  loading="eager"
-                  decoding="async"
-                  fetchPriority="high"
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgFailed(true)}
-                  className="w-full h-full object-cover block"
-                />
-              ) : (
-                <div
-                  className="w-full h-full p-10 flex flex-col justify-between text-white"
-                  style={{
-                    background: `linear-gradient(135deg, ${offer.color || '#002868'} 0%, #0F172A 100%)`,
-                  }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold tracking-widest uppercase text-white/80">
-                      {offer.brand}
-                    </span>
-                    <Gift className="w-6 h-6 text-white/80" />
-                  </div>
-                  <div>
-                    <div className="text-5xl font-black tracking-tight">{offer.amount}</div>
-                    <div className="text-sm text-white/80 mt-2 font-medium">{offer.name}</div>
-                  </div>
-                </div>
-              )}
-
-              <div className="absolute top-4 left-4 sm:top-5 sm:left-5 z-20 flex flex-wrap gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white text-[11px] font-bold uppercase">
-                  <Sparkles className="w-3.5 h-3.5 text-yellow-400" />
-                  {offer.badgeText || 'VERIFIED LISTING'}
-                </span>
-                {!offer.active && (
-                  <span className="px-3 py-1.5 rounded-full bg-amber-500 text-white text-[11px] font-black uppercase">
-                    HIDDEN
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="flex-1 bg-white rounded-[2rem] p-6 md:p-7 shadow-xl shadow-slate-200/60 border border-slate-100 flex flex-col justify-between gap-5">
-              <div className="space-y-4">
+              <section className="p-5 md:p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-4">
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
                     Listing Summary
@@ -389,14 +373,14 @@ export function OfferDetailPage({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-100">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       Program Value
                     </div>
                     <div className="mt-1 text-lg font-black text-brand-red">{offer.amount}</div>
                   </div>
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-100">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       Category
                     </div>
@@ -414,7 +398,7 @@ export function OfferDetailPage({
                       </a>
                     </div>
                   </div>
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-100">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       Residency Rule
                     </div>
@@ -423,7 +407,7 @@ export function OfferDetailPage({
                       US Residents 18+
                     </div>
                   </div>
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                  <div className="p-3.5 rounded-2xl bg-white border border-slate-100">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       Last Verified
                     </div>
@@ -433,29 +417,61 @@ export function OfferDetailPage({
                     </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="pt-4 border-t border-slate-100 space-y-2 text-xs text-slate-600">
-                <div className="font-bold text-slate-800">
-                  Verified Source:{' '}
-                  <span className="font-medium text-slate-600">
-                    {offer.verifiedSource || 'Partner Promotional Portal'}
-                  </span>
+                {offer.terms && (
+                  <p className="text-xs text-slate-600 leading-relaxed pt-1">
+                    <span className="font-bold text-slate-700">Terms: </span>
+                    {offer.terms}
+                  </p>
+                )}
+
+                <div className="pt-3 border-t border-slate-200/70 space-y-2 text-xs text-slate-600">
+                  <div className="font-bold text-slate-800">
+                    Verified Source:{' '}
+                    <span className="font-medium text-slate-600">
+                      {offer.verifiedSource || 'Partner Promotional Portal'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span>Reviewed by {siteConfig.editorialName || 'Reward Radar US Editorial Team'}</span>
+                    <div className="flex items-center gap-4">
+                      <a
+                        href="/about"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onNavigatePath('/about');
+                        }}
+                        className="font-bold text-brand-blue hover:underline"
+                      >
+                        Verification Standards
+                      </a>
+                      <a
+                        href="/contact"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onNavigatePath('/contact');
+                        }}
+                        className="font-bold text-brand-blue hover:text-brand-red hover:underline inline-flex items-center gap-1"
+                      >
+                        <FileText className="w-3.5 h-3.5" /> Report an Issue / Abuse
+                      </a>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                  <span>Reviewed by {siteConfig.editorialName || 'Reward Radar US Editorial Team'}</span>
-                  <a
-                    href="/about"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigatePath('/about');
-                    }}
-                    className="font-bold text-brand-blue hover:underline"
-                  >
-                    Verification Standards
-                  </a>
-                </div>
-              </div>
+              </section>
+            </div>
+
+            {/* 5. Action Button */}
+            <div className="pt-2">
+              <a
+                href={offer.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-center gap-2.5 py-4 px-6 bg-brand-red text-white rounded-2xl font-black text-base tracking-wide shadow-xl shadow-red-200/60 hover:bg-red-700 transition-all"
+              >
+                {offer.buttonText?.trim() || `CLAIM ${offer.amount} REWARD NOW`}{' '}
+                <ExternalLink className="w-5 h-5" />
+              </a>
             </div>
           </div>
         </div>

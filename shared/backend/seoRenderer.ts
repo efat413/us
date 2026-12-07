@@ -772,10 +772,23 @@ ${
     <a href="/category/${encodeURIComponent(categorySlug)}" class="hover:text-brand-blue">${escapeHtml(categoryLabel)}</a> /
     <span class="text-slate-800">${escapeHtml(activeOffer.name)}</span>
   </nav>
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-    <div class="lg:col-span-7 lg:order-2 bg-white rounded-3xl p-8 border border-slate-200 space-y-6">
+  <div class="max-w-4xl mx-auto space-y-8">
+    ${
+      activeOffer.image
+        ? `<img src="${escapeHtml(activeOffer.image)}" alt="${escapeHtml(`${activeOffer.name} – ${activeOffer.brand} ${activeOffer.amount} verified US reward`)}" width="1200" height="675" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover rounded-3xl border border-slate-200" />`
+        : ''
+    }
+    <div class="bg-white rounded-3xl p-8 border border-slate-200 space-y-6">
       <h1 class="text-3xl md:text-4xl font-black text-slate-900">${escapeHtml(activeOffer.name)}</h1>
-      <p class="text-slate-700 leading-relaxed">${escapeHtml(activeOffer.details || activeOffer.desc)}</p>
+      <p class="text-slate-700 leading-relaxed">${escapeHtml(activeOffer.desc || activeOffer.details)}</p>
+      ${
+        activeOffer.details && activeOffer.details.trim() !== (activeOffer.desc || '').trim()
+          ? `<section class="space-y-2">
+        <h2 class="text-lg font-bold text-brand-blue">Offer Details</h2>
+        <p class="text-sm text-slate-600 leading-relaxed">${escapeHtml(activeOffer.details)}</p>
+      </section>`
+          : ''
+      }
       <section class="space-y-2">
         <h2 class="text-lg font-bold text-brand-blue">Eligibility Requirements</h2>
         <p class="text-sm text-slate-600">${escapeHtml(activeOffer.eligibility || 'Open to legal US residents aged 18+.')}</p>
@@ -788,24 +801,18 @@ ${
             .join('\n          ')}
         </ol>
       </section>
-      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3 text-xs text-slate-500">
-        <a href="/contact" class="font-bold text-brand-blue hover:underline">Report an Issue / Abuse</a>
-      </div>
-      <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center w-full py-4 px-6 bg-brand-red text-white rounded-2xl font-black text-base">${escapeHtml(activeOffer.buttonText?.trim() || `CLAIM ${activeOffer.amount} REWARD NOW`)}</a>
-    </div>
-    <div class="lg:col-span-5 lg:order-1 space-y-6">
-      ${
-        activeOffer.image
-          ? `<img src="${escapeHtml(activeOffer.image)}" alt="${escapeHtml(`${activeOffer.name} – ${activeOffer.brand} ${activeOffer.amount} verified US reward`)}" width="800" height="450" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover rounded-3xl border border-slate-200" />`
-          : ''
-      }
-      <div class="bg-white rounded-3xl p-6 border border-slate-200 space-y-2 text-sm">
+      <div class="bg-slate-50 rounded-2xl p-5 border border-slate-200 space-y-2 text-sm">
         <div><strong>Reward Value:</strong> ${escapeHtml(activeOffer.amount)}</div>
         <div><strong>Category:</strong> <a href="/category/${encodeURIComponent(categorySlug)}" class="text-brand-blue underline">${escapeHtml(categoryLabel)}</a></div>
         <div><strong>Brand:</strong> ${escapeHtml(activeOffer.brand)}</div>
         <div><strong>Verified Source:</strong> ${escapeHtml(activeOffer.verifiedSource || 'Partner Promotion Portal')}</div>
         ${activeOffer.lastVerifiedAt ? `<div><strong>Last Verified:</strong> ${escapeHtml(activeOffer.lastVerifiedAt)}</div>` : ''}
+        ${activeOffer.terms ? `<div><strong>Terms:</strong> ${escapeHtml(activeOffer.terms)}</div>` : ''}
       </div>
+      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3 text-xs text-slate-500">
+        <a href="/contact" class="font-bold text-brand-blue hover:underline">Report an Issue / Abuse</a>
+      </div>
+      <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center w-full py-4 px-6 bg-brand-red text-white rounded-2xl font-black text-base">${escapeHtml(activeOffer.buttonText?.trim() || `CLAIM ${activeOffer.amount} REWARD NOW`)}</a>
     </div>
   </div>
   ${
