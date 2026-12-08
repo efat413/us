@@ -4,6 +4,7 @@ import {
   buildOfferMetaDescription,
   buildOfferMetaTitle,
   buildOfferSlugMaps,
+  buildSeoKeywords,
   formatMetaDescription,
   getActiveCategories,
   getCategoryBySlug,
@@ -37,6 +38,7 @@ export interface SeoResolution {
   canonicalUrl: string;
   title: string;
   description: string;
+  keywords?: string;
   robots: string;
   ogType: 'website' | 'article';
   socialImage: string;
@@ -268,7 +270,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
   const baseOrgNode: Record<string, unknown> = {
     '@type': 'Organization',
     name: brandName,
-    alternateName: ['Reward Radar', 'Reward Radar US'],
+    alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
     url: `${origin}/`,
     areaServed: 'US',
     ...(logoAbsolute ? { logo: logoAbsolute } : {}),
@@ -287,9 +289,10 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
   const baseWebSiteNode: Record<string, unknown> = {
     '@type': 'WebSite',
     name: brandName,
-    alternateName: ['Reward Radar', 'Reward Radar US'],
+    alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
     url: `${origin}/`,
     inLanguage: 'en-US',
+    keywords: buildSeoKeywords([], brandName),
     description: buildHomeMetaDescription(siteConfig),
   };
 
@@ -299,6 +302,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     canonicalPathname: string;
     title: string;
     description: string;
+    keywords?: string;
     robots?: string;
     ogType?: 'website' | 'article';
     socialImage?: string;
@@ -309,7 +313,8 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     const socialImage =
       params.socialImage ||
       toPublicImageUrl(siteConfig.heroImageUrl, origin) ||
-      logoAbsolute;
+      logoAbsolute ||
+      `${origin}/favicon-512x512.png`;
 
     const jsonLd: Record<string, unknown> = {
       '@context': 'https://schema.org',
@@ -329,6 +334,7 @@ ${buildFooterHtml(siteConfig, activeCategories)}
       canonicalUrl,
       title: params.title,
       description: params.description,
+      keywords: params.keywords || buildSeoKeywords([], brandName),
       robots:
         params.robots ||
         'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
@@ -349,7 +355,16 @@ ${buildFooterHtml(siteConfig, activeCategories)}
   if (rawPathname === '/') {
     const title = buildHomeMetaTitle(siteConfig);
     const description = buildHomeMetaDescription(siteConfig);
-    const extraGraph: Array<Record<string, unknown>> = [];
+    const extraGraph: Array<Record<string, unknown>> = [
+      {
+        '@type': 'CollectionPage',
+        name: title,
+        description,
+        url: `${origin}/`,
+        inLanguage: 'en-US',
+        keywords: buildSeoKeywords([], brandName),
+      },
+    ];
 
     if (activeOffers.length > 0) {
       extraGraph.push({
@@ -446,10 +461,11 @@ ${
         (o) => getCategorySlug(o.category) === categoryInfo.slug,
       );
       const canonicalPath = `/category/${encodeURIComponent(categoryInfo.slug)}`;
-      const title = `${categoryInfo.label} – Verified US Offers | ${brandName}`;
+      const catTitleFull = `${categoryInfo.label} – US Online Offers | ${brandName}`;
+      const title = catTitleFull.length <= 62 ? catTitleFull : `${categoryInfo.label} | ${brandName}`;
       const description = formatMetaDescription(
         categoryInfo.description,
-        `Compare ${catOffers.length} verified ${categoryInfo.label.toLowerCase()} listings for US residents on ${brandName}.`,
+        `Compare ${catOffers.length} verified ${categoryInfo.label.toLowerCase()} listings on ${brandName}.`,
       );
 
       const extraGraph: Array<Record<string, unknown>> = [
@@ -749,14 +765,22 @@ ${
           name: title,
           description,
           url: canonicalUrl,
+          inLanguage: 'en-US',
+          keywords: buildSeoKeywords([activeOffer.name, activeOffer.brand, categoryLabel], brandName),
           ...(activeOffer.lastVerifiedAt ? { dateModified: activeOffer.lastVerifiedAt } : {}),
           mainEntity: {
             '@type': 'Offer',
             name: activeOffer.name,
             category: categoryLabel,
+            price: '0',
+            priceCurrency: 'USD',
             description: activeOffer.details || activeOffer.desc,
             availability: 'https://schema.org/InStock',
             areaServed: 'US',
+            eligibleRegion: {
+              '@type': 'Country',
+              name: 'US',
+            },
             url: canonicalUrl,
             offeredBy: {
               '@type': 'Organization',
@@ -934,12 +958,14 @@ function removeHeadTag(html: string, pattern: RegExp): string {
 export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution): string {
   let html = templateHtml;
 
+  const rawSiteName = seo.initialData.siteConfig.brandName || 'Reward Radar US';
+  const safeSiteName = escapeHtml(rawSiteName);
   const safeTitle = escapeHtml(seo.title);
   const safeDesc = escapeHtml(seo.description);
+  const safeKeywords = escapeHtml(seo.keywords || buildSeoKeywords([], rawSiteName));
   const safeCanonical = escapeHtml(seo.canonicalUrl);
   const safeRobots = escapeHtml(seo.robots);
   const safeOgType = escapeHtml(seo.ogType);
-  const safeSiteName = escapeHtml(seo.initialData.siteConfig.brandName || 'Reward Radar US');
   const safeSocialImage = escapeHtml(seo.socialImage);
   const configuredFavicon = seo.initialData.siteConfig.faviconUrl.trim();
 
@@ -948,6 +974,11 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
     html,
     /<meta\s+name="description"[\s\S]*?>/i,
     `<meta name="description" content="${safeDesc}" />`,
+  );
+  html = replaceOrInsertHeadTag(
+    html,
+    /<meta\s+name="keywords"[\s\S]*?>/i,
+    `<meta name="keywords" content="${safeKeywords}" />`,
   );
   html = replaceOrInsertHeadTag(
     html,

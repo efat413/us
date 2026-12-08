@@ -31,6 +31,7 @@ import {
   buildOfferMetaDescription,
   buildOfferMetaTitle,
   buildOfferSlugMaps,
+  buildSeoKeywords,
   formatMetaDescription,
   getActiveCategories,
   getCategoryBySlug,
@@ -274,6 +275,7 @@ export default function App() {
     let canonicalPath = '/';
     let pageTitle = buildHomeMetaTitle(siteConfig);
     let pageDescription = buildHomeMetaDescription(siteConfig);
+    let pageKeywords = buildSeoKeywords([], brandName);
     let ogType: 'website' | 'article' = 'website';
     let isNoIndex = false;
 
@@ -282,6 +284,10 @@ export default function App() {
         canonicalPath = getOfferPath(selectedOffer.id);
         pageTitle = buildOfferMetaTitle(selectedOffer, brandName);
         pageDescription = buildOfferMetaDescription(selectedOffer);
+        pageKeywords = buildSeoKeywords(
+          [selectedOffer.name, selectedOffer.brand, selectedOffer.category],
+          brandName,
+        );
         ogType = 'article';
       } else {
         canonicalPath = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -289,7 +295,7 @@ export default function App() {
           ? `Expired Offer | ${brandName}`
           : `Offer Not Found (404) | ${brandName}`;
         pageDescription = formatMetaDescription(
-          `Browse active verified US rewards, gift cards, and unclaimed property resources on ${brandName}.`,
+          `Browse active verified US online offers, free promotional offers, and online rewards USA on ${brandName}.`,
         );
         isNoIndex = true;
       }
@@ -298,11 +304,13 @@ export default function App() {
         (o) => o.active && getCategorySlug(o.category) === route.category.slug,
       );
       canonicalPath = `/category/${encodeURIComponent(route.category.slug)}`;
-      pageTitle = `${route.category.label} – Verified US Offers | ${brandName}`;
+      const catTitleFull = `${route.category.label} – US Online Offers | ${brandName}`;
+      pageTitle = catTitleFull.length <= 62 ? catTitleFull : `${route.category.label} | ${brandName}`;
       pageDescription = formatMetaDescription(
         route.category.description,
         `Explore verified ${route.category.label.toLowerCase()} listings on ${brandName}.`,
       );
+      pageKeywords = buildSeoKeywords([route.category.label], brandName);
       if (catActiveOffers.length === 0) {
         isNoIndex = true;
       }
@@ -384,7 +392,8 @@ export default function App() {
       toPublicImageUrl(selectedOffer?.image || '') ||
       toPublicImageUrl(siteConfig.heroImageUrl) ||
       toPublicImageUrl(siteConfig.logoUrl) ||
-      toPublicImageUrl(siteConfig.faviconUrl);
+      toPublicImageUrl(siteConfig.faviconUrl) ||
+      `${origin}/favicon-512x512.png`;
 
     const robotsValue = isNoIndex
       ? 'noindex, follow'
@@ -393,6 +402,7 @@ export default function App() {
     upsertMeta('name', 'robots', robotsValue);
     upsertMeta('name', 'googlebot', robotsValue);
     upsertMeta('name', 'description', pageDescription);
+    upsertMeta('name', 'keywords', pageKeywords);
     upsertMeta('name', 'application-name', brandName);
     upsertMeta('property', 'og:type', ogType);
     upsertMeta('property', 'og:site_name', brandName);
@@ -409,7 +419,7 @@ export default function App() {
     const orgNode: Record<string, unknown> = {
       '@type': 'Organization',
       name: brandName,
-      alternateName: ['Reward Radar', 'Reward Radar US'],
+      alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
       url: `${origin}/`,
       areaServed: 'US',
       ...(logoAbsolute ? { logo: logoAbsolute } : {}),
@@ -429,8 +439,9 @@ export default function App() {
       {
         '@type': 'WebSite',
         name: brandName,
-        alternateName: ['Reward Radar', 'Reward Radar US'],
+        alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
         url: `${origin}/`,
+        keywords: buildSeoKeywords([], brandName),
         description: buildHomeMetaDescription(siteConfig),
         inLanguage: 'en-US',
       },
@@ -457,16 +468,24 @@ export default function App() {
         name: pageTitle,
         description: pageDescription,
         url: canonicalUrl,
+        inLanguage: 'en-US',
+        keywords: pageKeywords,
         ...(selectedOffer.lastVerifiedAt ? { dateModified: selectedOffer.lastVerifiedAt } : {}),
         mainEntity: {
           '@type': 'Offer',
           name: selectedOffer.name,
           category: selectedOffer.category,
+          price: '0',
+          priceCurrency: 'USD',
           description: selectedOffer.details || selectedOffer.desc,
           availability: selectedOffer.active
             ? 'https://schema.org/InStock'
             : 'https://schema.org/OutOfStock',
           areaServed: 'US',
+          eligibleRegion: {
+            '@type': 'Country',
+            name: 'US',
+          },
           url: canonicalUrl,
           offeredBy: {
             '@type': 'Organization',
@@ -496,6 +515,14 @@ export default function App() {
         })),
       });
     } else if (route.kind === 'home') {
+      graph.push({
+        '@type': 'CollectionPage',
+        name: pageTitle,
+        description: pageDescription,
+        url: `${origin}/`,
+        inLanguage: 'en-US',
+        keywords: pageKeywords,
+      });
       if (visibleOffers.length > 0) {
         graph.push({
           '@type': 'ItemList',
@@ -1149,6 +1176,9 @@ export default function App() {
                     {siteConfig.editorialName} — {siteConfig.editorialRole}
                   </div>
                   <p className="text-white/75 leading-relaxed">{siteConfig.editorialNote}</p>
+                  <p className="text-white/70 text-xs leading-relaxed">
+                    {siteConfig.brandName || 'Reward Radar US'} curates verified US online offers, free promotional offers, exclusive online offers, and consumer offers USA — helping US residents compare the latest US promotional deals, special offers online, and online sign up offers in one transparent directory.
+                  </p>
                   <div className="flex flex-wrap justify-center gap-4 pt-1 text-xs font-bold">
                     <a
                       href="/about"

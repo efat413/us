@@ -3,30 +3,30 @@ import type { FaqItem, OfferItem, ReviewItem, SiteConfig, WinnerItem } from '../
 export const DEFAULT_SEED_SITE_CONFIG: SiteConfig = {
   brandName: 'Reward Radar US',
   brandAccent: 'Radar',
-  brandTagline: 'Verified US Rewards Directory',
+  brandTagline: 'US Online Offers & Verified Rewards',
   logoUrl: 'https://i.pinimg.com/736x/21/f7/bd/21f7bd5188d9f07f8f9103c626146adf.jpg',
   faviconUrl: '',
   footerIconUrl: '',
   topBannerPrefix: 'VERIFIED',
   topBannerBadge: 'US RESIDENTS 18+',
   bannerAnnouncements: [],
-  heroEyebrow: 'Editorial Rewards Directory · 2026',
-  heroTitleLine1: 'Discover Verified',
-  heroTitleLine2: 'US Rewards & Funds',
+  heroEyebrow: 'Reward Radar US · Latest US Online Offers 2026',
+  heroTitleLine1: 'Exclusive US Online Offers',
+  heroTitleLine2: '& Free Promotional Rewards',
   heroSubtitle:
-    'Browse manually reviewed US gift card promotions, cash reward programs, and official unclaimed property lookup resources with clear eligibility and terms.',
-  heroCtaLabel: 'Browse Current Offers',
+    'Explore verified online rewards USA, free promotional offers, and consumer offers USA. Compare latest US promotional deals and online sign up offers with clear terms.',
+  heroCtaLabel: 'Browse Latest US Offers',
   heroImageUrl: '',
   trustBadges: ['Manual Link Verification', 'US 18+ Eligibility Rules', 'Transparent Terms'],
-  offersHeading: 'Current Verified Offers',
-  offersSubheading: 'Editorially Reviewed · US Distribution',
+  offersHeading: 'Latest US Online Offers & Rewards',
+  offersSubheading: 'Free Promotional Offers · Exclusive Consumer Deals USA',
   aboutHeading: 'Why Americans Trust Reward Radar.',
   aboutSubheading:
-    'Every listing is checked for active destination pages, transparent sponsor disclosures, and clear US residency rules.',
-  aboutFeature1Title: 'Transparent Eligibility & Terms',
+    'Every US online offer, special offer online, and promotional deal is checked for active destination pages, transparent sponsor disclosures, and clear US residency rules.',
+  aboutFeature1Title: 'Transparent US Online Offer Terms',
   aboutFeature1Desc:
-    'We review every offer page to summarize US residency, age requirements, and completion steps before you click through.',
-  aboutFeature2Title: 'Verified Direct Sources',
+    'We review every promotional deal and online sign up offer to summarize US residency, age requirements, and completion steps before you click through.',
+  aboutFeature2Title: 'Verified Promotional & Sign-Up Portals',
   aboutFeature2Desc:
     'Listings point directly to partner promotion portals or official state unclaimed property registries without hidden fees.',
   winnersHeading: 'Editorial Standards',
@@ -35,7 +35,7 @@ export const DEFAULT_SEED_SITE_CONFIG: SiteConfig = {
   reviewsSubheading: 'Independent verification guidelines.',
   ratingScore: '',
   totalReviewsText: '',
-  faqHeading: 'Program Details & Trust FAQ',
+  faqHeading: 'US Online Offers & Program FAQ',
   footerDisclaimer:
     'Reward Radar US is an independent informational platform for reward discovery. We are not endorsed by, sponsored by, or affiliated with Netflix, Amazon, Walmart, McDonald’s, Aldi, Shein, Family Dollar, or CashApp. All trademarks belong to their respective owners.',
   footerCopyright: '2026 Reward Radar US. All rights reserved.',
@@ -383,10 +383,18 @@ export const DEFAULT_SEED_FAQS: FaqItem[] = [
   },
   {
     id: 'faq-4',
-    question: 'Who is eligible to participate?',
+    question: 'Who is eligible to participate in these US online offers?',
     answer:
-      'Promotional listings are generally open to legal residents of the United States who are at least 18 years of age, subject to each partner’s official terms and state-level rules.',
+      'Listed reward offers USA and consumer offers USA are generally open to legal residents of the United States aged 18 or older, subject to each partner’s official promotional terms and state eligibility rules.',
     active: true,
     sortOrder: 4,
+  },
+  {
+    id: 'faq-5',
+    question: 'How often are the latest US promotional deals and online sign up offers updated?',
+    answer:
+      'Our editorial team regularly audits Reward Radar US listings to add the latest US offers, special offers online, and exclusive online offers while retiring expired promotions promptly.',
+    active: true,
+    sortOrder: 5,
   },
 ];

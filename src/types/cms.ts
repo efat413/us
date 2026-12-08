@@ -74,25 +74,25 @@ export const OFFER_CATEGORIES: OfferCategoryInfo[] = [
     slug: 'cash-rewards',
     label: 'Cash Rewards',
     description:
-      'Verified peer-to-peer payment promotions and cash reward programs available to eligible US residents.',
+      'Compare verified cash reward offers USA, online sign up offers, and exclusive US online offers with transparent payout terms.',
   },
   {
     slug: 'gift-cards',
     label: 'Gift Cards',
     description:
-      'Official retail, grocery, and dining gift card offers reviewed for eligibility and clear redemption steps.',
+      'Browse free promotional offers, special offers online, and verified US promotional deals for top retail and grocery gift cards.',
   },
   {
     slug: 'unclaimed-funds',
     label: 'Unclaimed Funds',
     description:
-      'Resources and lookup guides for locating unclaimed state property, utility deposits, and dormant accounts.',
+      'Discover consumer offers USA and official state registry guides for locating unclaimed property and online rewards USA safely.',
   },
   {
     slug: 'streaming',
     label: 'Streaming & Entertainment',
     description:
-      'Subscription credits and digital entertainment promotions verified for US households.',
+      'Explore the latest US offers, special offers online, and promotional entertainment credits verified for US households.',
   },
 ];
 
@@ -492,39 +492,75 @@ export function formatMetaDescription(text: string, suffix = ''): string {
   return `${trimmed}.`;
 }
 
+export const CORE_SEO_KEYWORDS = [
+  'Reward Radar US',
+  'Reward Radar',
+  'Reward Radar US Online Offers',
+  'US Online Offers',
+  'Free Promotional Offers',
+  'Online Rewards USA',
+  'Exclusive Online Offers',
+  'Reward Offers USA',
+  'Consumer Offers USA',
+  'Special Offers Online',
+  'US Promotional Deals',
+  'Online Sign Up Offers',
+  'Latest US Offers',
+] as const;
+
+export function buildSeoKeywords(extra: string[] = [], brandName = 'Reward Radar US'): string {
+  const brand = (brandName || 'Reward Radar US').trim();
+  const base = [
+    brand,
+    `${brand} Online Offers`,
+    ...CORE_SEO_KEYWORDS,
+    ...extra.map((item) => item.trim()).filter(Boolean),
+  ];
+  return Array.from(new Set(base)).join(', ');
+}
+
 export function buildHomeMetaTitle(siteConfig: Pick<SiteConfig, 'brandName' | 'brandTagline'>): string {
   const brand = (siteConfig.brandName || 'Reward Radar US').trim();
-  const tagline = (siteConfig.brandTagline || 'Verified US Rewards & Unclaimed Funds').trim();
+  const primary = `${brand} – US Online Offers & Free Rewards`;
+  if (primary.length <= 60) return primary;
+  const tagline = (siteConfig.brandTagline || 'US Online Offers & Rewards').trim();
   const candidate = `${brand} – ${tagline}`;
   if (candidate.length <= 60) return candidate;
-  return `${brand} – Verified US Rewards`.slice(0, 60);
+  return `${brand} – US Online Offers`.slice(0, 60);
 }
 
 export function buildHomeMetaDescription(siteConfig: Pick<SiteConfig, 'brandName' | 'heroSubtitle'>): string {
   const brand = (siteConfig.brandName || 'Reward Radar US').trim();
   const base = (siteConfig.heroSubtitle || '').trim();
+  if (base && /online offers/i.test(base) && /rewards usa/i.test(base)) {
+    return formatMetaDescription(base, `Compare verified consumer offers USA on ${brand}.`);
+  }
   return formatMetaDescription(
-    base || `${brand} helps US residents explore verified gift cards, cash promotions, and unclaimed property resources.`,
-    'Compare eligibility, steps, and official terms on Reward Radar US.',
+    `Discover verified US online offers, free promotional offers, and online rewards USA on ${brand}.`,
+    'Compare latest US promotional deals and online sign up offers.',
   );
 }
 
 export function buildOfferMetaTitle(offer: Pick<OfferItem, 'name' | 'brand' | 'amount'>, brandName: string): string {
   const site = (brandName || 'Reward Radar US').trim();
+  const withUsOffer = `${offer.name} (${offer.amount}) – US Offer | ${site}`;
+  if (withUsOffer.length <= 62) return withUsOffer;
   const full = `${offer.name} (${offer.amount}) | ${site}`;
-  if (full.length <= 64) return full;
+  if (full.length <= 62) return full;
   const compact = `${offer.name} | ${site}`;
-  if (compact.length <= 64) return compact;
-  return `${offer.name.slice(0, 44).trim()} | ${site}`.slice(0, 64);
+  if (compact.length <= 62) return compact;
+  return `${offer.name.slice(0, 42).trim()} | ${site}`.slice(0, 62);
 }
 
 export function buildOfferMetaDescription(offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'desc' | 'metaDescription' | 'eligibility'>): string {
   if (offer.metaDescription && offer.metaDescription.trim().length >= 120) {
     return formatMetaDescription(offer.metaDescription);
   }
-  const base = offer.metaDescription?.trim() || `${offer.name} (${offer.amount}) from ${offer.brand}. ${offer.desc}`;
+  const base =
+    offer.metaDescription?.trim() ||
+    `${offer.name} (${offer.amount}) by ${offer.brand} — verified US online offer. ${offer.desc}`;
   return formatMetaDescription(
     base,
-    offer.eligibility || 'Review US 18+ eligibility, how-it-works steps, and official terms.',
+    offer.eligibility || 'Compare free promotional offer steps and US 18+ sign up eligibility on Reward Radar US.',
   );
 }
