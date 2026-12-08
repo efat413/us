@@ -28,6 +28,7 @@ import {
   RESERVED_ROOT_SEGMENTS,
   buildHomeMetaDescription,
   buildHomeMetaTitle,
+  buildOfferKeywordsExtra,
   buildOfferMetaDescription,
   buildOfferMetaTitle,
   buildOfferSlugMaps,
@@ -58,14 +59,25 @@ type AppRoute =
   | { kind: 'offer'; offerKey: string }
   | { kind: 'not-found' };
 
-function parseAppRoute(rawPathname: string): AppRoute {
-  const pathname = rawPathname.length > 1 ? rawPathname.replace(/\/+$/, '') : rawPathname || '/';
-  if (pathname === '/' || pathname === '') return { kind: 'home' };
-  if (pathname === '/about') return { kind: 'about' };
-  if (pathname === '/contact') return { kind: 'contact' };
-  if (pathname === '/privacy-policy') return { kind: 'privacy' };
-  if (pathname === '/terms') return { kind: 'terms' };
-  if (pathname === '/disclosures') return { kind: 'disclosures' };
+interface ParsedAppRoute {
+  route: AppRoute;
+  isPreviewPath: boolean;
+}
+
+function parseAppRoute(rawPathname: string): ParsedAppRoute {
+  let pathname = rawPathname.length > 1 ? rawPathname.replace(/\/+$/, '') : rawPathname || '/';
+  let isPreviewPath = false;
+  if (pathname === '/preview' || pathname.startsWith('/preview/')) {
+    isPreviewPath = true;
+    pathname = pathname.slice('/preview'.length) || '/';
+  }
+
+  if (pathname === '/' || pathname === '') return { route: { kind: 'home' }, isPreviewPath };
+  if (pathname === '/about') return { route: { kind: 'about' }, isPreviewPath };
+  if (pathname === '/contact') return { route: { kind: 'contact' }, isPreviewPath };
+  if (pathname === '/privacy-policy') return { route: { kind: 'privacy' }, isPreviewPath };
+  if (pathname === '/terms') return { route: { kind: 'terms' }, isPreviewPath };
+  if (pathname === '/disclosures') return { route: { kind: 'disclosures' }, isPreviewPath };
 
   const catMatch = pathname.match(/^\/category\/([^/]+)$/);
   if (catMatch) {
@@ -76,7 +88,7 @@ function parseAppRoute(rawPathname: string): AppRoute {
       // Keep raw
     }
     const category = getCategoryBySlug(rawSlug);
-    return category ? { kind: 'category', category } : { kind: 'not-found' };
+    return { route: category ? { kind: 'category', category } : { kind: 'not-found' }, isPreviewPath };
   }
 
   const legacyMatch = pathname.match(/^\/offers\/([^/]+)$/);
@@ -87,7 +99,7 @@ function parseAppRoute(rawPathname: string): AppRoute {
     } catch {
       // Keep raw
     }
-    return { kind: 'offer', offerKey: key };
+    return { route: { kind: 'offer', offerKey: key }, isPreviewPath };
   }
 
   const rootMatch = pathname.match(/^\/([^/]+)$/);
@@ -105,11 +117,11 @@ function parseAppRoute(rawPathname: string): AppRoute {
       !segment.startsWith('@') &&
       !segment.includes('.')
     ) {
-      return { kind: 'offer', offerKey: segment };
+      return { route: { kind: 'offer', offerKey: segment }, isPreviewPath };
     }
   }
 
-  return { kind: 'not-found' };
+  return { route: { kind: 'not-found' }, isPreviewPath };
 }
 
 function getShortDescription(text: string, wordLimit = 14): { preview: string; truncated: boolean } {
@@ -134,7 +146,13 @@ export default function App() {
     sessionExpiredMessage,
   } = useCms();
 
-  const [route, setRoute] = useState<AppRoute>(() => parseAppRoute(window.location.pathname));
+  const [parsedRoute, setParsedRoute] = useState<ParsedAppRoute>(() =>
+    parseAppRoute(window.location.pathname),
+  );
+  const route = parsedRoute.route;
+  const isPreviewRoute = parsedRoute.isPreviewPath;
+  const isPreviewEnvRuntime =
+    isPreviewRoute || Boolean(typeof window !== 'undefined' && window.__INITIAL_CMS_DATA__?.previewMode);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [resetTokenFromUrl, setResetTokenFromUrl] = useState<string | null>(null);
   const [adminDrawerOpen, setAdminDrawerOpen] = useState(false);
@@ -153,7 +171,7 @@ export default function App() {
 
   useEffect(() => {
     const handlePopState = () => {
-      setRoute(parseAppRoute(window.location.pathname));
+      setParsedRoute(parseAppRoute(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -188,16 +206,17 @@ export default function App() {
 
   const getOfferPath = useCallback(
     (offerId: string): string => {
+      const prefix = isPreviewRoute ? '/preview' : '';
       const slug = offerSlugById.get(offerId);
       if (slug) {
-        return `/${encodeURIComponent(slug)}`;
+        return `${prefix}/${encodeURIComponent(slug)}`;
       }
       const found = offers.find((o) => o.id === offerId);
       const fallbackSlug =
         (found ? slugifyOfferTitle(found.slug || found.name) : '') || offerId;
-      return `/${encodeURIComponent(fallbackSlug)}`;
+      return `${prefix}/${encodeURIComponent(fallbackSlug)}`;
     },
-    [offerSlugById, offers],
+    [isPreviewRoute, offerSlugById, offers],
   );
 
   const visibleOffers = useMemo(
@@ -284,10 +303,7 @@ export default function App() {
         canonicalPath = getOfferPath(selectedOffer.id);
         pageTitle = buildOfferMetaTitle(selectedOffer, brandName);
         pageDescription = buildOfferMetaDescription(selectedOffer);
-        pageKeywords = buildSeoKeywords(
-          [selectedOffer.name, selectedOffer.brand, selectedOffer.category],
-          brandName,
-        );
+        pageKeywords = buildSeoKeywords(buildOfferKeywordsExtra(selectedOffer), brandName);
         ogType = 'article';
       } else {
         canonicalPath = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -389,15 +405,17 @@ export default function App() {
     };
 
     const socialImage =
-      toPublicImageUrl(selectedOffer?.image || '') ||
+      toPublicImageUrl(selectedOffer?.featuredImage || selectedOffer?.image || '') ||
       toPublicImageUrl(siteConfig.heroImageUrl) ||
       toPublicImageUrl(siteConfig.logoUrl) ||
       toPublicImageUrl(siteConfig.faviconUrl) ||
       `${origin}/favicon-512x512.png`;
 
-    const robotsValue = isNoIndex
-      ? 'noindex, follow'
-      : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+    const robotsValue = isPreviewEnvRuntime
+      ? 'noindex, nofollow'
+      : isNoIndex
+        ? 'noindex, follow'
+        : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
     upsertMeta('name', 'robots', robotsValue);
     upsertMeta('name', 'googlebot', robotsValue);
@@ -463,6 +481,7 @@ export default function App() {
           { '@type': 'ListItem', position: 3, name: selectedOffer.name, item: canonicalUrl },
         ],
       });
+      const lastVerified = selectedOffer.lastVerifiedDate || selectedOffer.lastVerifiedAt;
       graph.push({
         '@type': 'WebPage',
         name: pageTitle,
@@ -470,17 +489,16 @@ export default function App() {
         url: canonicalUrl,
         inLanguage: 'en-US',
         keywords: pageKeywords,
-        ...(selectedOffer.lastVerifiedAt ? { dateModified: selectedOffer.lastVerifiedAt } : {}),
+        ...(lastVerified ? { dateModified: lastVerified } : {}),
         mainEntity: {
           '@type': 'Offer',
-          name: selectedOffer.name,
+          name: selectedOffer.h1Heading?.trim() || selectedOffer.name,
           category: selectedOffer.category,
-          price: '0',
-          priceCurrency: 'USD',
-          description: selectedOffer.details || selectedOffer.desc,
-          availability: selectedOffer.active
-            ? 'https://schema.org/InStock'
-            : 'https://schema.org/OutOfStock',
+          description:
+            selectedOffer.detailedContent ||
+            selectedOffer.offerDetails ||
+            selectedOffer.details ||
+            selectedOffer.desc,
           areaServed: 'US',
           eligibleRegion: {
             '@type': 'Country',
@@ -493,6 +511,19 @@ export default function App() {
           },
         },
       });
+      if (selectedOffer.faqs && selectedOffer.faqs.length > 0) {
+        graph.push({
+          '@type': 'FAQPage',
+          mainEntity: selectedOffer.faqs.map((faq) => ({
+            '@type': 'Question',
+            name: faq.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: faq.answer,
+            },
+          })),
+        });
+      }
     } else if (route.kind === 'category') {
       const catOffers = visibleOffers.filter(
         (o) => getCategorySlug(o.category) === route.category.slug,
@@ -565,6 +596,7 @@ export default function App() {
     getOfferPath,
     hasLoadedContent,
     isExpiredOffer,
+    isPreviewEnvRuntime,
     route,
     selectedOffer,
     siteConfig,
@@ -649,12 +681,16 @@ export default function App() {
   const navigateToPath = useCallback((target: string) => {
     const [pathPart, hashPart] = target.split('#');
     const cleanPath = pathPart || '/';
-    const fullTarget = hashPart ? `${cleanPath}#${hashPart}` : cleanPath;
+    const prefixedPath =
+      isPreviewRoute && !cleanPath.startsWith('/preview')
+        ? `/preview${cleanPath === '/' ? '' : cleanPath}`
+        : cleanPath;
+    const fullTarget = hashPart ? `${prefixedPath}#${hashPart}` : prefixedPath;
 
     if (`${window.location.pathname}${window.location.hash}` !== fullTarget) {
       window.history.pushState({}, '', fullTarget);
     }
-    setRoute(parseAppRoute(cleanPath));
+    setParsedRoute(parseAppRoute(prefixedPath));
 
     if (hashPart) {
       setTimeout(() => {
@@ -666,7 +702,7 @@ export default function App() {
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, []);
+  }, [isPreviewRoute]);
 
   const navigateToOffer = useCallback(
     (offerId: string) => {
@@ -674,10 +710,13 @@ export default function App() {
       if (window.location.pathname !== targetPath) {
         window.history.pushState({}, '', targetPath);
       }
-      setRoute({ kind: 'offer', offerKey: offerSlugById.get(offerId) ?? offerId });
+      setParsedRoute({
+        route: { kind: 'offer', offerKey: offerSlugById.get(offerId) ?? offerId },
+        isPreviewPath: isPreviewRoute,
+      });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [getOfferPath, offerSlugById],
+    [getOfferPath, isPreviewRoute, offerSlugById],
   );
 
   const openEditor = (tab: AdminTab, offerId: string | null = null) => {
@@ -1036,7 +1075,8 @@ export default function App() {
                         className="block focus:outline-none"
                       >
                         <OfferVisual
-                          image={offer.image}
+                          image={offer.featuredImage || offer.image}
+                          imageAlt={offer.imageAlt}
                           brand={offer.brand}
                           amount={offer.amount}
                           color={offer.color}
@@ -1463,11 +1503,11 @@ export default function App() {
                   nextSlugMap.get(savedOffer.id) ||
                   slugifyOfferTitle(savedOffer.slug || savedOffer.name) ||
                   savedOffer.id;
-                const nextPath = `/${encodeURIComponent(nextSlug)}`;
+                const nextPath = `${isPreviewRoute ? '/preview' : ''}/${encodeURIComponent(nextSlug)}`;
                 if (window.location.pathname !== nextPath) {
                   window.history.replaceState({}, '', nextPath);
                 }
-                setRoute({ kind: 'offer', offerKey: nextSlug });
+                setParsedRoute({ route: { kind: 'offer', offerKey: nextSlug }, isPreviewPath: isPreviewRoute });
               }
             }}
             onClose={() => setAdminDrawerOpen(false)}

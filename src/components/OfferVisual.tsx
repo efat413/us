@@ -3,6 +3,7 @@ import { Gift, ShieldCheck } from 'lucide-react';
 
 interface OfferVisualProps {
   image: string;
+  imageAlt?: string;
   brand: string;
   amount: string;
   color: string;
@@ -13,6 +14,7 @@ interface OfferVisualProps {
 
 export function OfferVisual({
   image,
+  imageAlt,
   brand,
   amount,
   color,
@@ -27,7 +29,7 @@ export function OfferVisual({
   }, [image]);
 
   const showImage = Boolean(image && !imgFailed);
-  const altText = `${name} – ${brand} ${amount} verified US reward`;
+  const altText = imageAlt?.trim() || `${name} – ${brand} ${amount} verified US reward`;
 
   return (
     <div className="w-full relative overflow-hidden aspect-[16/9] bg-slate-100">

@@ -1,6 +1,7 @@
 import {
   buildHomeMetaDescription,
   buildHomeMetaTitle,
+  buildOfferKeywordsExtra,
   buildOfferMetaDescription,
   buildOfferMetaTitle,
   buildOfferSlugMaps,
@@ -16,7 +17,13 @@ import {
   type SiteConfig,
 } from '../../src/types/cms.ts';
 import type { EnvBindings } from './d1Handler.ts';
-import { loadPublicSeoState, resolveCanonicalOrigin } from './d1Handler.ts';
+import {
+  NOINDEX_HEADER_VALUE,
+  isPreviewAppEnv,
+  isPreviewRoutePath,
+  loadPublicSeoState,
+  resolveCanonicalOrigin,
+} from './d1Handler.ts';
 
 export type SeoPageKind =
   | 'home'
@@ -42,6 +49,7 @@ export interface SeoResolution {
   robots: string;
   ogType: 'website' | 'article';
   socialImage: string;
+  socialImageAlt?: string;
   jsonLd: Record<string, unknown>;
   bodyHtml: string;
   initialData: {
@@ -49,6 +57,7 @@ export interface SeoResolution {
     offers: OfferItem[];
     faqs: FaqItem[];
     isDatabaseSeeded: boolean;
+    previewMode?: boolean;
   };
 }
 
@@ -172,10 +181,13 @@ function buildFooterHtml(siteConfig: SiteConfig, activeCategories: OfferCategory
 
 function renderOfferCardHtml(offer: OfferItem, offerPath: string): string {
   const categorySlug = getCategorySlug(offer.category);
+  const cardImage = offer.featuredImage || offer.image;
+  const cardAlt =
+    offer.imageAlt?.trim() || `${offer.name} – ${offer.brand} ${offer.amount} verified US reward`;
   return `<article class="bg-white rounded-3xl overflow-hidden shadow-sm border border-slate-200 flex flex-col">
   ${
-    offer.image
-      ? `<a href="${escapeHtml(offerPath)}"><img src="${escapeHtml(offer.image)}" alt="${escapeHtml(`${offer.name} – ${offer.brand} ${offer.amount} verified US reward`)}" width="800" height="450" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover" /></a>`
+    cardImage
+      ? `<a href="${escapeHtml(offerPath)}"><img src="${escapeHtml(cardImage)}" alt="${escapeHtml(cardAlt)}" width="800" height="450" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover" /></a>`
       : ''
   }
   <div class="p-6 flex-1 flex flex-col justify-between gap-4">
@@ -197,13 +209,22 @@ function renderOfferCardHtml(offer: OfferItem, offerPath: string): string {
 </article>`;
 }
 
-export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise<SeoResolution> {
+export async function resolveSeoPage(
+  requestUrl: URL,
+  env: EnvBindings,
+  options?: { previewMode?: boolean },
+): Promise<SeoResolution> {
   const origin = resolveCanonicalOrigin(requestUrl, env);
-  const rawPathname = requestUrl.pathname || '/';
+  const incomingPathname = requestUrl.pathname || '/';
+  const isPreviewRoute = isPreviewRoutePath(incomingPathname);
+  const isPreview = Boolean(options?.previewMode) || isPreviewAppEnv(env) || isPreviewRoute;
+  const rawPathname = isPreviewRoute
+    ? incomingPathname.replace(/^\/preview(?=\/|$)/, '') || '/'
+    : incomingPathname;
 
   // 1. Trailing slash redirect (except root "/")
-  if (rawPathname.length > 1 && rawPathname.endsWith('/')) {
-    const cleanPath = rawPathname.replace(/\/+$/, '') || '/';
+  if (incomingPathname.length > 1 && incomingPathname.endsWith('/')) {
+    const cleanPath = incomingPathname.replace(/\/+$/, '') || '/';
     const search = requestUrl.search || '';
     return {
       status: 301,
@@ -213,7 +234,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
       canonicalUrl: `${origin}${cleanPath}`,
       title: '',
       description: '',
-      robots: 'noindex, follow',
+      robots: NOINDEX_HEADER_VALUE,
       ogType: 'website',
       socialImage: '',
       jsonLd: {},
@@ -223,15 +244,23 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
         offers: [],
         faqs: [],
         isDatabaseSeeded: false,
+        previewMode: isPreview,
       },
     };
   }
 
-  const { siteConfig, allOffers, faqs, isDatabaseSeeded } = await loadPublicSeoState(env);
-  const activeOffers = allOffers.filter((o) => o.active);
+  const { siteConfig, allOffers, faqs, isDatabaseSeeded } = await loadPublicSeoState(env, {
+    previewMode: isPreview,
+  });
+  const activeOffers = isPreview
+    ? allOffers.filter((o) => o.active || o.workflowStatus === 'draft')
+    : allOffers.filter(
+        (o) => o.active && o.workflowStatus !== 'draft' && o.workflowStatus !== 'unpublished',
+      );
   const activeCategories = getActiveCategories(activeOffers);
-  const { offerSlugById } = buildOfferSlugMaps(activeOffers);
-  const getOfferPath = (id: string) => `/${encodeURIComponent(offerSlugById.get(id) || id)}`;
+  const { offerSlugById } = buildOfferSlugMaps(isPreview ? allOffers : activeOffers);
+  const getOfferPath = (id: string) =>
+    `${isPreviewRoute ? '/preview' : ''}/${encodeURIComponent(offerSlugById.get(id) || id)}`;
 
   // 2. Legacy /offers/:key -> 301 canonical redirect to /:slug (or 410 if expired)
   const legacyMatch = rawPathname.match(/^\/offers\/([^/]+)$/);
@@ -306,6 +335,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     robots?: string;
     ogType?: 'website' | 'article';
     socialImage?: string;
+    socialImageAlt?: string;
     extraGraph?: Array<Record<string, unknown>>;
     mainHtml: string;
   }): SeoResolution => {
@@ -315,6 +345,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
       toPublicImageUrl(siteConfig.heroImageUrl, origin) ||
       logoAbsolute ||
       `${origin}/favicon-512x512.png`;
+    const socialImageAlt = params.socialImageAlt || `${params.title}`;
 
     const jsonLd: Record<string, unknown> = {
       '@context': 'https://schema.org',
@@ -335,18 +366,21 @@ ${buildFooterHtml(siteConfig, activeCategories)}
       title: params.title,
       description: params.description,
       keywords: params.keywords || buildSeoKeywords([], brandName),
-      robots:
-        params.robots ||
-        'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      robots: isPreview
+        ? NOINDEX_HEADER_VALUE
+        : params.robots ||
+          'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
       ogType: params.ogType || 'website',
       socialImage,
+      socialImageAlt,
       jsonLd,
       bodyHtml,
       initialData: {
         siteConfig,
-        offers: activeOffers,
+        offers: isPreview ? allOffers : activeOffers,
         faqs,
         isDatabaseSeeded,
+        previewMode: isPreview,
       },
     };
   };
@@ -725,7 +759,7 @@ ${
       // Keep raw segment
     }
 
-    const activeOffer = findMatchingOffer(segment, activeOffers);
+    const activeOffer = findMatchingOffer(segment, isPreview ? allOffers : activeOffers);
     if (activeOffer) {
       const canonicalPath = getOfferPath(activeOffer.id);
       const canonicalUrl = `${origin}${canonicalPath}`;
@@ -734,6 +768,32 @@ ${
       const categoryLabel = categoryInfo?.label || activeOffer.category;
       const title = buildOfferMetaTitle(activeOffer, brandName);
       const description = buildOfferMetaDescription(activeOffer);
+      const offerKeywords = buildSeoKeywords(
+        buildOfferKeywordsExtra(activeOffer, categoryLabel),
+        brandName,
+      );
+      const offerHeroImage = activeOffer.featuredImage || activeOffer.image;
+      const offerHeroImageAbsolute = toPublicImageUrl(offerHeroImage, origin);
+      const offerImageAlt =
+        activeOffer.imageAlt?.trim() ||
+        `${activeOffer.name} – ${activeOffer.brand} ${activeOffer.amount} verified US reward`;
+      const headingText = activeOffer.h1Heading?.trim() || activeOffer.name;
+      const introText = activeOffer.seoIntro?.trim() || activeOffer.desc || activeOffer.details;
+      const offerDetailsText = activeOffer.offerDetails?.trim() || '';
+      const detailedContentText =
+        activeOffer.detailedContent?.trim() || activeOffer.details?.trim() || '';
+      const verifiedSourceText =
+        activeOffer.verificationSource?.trim() ||
+        activeOffer.verifiedSource?.trim() ||
+        'Partner Promotion Portal';
+      const lastVerifiedText =
+        activeOffer.lastVerifiedDate?.trim() || activeOffer.lastVerifiedAt?.trim() || '';
+      const termsText =
+        activeOffer.terms?.trim() ||
+        'Participation is subject to partner eligibility verification, approval, and official program terms.';
+      const offerFaqs = Array.isArray(activeOffer.faqs) ? activeOffer.faqs : [];
+      const isPubliclyIndexable =
+        !isPreview && activeOffer.active && activeOffer.workflowStatus === 'published';
       const sameCategory = activeOffers.filter(
         (o) => o.id !== activeOffer.id && getCategorySlug(o.category) === categorySlug,
       );
@@ -757,7 +817,7 @@ ${
               name: categoryLabel,
               item: `${origin}/category/${encodeURIComponent(categorySlug)}`,
             },
-            { '@type': 'ListItem', position: 3, name: activeOffer.name, item: canonicalUrl },
+            { '@type': 'ListItem', position: 3, name: headingText, item: canonicalUrl },
           ],
         },
         {
@@ -766,29 +826,50 @@ ${
           description,
           url: canonicalUrl,
           inLanguage: 'en-US',
-          keywords: buildSeoKeywords([activeOffer.name, activeOffer.brand, categoryLabel], brandName),
-          ...(activeOffer.lastVerifiedAt ? { dateModified: activeOffer.lastVerifiedAt } : {}),
+          keywords: offerKeywords,
+          ...(offerHeroImageAbsolute
+            ? {
+                primaryImageOfPage: {
+                  '@type': 'ImageObject',
+                  url: offerHeroImageAbsolute,
+                },
+              }
+            : {}),
+          ...(lastVerifiedText ? { dateModified: lastVerifiedText } : {}),
           mainEntity: {
             '@type': 'Offer',
-            name: activeOffer.name,
+            name: headingText,
             category: categoryLabel,
-            price: '0',
-            priceCurrency: 'USD',
-            description: activeOffer.details || activeOffer.desc,
-            availability: 'https://schema.org/InStock',
+            description: detailedContentText || offerDetailsText || activeOffer.desc,
+            ...(offerHeroImageAbsolute ? { image: offerHeroImageAbsolute } : {}),
             areaServed: 'US',
             eligibleRegion: {
               '@type': 'Country',
               name: 'US',
             },
             url: canonicalUrl,
-            offeredBy: {
-              '@type': 'Organization',
-              name: activeOffer.brand,
-            },
+            ...(activeOffer.brand
+              ? {
+                  offeredBy: {
+                    '@type': 'Organization',
+                    name: activeOffer.brand,
+                  },
+                }
+              : {}),
           },
         },
       ];
+
+      if (offerFaqs.length > 0) {
+        extraGraph.push({
+          '@type': 'FAQPage',
+          mainEntity: offerFaqs.map((faq) => ({
+            '@type': 'Question',
+            name: faq.question,
+            acceptedAnswer: { '@type': 'Answer', text: faq.answer },
+          })),
+        });
+      }
 
       const mainHtml = `<article class="max-w-6xl mx-auto px-4 py-10 space-y-10">
   <nav aria-label="Breadcrumb" class="text-xs font-semibold text-slate-500">
@@ -798,18 +879,26 @@ ${
   </nav>
   <div class="max-w-4xl mx-auto space-y-8">
     ${
-      activeOffer.image
-        ? `<img src="${escapeHtml(activeOffer.image)}" alt="${escapeHtml(`${activeOffer.name} – ${activeOffer.brand} ${activeOffer.amount} verified US reward`)}" width="1200" height="675" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover rounded-3xl border border-slate-200" />`
+      offerHeroImage
+        ? `<img src="${escapeHtml(offerHeroImage)}" alt="${escapeHtml(offerImageAlt)}" width="1200" height="675" loading="eager" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover rounded-3xl border border-slate-200" />`
         : ''
     }
     <div class="bg-white rounded-3xl p-8 border border-slate-200 space-y-6">
-      <h1 class="text-3xl md:text-4xl font-black text-slate-900">${escapeHtml(activeOffer.name)}</h1>
-      <p class="text-slate-700 leading-relaxed">${escapeHtml(activeOffer.desc || activeOffer.details)}</p>
+      <h1 class="text-3xl md:text-4xl font-black text-slate-900">${escapeHtml(headingText)}</h1>
+      <p class="text-slate-700 leading-relaxed">${escapeHtml(introText)}</p>
       ${
-        activeOffer.details && activeOffer.details.trim() !== (activeOffer.desc || '').trim()
-          ? `<section class="space-y-2">
+        offerDetailsText || (detailedContentText && detailedContentText !== introText.trim())
+          ? `<section class="space-y-3">
         <h2 class="text-lg font-bold text-brand-blue">Offer Details</h2>
-        <p class="text-sm text-slate-600 leading-relaxed">${escapeHtml(activeOffer.details)}</p>
+        ${offerDetailsText && offerDetailsText !== introText.trim() ? `<p class="text-sm text-slate-600 leading-relaxed whitespace-pre-line">${escapeHtml(offerDetailsText)}</p>` : ''}
+        ${
+          detailedContentText &&
+          detailedContentText !== introText.trim() &&
+          detailedContentText !== offerDetailsText
+            ? `<h3 class="text-base font-bold text-slate-800 pt-1">Detailed Overview</h3>
+        <p class="text-sm text-slate-600 leading-relaxed whitespace-pre-line">${escapeHtml(detailedContentText)}</p>`
+            : ''
+        }
       </section>`
           : ''
       }
@@ -825,15 +914,39 @@ ${
             .join('\n          ')}
         </ol>
       </section>
-      <div class="bg-slate-50 rounded-2xl p-5 border border-slate-200 space-y-2 text-sm">
+      <section class="space-y-2">
+        <h2 class="text-lg font-bold text-brand-blue">Terms &amp; Disclosures</h2>
+        <p class="text-sm text-slate-600 leading-relaxed whitespace-pre-line">${escapeHtml(termsText)}</p>
+      </section>
+      <section class="bg-slate-50 rounded-2xl p-5 border border-slate-200 space-y-2 text-sm">
+        <h2 class="text-lg font-bold text-brand-blue">Verification Source &amp; Editorial Check</h2>
         <div><strong>Reward Value:</strong> ${escapeHtml(activeOffer.amount)}</div>
         <div><strong>Category:</strong> <a href="/category/${encodeURIComponent(categorySlug)}" class="text-brand-blue underline">${escapeHtml(categoryLabel)}</a></div>
         <div><strong>Brand:</strong> ${escapeHtml(activeOffer.brand)}</div>
-        <div><strong>Verified Source:</strong> ${escapeHtml(activeOffer.verifiedSource || 'Partner Promotion Portal')}</div>
-        ${activeOffer.lastVerifiedAt ? `<div><strong>Last Verified:</strong> ${escapeHtml(activeOffer.lastVerifiedAt)}</div>` : ''}
-        ${activeOffer.terms ? `<div><strong>Terms:</strong> ${escapeHtml(activeOffer.terms)}</div>` : ''}
-      </div>
-      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3 text-xs text-slate-500">
+        <div><strong>Verified Source:</strong> ${escapeHtml(verifiedSourceText)}</div>
+        ${lastVerifiedText ? `<div><strong>Last Verified:</strong> ${escapeHtml(lastVerifiedText)}</div>` : ''}
+        <div class="pt-2 flex flex-wrap gap-4 text-xs font-semibold">
+          <a href="/about" class="text-brand-blue hover:underline">Editorial Verification Standards</a>
+          <a href="/disclosures" class="text-brand-blue hover:underline">Offer &amp; Advertising Disclosures</a>
+        </div>
+      </section>
+      ${
+        offerFaqs.length > 0
+          ? `<section class="space-y-3">
+        <h2 class="text-lg font-bold text-brand-blue">Frequently Asked Questions</h2>
+        ${offerFaqs
+          .map(
+            (faq) => `<details class="bg-slate-50 rounded-2xl border border-slate-200 p-4">
+          <summary class="font-bold text-slate-800 text-sm"><h3 class="inline font-bold text-slate-800 text-sm">${escapeHtml(faq.question)}</h3></summary>
+          <p class="text-slate-600 text-sm mt-2">${escapeHtml(faq.answer)}</p>
+        </details>`,
+          )
+          .join('\n        ')}
+      </section>`
+          : ''
+      }
+      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+        <a href="/category/${encodeURIComponent(categorySlug)}" class="font-bold text-brand-blue hover:underline">Browse All ${escapeHtml(categoryLabel)}</a>
         <a href="/contact" class="font-bold text-brand-blue hover:underline">Report an Issue / Abuse</a>
       </div>
       <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center w-full py-4 px-6 bg-brand-red text-white rounded-2xl font-black text-base">${escapeHtml(activeOffer.buttonText?.trim() || `CLAIM ${activeOffer.amount} REWARD NOW`)}</a>
@@ -857,15 +970,18 @@ ${
         canonicalPathname: canonicalPath,
         title,
         description,
+        keywords: offerKeywords,
+        robots: isPubliclyIndexable ? undefined : NOINDEX_HEADER_VALUE,
         ogType: 'article',
-        socialImage: toPublicImageUrl(activeOffer.image, origin),
+        socialImage: offerHeroImageAbsolute,
+        socialImageAlt: offerImageAlt,
         extraGraph,
         mainHtml,
       });
     }
   }
 
-  // Check if slug (or legacy /offers/:key) belongs to an expired/inactive offer -> 410 Gone
+  // Check if slug (or legacy /offers/:key) belongs to an expired/inactive offer -> 301 replacement or 410 Gone
   const expiredCheckSegment = legacyExpiredSegment || (rootMatch ? (() => {
     let seg = rootMatch[1];
     try {
@@ -876,10 +992,59 @@ ${
     return seg;
   })() : null);
 
-  if (expiredCheckSegment) {
-    const inactiveOffers = allOffers.filter((o) => !o.active);
+  if (!isPreview && expiredCheckSegment) {
+    const inactiveOffers = allOffers.filter((o) => !o.active && o.workflowStatus !== 'draft');
     const expiredOffer = findMatchingOffer(expiredCheckSegment, inactiveOffers);
     if (expiredOffer) {
+      const replacementKey = (expiredOffer.replacementSlug ?? '').trim();
+      if (replacementKey) {
+        const replacementOffer = findMatchingOffer(replacementKey, activeOffers);
+        if (replacementOffer) {
+          const targetPath = getOfferPath(replacementOffer.id);
+          if (targetPath !== rawPathname) {
+            return {
+              status: 301,
+              redirectLocation: `${origin}${targetPath}`,
+              kind: 'expired',
+              canonicalPathname: targetPath,
+              canonicalUrl: `${origin}${targetPath}`,
+              title: '',
+              description: '',
+              robots: 'noindex, follow',
+              ogType: 'website',
+              socialImage: '',
+              jsonLd: {},
+              bodyHtml: '',
+              initialData: { siteConfig, offers: activeOffers, faqs, isDatabaseSeeded },
+            };
+          }
+        }
+        const replacementCat = getCategoryBySlug(replacementKey);
+        if (
+          replacementCat &&
+          activeCategories.some((c) => c.slug === replacementCat.slug)
+        ) {
+          const catTarget = `/category/${encodeURIComponent(replacementCat.slug)}`;
+          if (catTarget !== rawPathname) {
+            return {
+              status: 301,
+              redirectLocation: `${origin}${catTarget}`,
+              kind: 'expired',
+              canonicalPathname: catTarget,
+              canonicalUrl: `${origin}${catTarget}`,
+              title: '',
+              description: '',
+              robots: 'noindex, follow',
+              ogType: 'website',
+              socialImage: '',
+              jsonLd: {},
+              bodyHtml: '',
+              initialData: { siteConfig, offers: activeOffers, faqs, isDatabaseSeeded },
+            };
+          }
+        }
+      }
+
       const title = `Expired Offer: ${expiredOffer.name} | ${brandName}`;
       const description = formatMetaDescription(
         `The ${expiredOffer.name} listing is no longer active. Explore current verified US rewards and gift card offers on ${brandName}.`,
@@ -1053,6 +1218,7 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
     `<meta property="og:url" content="${safeCanonical}" />`,
   );
   if (safeSocialImage) {
+    const safeSocialImageAlt = escapeHtml(seo.socialImageAlt || seo.title);
     html = replaceOrInsertHeadTag(
       html,
       /<meta\s+property="og:image"[\s\S]*?>/i,
@@ -1060,12 +1226,24 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
     );
     html = replaceOrInsertHeadTag(
       html,
+      /<meta\s+property="og:image:alt"[\s\S]*?>/i,
+      `<meta property="og:image:alt" content="${safeSocialImageAlt}" />`,
+    );
+    html = replaceOrInsertHeadTag(
+      html,
       /<meta\s+name="twitter:image"[\s\S]*?>/i,
       `<meta name="twitter:image" content="${safeSocialImage}" />`,
     );
+    html = replaceOrInsertHeadTag(
+      html,
+      /<meta\s+name="twitter:image:alt"[\s\S]*?>/i,
+      `<meta name="twitter:image:alt" content="${safeSocialImageAlt}" />`,
+    );
   } else {
     html = removeHeadTag(html, /<meta\s+property="og:image"[\s\S]*?>/i);
+    html = removeHeadTag(html, /<meta\s+property="og:image:alt"[\s\S]*?>/i);
     html = removeHeadTag(html, /<meta\s+name="twitter:image"[\s\S]*?>/i);
+    html = removeHeadTag(html, /<meta\s+name="twitter:image:alt"[\s\S]*?>/i);
   }
   html = replaceOrInsertHeadTag(
     html,

@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Copy,
   Edit3,
@@ -49,7 +50,7 @@ export function OfferDetailPage({
   useEffect(() => {
     setImgFailed(false);
     setCopied(false);
-  }, [offer?.id, offer?.image]);
+  }, [offer?.id, offer?.image, offer?.featuredImage]);
 
   if (!offer) {
     return (
@@ -115,7 +116,8 @@ export function OfferDetailPage({
                     className="group bg-white rounded-[2rem] overflow-hidden shadow-lg shadow-slate-200/50 border border-slate-100 flex flex-col hover:-translate-y-1 transition-all duration-300"
                   >
                     <OfferVisual
-                      image={item.image}
+                      image={item.featuredImage || item.image}
+                      imageAlt={item.imageAlt}
                       brand={item.brand}
                       amount={item.amount}
                       color={item.color}
@@ -146,7 +148,19 @@ export function OfferDetailPage({
   const offerPath = getOfferPath(offer.id);
   const categorySlug = getCategorySlug(offer.category);
   const categoryPath = `/category/${encodeURIComponent(categorySlug)}`;
-  const showImage = Boolean(offer.image && !imgFailed);
+  const heroImage = offer.featuredImage || offer.image;
+  const heroAlt =
+    offer.imageAlt?.trim() || `${offer.name} – ${offer.brand} ${offer.amount} verified US reward`;
+  const headingText = offer.h1Heading?.trim() || offer.name;
+  const introText = offer.seoIntro?.trim() || offer.desc || offer.details;
+  const offerDetailsText = offer.offerDetails?.trim() || '';
+  const detailedContentText = offer.detailedContent?.trim() || offer.details?.trim() || '';
+  const verifiedSourceText =
+    offer.verificationSource?.trim() || offer.verifiedSource?.trim() || 'Partner Promotional Portal';
+  const lastVerifiedText =
+    offer.lastVerifiedDate?.trim() || offer.lastVerifiedAt?.trim() || '2026 Editorial Check';
+  const offerFaqs = Array.isArray(offer.faqs) ? offer.faqs : [];
+  const showImage = Boolean(heroImage && !imgFailed);
   const howItWorksSteps = (offer.howItWorks || '')
     .split('\n')
     .map((line) => line.trim())
@@ -241,8 +255,8 @@ export function OfferDetailPage({
           <div className="relative rounded-[2rem] overflow-hidden shadow-2xl shadow-slate-200/70 border border-slate-100 bg-white aspect-[16/9]">
             {showImage ? (
               <img
-                src={offer.image}
-                alt={`${offer.name} – ${offer.brand} ${offer.amount} verified US reward`}
+                src={heroImage}
+                alt={heroAlt}
                 width={1200}
                 height={675}
                 loading="eager"
@@ -306,28 +320,41 @@ export function OfferDetailPage({
               </a>
             </div>
 
-            {/* 2. Headline & 3. Description */}
+            {/* 2. Headline & 3. Intro */}
             <div>
               <h1 className="text-3xl md:text-4xl font-black text-slate-900 tracking-tight">
-                {offer.name}
+                {headingText}
               </h1>
               <p className="mt-4 text-slate-700 text-base md:text-lg leading-relaxed">
-                {offer.desc || offer.details}
+                {introText}
               </p>
             </div>
 
             {/* 4. Details */}
             <div className="space-y-4">
-              {offer.details && offer.details.trim() !== (offer.desc || '').trim() && (
+              {offerDetailsText && offerDetailsText !== introText.trim() && (
                 <section className="p-5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
                   <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
                     Offer Details
                   </h2>
                   <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-                    {offer.details}
+                    {offerDetailsText}
                   </p>
                 </section>
               )}
+
+              {detailedContentText &&
+                detailedContentText !== introText.trim() &&
+                detailedContentText !== offerDetailsText && (
+                  <section className="p-5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
+                    <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
+                      Detailed Overview
+                    </h2>
+                    <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                      {detailedContentText}
+                    </p>
+                  </section>
+                )}
 
               <section className="p-5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
                 <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
@@ -413,7 +440,7 @@ export function OfferDetailPage({
                     </div>
                     <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-slate-800">
                       <CalendarCheck className="w-4 h-4 text-brand-blue shrink-0" />
-                      {offer.lastVerifiedAt || '2026 Editorial Check'}
+                      {lastVerifiedText}
                     </div>
                   </div>
                 </div>
@@ -429,7 +456,7 @@ export function OfferDetailPage({
                   <div className="font-bold text-slate-800">
                     Verified Source:{' '}
                     <span className="font-medium text-slate-600">
-                      {offer.verifiedSource || 'Partner Promotional Portal'}
+                      {verifiedSourceText}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
@@ -459,6 +486,30 @@ export function OfferDetailPage({
                   </div>
                 </div>
               </section>
+
+              {offerFaqs.length > 0 && (
+                <section className="p-5 md:p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-3">
+                  <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
+                    Frequently Asked Questions
+                  </h2>
+                  <div className="space-y-2.5">
+                    {offerFaqs.map((faq, idx) => (
+                      <details
+                        key={`${offer.id}-faq-${idx}`}
+                        className="group bg-white rounded-xl border border-slate-200/80 overflow-hidden"
+                      >
+                        <summary className="flex items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-slate-800 cursor-pointer list-none">
+                          <span>{faq.question}</span>
+                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0 transition-transform group-open:rotate-180" />
+                        </summary>
+                        <p className="px-4 pb-3.5 text-sm text-slate-600 leading-relaxed">
+                          {faq.answer}
+                        </p>
+                      </details>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
 
             {/* 5. Action Button */}
@@ -509,7 +560,8 @@ export function OfferDetailPage({
                   className="group bg-white rounded-[2rem] overflow-hidden shadow-lg shadow-slate-200/50 border border-slate-100 flex flex-col hover:-translate-y-1.5 transition-all duration-300"
                 >
                   <OfferVisual
-                    image={item.image}
+                    image={item.featuredImage || item.image}
+                    imageAlt={item.imageAlt}
                     brand={item.brand}
                     amount={item.amount}
                     color={item.color}
