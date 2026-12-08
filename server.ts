@@ -54,13 +54,26 @@ function toSqlParams(values: unknown[]): SQLInputValue[] {
 function toWebHeaders(expressHeaders: ExpressRequest['headers']): Headers {
   const headers = new Headers();
   for (const [key, value] of Object.entries(expressHeaders)) {
-    if (typeof value === 'string') {
-      headers.set(key, value);
-    } else if (Array.isArray(value)) {
-      for (const item of value) headers.append(key, item);
+    try {
+      if (typeof value === 'string') {
+        headers.set(key, value);
+      } else if (Array.isArray(value)) {
+        for (const item of value) headers.append(key, item);
+      }
+    } catch {
+      // Ignore malformed proxy headers
     }
   }
   return headers;
+}
+
+function resolveRequestProtocol(req: ExpressRequest): 'http' | 'https' {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (forwardedProto === 'https') return 'https';
+  return req.secure ? 'https' : 'http';
 }
 
 function createLocalSqliteD1Adapter(filename: string): D1DatabaseLike {
@@ -69,9 +82,46 @@ function createLocalSqliteD1Adapter(filename: string): D1DatabaseLike {
   const dbPath = path.join(dataDir, filename);
   const sqlite = new DatabaseSync(dbPath);
   sqlite.exec('PRAGMA journal_mode = WAL;');
+  sqlite.exec('PRAGMA busy_timeout = 5000;');
 
-  const makeStatement = (query: string, boundValues: unknown[] = []): D1PreparedStatement => {
+  let batchQueue: Promise<void> = Promise.resolve();
+
+  interface LocalStmt extends D1PreparedStatement {
+    _query: string;
+    _boundValues: unknown[];
+  }
+
+  const runStatementSync = <T = Record<string, unknown>>(
+    query: string,
+    boundValues: unknown[],
+  ): D1Result<T> => {
+    const stmt = sqlite.prepare(query);
+    const params = toSqlParams(boundValues);
+    const trimmed = query.trimStart().toUpperCase();
+    const isRead =
+      trimmed.startsWith('SELECT') ||
+      trimmed.startsWith('PRAGMA') ||
+      trimmed.startsWith('WITH') ||
+      trimmed.includes('RETURNING');
+    if (isRead) {
+      const results = stmt.all(...params) as T[];
+      return { results, success: true, meta: { changes: 0 } };
+    }
+    const info = stmt.run(...params);
     return {
+      results: [],
+      success: true,
+      meta: {
+        changes: Number(info.changes ?? 0),
+        last_row_id: Number(info.lastInsertRowid ?? 0),
+      },
+    };
+  };
+
+  const makeStatement = (query: string, boundValues: unknown[] = []): LocalStmt => {
+    return {
+      _query: query,
+      _boundValues: boundValues,
       bind(...values: unknown[]) {
         return makeStatement(query, values);
       },
@@ -109,19 +159,32 @@ function createLocalSqliteD1Adapter(filename: string): D1DatabaseLike {
       return makeStatement(query);
     },
     async batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
-      sqlite.exec('BEGIN');
-      try {
-        const results: D1Result<T>[] = [];
-        for (const stmt of statements) {
-          const res = await stmt.all<T>().catch(async () => (await stmt.run()) as D1Result<T>);
-          results.push(res);
+      const runBatch = async (): Promise<D1Result<T>[]> => {
+        sqlite.exec('BEGIN');
+        try {
+          const results: D1Result<T>[] = [];
+          for (const stmt of statements) {
+            const local = stmt as LocalStmt;
+            results.push(runStatementSync<T>(local._query, local._boundValues));
+          }
+          sqlite.exec('COMMIT');
+          return results;
+        } catch (err) {
+          try {
+            sqlite.exec('ROLLBACK');
+          } catch {
+            // Ignore rollback error if transaction was not active
+          }
+          throw err;
         }
-        sqlite.exec('COMMIT');
-        return results;
-      } catch (err) {
-        sqlite.exec('ROLLBACK');
-        throw err;
-      }
+      };
+
+      const queued = batchQueue.then(runBatch, runBatch);
+      batchQueue = queued.then(
+        () => undefined,
+        () => undefined,
+      );
+      return queued;
     },
   };
 }
@@ -254,10 +317,10 @@ async function startServer() {
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
   };
 
-  app.all('/api/*', express.raw({ type: '*/*', limit: '2mb' }), async (req: ExpressRequest, res: ExpressResponse) => {
+  app.all('/api/*', express.raw({ type: '*/*', limit: '10mb' }), async (req: ExpressRequest, res: ExpressResponse) => {
     try {
       const host = req.headers.host || `localhost:${port}`;
-      const protocol = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+      const protocol = resolveRequestProtocol(req);
       const targetUrl = new URL(req.originalUrl, `${protocol}://${host}`);
       const headers = toWebHeaders(req.headers);
 
@@ -283,8 +346,27 @@ async function startServer() {
       res.send(buf);
     } catch (err) {
       console.error('API request error:', err);
-      res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Internal server error',
+      });
     }
+  });
+
+  app.use('/api', (err: unknown, _req: ExpressRequest, res: ExpressResponse, _next: express.NextFunction) => {
+    console.error('API middleware error:', err);
+    const status =
+      typeof (err as { status?: number })?.status === 'number'
+        ? (err as { status: number }).status
+        : typeof (err as { statusCode?: number })?.statusCode === 'number'
+          ? (err as { statusCode: number }).statusCode
+          : 500;
+    const message =
+      status === 413
+        ? 'Request payload is too large. Please upload a smaller image.'
+        : err instanceof Error
+          ? err.message
+          : 'Internal server error';
+    res.status(status).json({ error: message });
   });
 
   app.get(
@@ -292,7 +374,7 @@ async function startServer() {
     async (req: ExpressRequest, res: ExpressResponse, next) => {
       try {
         const host = req.headers.host || `localhost:${port}`;
-        const protocol = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+        const protocol = resolveRequestProtocol(req);
         const targetUrl = new URL(req.originalUrl, `${protocol}://${host}`);
         const webRequest = new Request(targetUrl.toString(), {
           method: req.method.toUpperCase(),
@@ -383,7 +465,7 @@ async function startServer() {
         return;
       }
       const host = req.headers.host || `localhost:${port}`;
-      const protocol = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+      const protocol = resolveRequestProtocol(req);
       const targetUrl = new URL(req.originalUrl, `${protocol}://${host}`);
       if (!isHtmlPageRoute(targetUrl.pathname)) {
         next();
@@ -434,7 +516,7 @@ async function startServer() {
       const method = req.method.toUpperCase();
       try {
         const host = req.headers.host || `localhost:${port}`;
-        const protocol = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+        const protocol = resolveRequestProtocol(req);
         const targetUrl = new URL(req.originalUrl, `${protocol}://${host}`);
         await handleHtmlSsr(req, res, targetUrl, async (rawTemplate) => rawTemplate);
       } catch (err) {

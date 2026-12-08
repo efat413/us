@@ -409,6 +409,8 @@ let fallbackSecretHex: string | null = null;
 const persistedSecretByDb = new WeakMap<object, string>();
 const initializedDbs = new WeakSet<object>();
 const initializingDbs = new WeakMap<object, Promise<void>>();
+const bootstrappedPreviewDbs = new WeakSet<object>();
+const bootstrappingPreviewDbs = new WeakMap<object, Promise<void>>();
 
 async function getAuthSecret(env: EnvBindings): Promise<string> {
   const configured = env.AUTH_SECRET?.trim();
@@ -573,7 +575,7 @@ function generateSixDigitCode(): string {
 }
 
 function escapeHtml(text: string): string {
-  return text
+  return String(text ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -1082,7 +1084,11 @@ function isSecureCookieRequest(request: Request, env: EnvBindings): boolean {
   } catch {
     // Ignore invalid URL
   }
-  if (request.headers.get('x-forwarded-proto')?.toLowerCase() === 'https') return true;
+  const forwardedProto = String(request.headers.get('x-forwarded-proto') || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (forwardedProto === 'https') return true;
   if (env.APP_URL?.trim().toLowerCase().startsWith('https://')) return true;
   return false;
 }
@@ -1394,6 +1400,29 @@ async function runEnsureInitialized(db: D1DatabaseLike, skipDefaultSeed = false)
 }
 
 async function ensurePreviewBootstrappedFromProd(
+  previewDb: D1DatabaseLike,
+  prodDb: D1DatabaseLike | undefined,
+): Promise<void> {
+  if (bootstrappedPreviewDbs.has(previewDb)) {
+    return;
+  }
+  const inFlight = bootstrappingPreviewDbs.get(previewDb);
+  if (inFlight) {
+    return inFlight;
+  }
+
+  const run = runEnsurePreviewBootstrappedFromProd(previewDb, prodDb)
+    .then(() => {
+      bootstrappedPreviewDbs.add(previewDb);
+    })
+    .finally(() => {
+      bootstrappingPreviewDbs.delete(previewDb);
+    });
+  bootstrappingPreviewDbs.set(previewDb, run);
+  return run;
+}
+
+async function runEnsurePreviewBootstrappedFromProd(
   previewDb: D1DatabaseLike,
   prodDb: D1DatabaseLike | undefined,
 ): Promise<void> {
@@ -2195,7 +2224,6 @@ function buildStandaloneOfferPreviewHtml(
         <p>${escapeHtml(introText)}</p>
         ${detailsBlock && detailsBlock !== introText ? `<h2>Offer Details</h2><p>${escapeHtml(detailsBlock)}</p>` : ''}
         ${bodyContent && bodyContent !== introText && bodyContent !== detailsBlock ? `<h2>Detailed Overview</h2><p style="white-space:pre-line">${escapeHtml(bodyContent)}</p>` : ''}
-        <p><strong>Eligibility:</strong> ${escapeHtml(offer.eligibility || 'Open to legal US residents aged 18+.')}</p>
         <h2>How It Works</h2>
         <ol>${(steps.length > 0 ? steps : ['Visit the official partner portal.', 'Complete verification steps.', 'Receive reward confirmation.']).map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ol>
         ${
@@ -2210,13 +2238,16 @@ function buildStandaloneOfferPreviewHtml(
         }
         <div class="grid">
           <div><strong>Preview Route:</strong> ${escapeHtml(origin + previewPath)}</div>
-          <div><strong>Verification Source:</strong> ${escapeHtml(sourceLabel)}</div>
           ${verifiedDate ? `<div><strong>Last Verified Date:</strong> ${escapeHtml(verifiedDate)}</div>` : ''}
-          ${offer.terms ? `<div><strong>Terms:</strong> ${escapeHtml(offer.terms)}</div>` : ''}
         </div>
         <a class="cta" href="${escapeHtml(offer.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(offer.buttonText?.trim() || `CLAIM ${offer.amount} REWARD`)}</a>
       </div>
     </article>
+    <footer style="margin-top:20px;background:#0f172a;color:#94a3b8;border-radius:16px;padding:18px 22px;font-size:12px;line-height:1.6;">
+      <div><strong style="color:#e2e8f0;">Terms:</strong> ${escapeHtml(offer.terms?.trim() || 'All promotional offers are subject to official partner, sponsor, and card issuer rules. Reward Radar US is independent and not affiliated with featured brands.')}</div>
+      <div style="margin-top:4px;"><strong style="color:#e2e8f0;">Verified Source:</strong> ${escapeHtml(sourceLabel)}</div>
+      <div style="margin-top:4px;">Reviewed by ${escapeHtml(siteConfig.editorialName || 'Reward Radar US Editorial Team')} · <a href="/about" style="color:#e2e8f0;">Verification Standards</a></div>
+    </footer>
   </main>
 </body>
 </html>`;
