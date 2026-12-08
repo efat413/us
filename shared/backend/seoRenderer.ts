@@ -4,12 +4,14 @@ import {
   buildHomeMetaTitle,
   buildOfferAltText,
   buildOfferFaqs,
+  buildOfferKeywordString,
   buildOfferMetaDescription,
   buildOfferMetaTitle,
   buildOfferSlugMaps,
   buildOfferStepItems,
   buildSeoKeywords,
   buildStaticPageTitle,
+  extractOfferKeywords,
   formatMetaDescription,
   getActiveCategories,
   getCategoryBySlug,
@@ -51,6 +53,7 @@ export interface SeoResolution {
   socialImageAlt: string;
   preloadImage?: string;
   modifiedTime?: string;
+  articleTags?: string[];
   googleSiteVerification?: string;
   jsonLd: Record<string, unknown>;
   bodyHtml: string;
@@ -108,29 +111,17 @@ function findMatchingOffer(key: string, pool: OfferItem[]): OfferItem | null {
   );
 }
 
-function buildNavHtml(siteConfig: SiteConfig, activeCategories: OfferCategoryInfo[]): string {
+function buildNavHtml(siteConfig: SiteConfig): string {
   const brandName = escapeHtml(siteConfig.brandName || 'Reward Radar US');
   const tagline = escapeHtml(siteConfig.brandTagline || 'Verified US Rewards Directory');
   return `<header class="bg-white border-b border-slate-200 sticky top-0 z-50">
-  <div class="max-w-7xl mx-auto px-4 min-h-20 py-3 flex items-center justify-between gap-4">
+  <div class="max-w-7xl mx-auto px-4 min-h-14 sm:min-h-20 py-2 flex items-center justify-between gap-4">
     <a href="/" class="flex items-center gap-3 min-w-0">
       <div>
-        <span class="text-xl font-black tracking-tight text-brand-blue block">${brandName}</span>
-        <span class="text-[10px] font-bold text-slate-500 tracking-widest uppercase block">${tagline}</span>
+        <span class="text-base sm:text-xl font-black tracking-tight text-brand-blue block">${brandName}</span>
+        <span class="hidden sm:block text-[10px] font-bold text-slate-500 tracking-widest uppercase">${tagline}</span>
       </div>
     </a>
-    <nav aria-label="Primary" class="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-600">
-      <a href="/#offers" class="hover:text-brand-blue">Offers</a>
-      ${activeCategories
-        .slice(0, 2)
-        .map(
-          (c) =>
-            `<a href="/category/${encodeURIComponent(c.slug)}" class="hover:text-brand-blue">${escapeHtml(c.label)}</a>`,
-        )
-        .join('\n      ')}
-      <a href="/about" class="hover:text-brand-blue">About</a>
-      <a href="/contact" class="hover:text-brand-blue">Contact</a>
-    </nav>
   </div>
 </header>`;
 }
@@ -329,6 +320,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     socialImageAlt?: string;
     preloadImage?: string;
     modifiedTime?: string;
+    articleTags?: string[];
     extraGraph?: Array<Record<string, unknown>>;
     mainHtml: string;
   }): SeoResolution => {
@@ -347,7 +339,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     };
 
     const bodyHtml = `<div class="min-h-screen bg-[#F3F4F6] text-slate-900">
-${buildNavHtml(siteConfig, activeCategories)}
+${buildNavHtml(siteConfig)}
 <main id="main-content">${params.mainHtml}</main>
 ${buildFooterHtml(siteConfig, activeCategories)}
 </div>`;
@@ -368,6 +360,7 @@ ${buildFooterHtml(siteConfig, activeCategories)}
       socialImageAlt,
       preloadImage: params.preloadImage,
       modifiedTime: params.modifiedTime,
+      articleTags: params.articleTags,
       googleSiteVerification: googleSiteVerification || undefined,
       jsonLd,
       bodyHtml,
@@ -419,15 +412,15 @@ ${buildFooterHtml(siteConfig, activeCategories)}
     }
 
     const mainHtml = `<section class="pt-8 pb-5 px-4 text-center max-w-4xl mx-auto space-y-4">
-  <span class="inline-block px-4 py-1.5 rounded-full bg-red-100 text-brand-red font-bold text-xs uppercase">${escapeHtml(siteConfig.heroEyebrow)}</span>
+  ${siteConfig.heroEyebrow.trim() ? `<span class="inline-block px-3.5 sm:px-4 py-1.5 rounded-full bg-red-100 text-brand-red font-bold text-[11px] sm:text-xs uppercase">${escapeHtml(siteConfig.heroEyebrow)}</span>` : ''}
   <h1 class="text-4xl md:text-6xl font-black text-slate-900">${escapeHtml(siteConfig.heroTitleLine1)} ${escapeHtml(siteConfig.heroTitleLine2)}</h1>
   <p class="text-lg text-slate-600 max-w-2xl mx-auto">${escapeHtml(siteConfig.heroSubtitle)}</p>
 </section>
 <section id="offers" class="max-w-7xl mx-auto px-4 pt-6 pb-12 space-y-8">
   <div class="flex flex-wrap items-center justify-between gap-4">
     <div>
-      <h2 class="text-3xl font-black text-brand-blue">${escapeHtml(siteConfig.offersHeading)}</h2>
-      <p class="text-slate-600 text-sm mt-1">${escapeHtml(siteConfig.offersSubheading)}</p>
+      <h2 class="text-xl sm:text-2xl md:text-3xl font-extrabold text-brand-blue leading-snug tracking-tight">${escapeHtml(siteConfig.offersHeading)}</h2>
+      <p class="text-slate-600 text-xs sm:text-sm md:text-base mt-1.5">${escapeHtml(siteConfig.offersSubheading)}</p>
     </div>
     ${
       activeCategories.length > 0
@@ -801,6 +794,12 @@ ${
       const related = [...sameCategory, ...otherOffers].slice(0, 3);
       const stepItems = buildOfferStepItems(activeOffer);
       const offerFaqs = buildOfferFaqs(activeOffer, brandName);
+      const offerKeywords = extractOfferKeywords(activeOffer, 12);
+      const keywordString = buildOfferKeywordString(activeOffer, brandName);
+      const combinedOfferDescription =
+        activeOffer.details && activeOffer.details.trim() !== (activeOffer.desc || '').trim()
+          ? `${activeOffer.desc} ${activeOffer.details}`.replace(/\s+/g, ' ').trim()
+          : activeOffer.desc || activeOffer.details;
       const modifiedIso =
         activeOffer.lastVerifiedAt && /^\d{4}-\d{2}-\d{2}/.test(activeOffer.lastVerifiedAt)
           ? activeOffer.lastVerifiedAt.slice(0, 10)
@@ -825,13 +824,20 @@ ${
           '@type': 'WebPage',
           '@id': `${canonicalUrl}#webpage`,
           name: title,
+          headline: activeOffer.name,
+          ...(activeOffer.desc ? { alternativeHeadline: activeOffer.desc } : {}),
           description,
           url: canonicalUrl,
           isPartOf: { '@id': websiteId },
           breadcrumb: { '@id': `${canonicalUrl}#breadcrumb` },
           publisher: { '@id': orgId },
           inLanguage: 'en-US',
-          keywords: buildSeoKeywords([activeOffer.name, activeOffer.brand, categoryLabel], brandName),
+          keywords: keywordString,
+          about: [
+            { '@type': 'Thing', name: activeOffer.name },
+            { '@type': 'Brand', name: activeOffer.brand },
+            { '@type': 'Thing', name: categoryLabel },
+          ],
           ...(offerImageAbsolute
             ? {
                 primaryImageOfPage: {
@@ -849,10 +855,11 @@ ${
           mainEntity: {
             '@type': 'Offer',
             name: activeOffer.name,
+            alternateName: offerKeywords.slice(1, 5),
             category: categoryLabel,
             price: '0',
             priceCurrency: 'USD',
-            description: activeOffer.details || activeOffer.desc,
+            description: combinedOfferDescription,
             availability: 'https://schema.org/InStock',
             areaServed: 'US',
             eligibleRegion: {
@@ -870,7 +877,9 @@ ${
         {
           '@type': 'HowTo',
           name: `How to Claim ${activeOffer.name} (${activeOffer.amount})`,
-          description: `Step-by-step guide to checking eligibility and participating in the ${activeOffer.name} promotional offer for US residents 18+.`,
+          description: activeOffer.desc
+            ? `${activeOffer.desc} Follow these verified steps to participate in the ${activeOffer.name} promotional offer for US residents 18+.`
+            : `Step-by-step guide to checking eligibility and participating in the ${activeOffer.name} promotional offer for US residents 18+.`,
           inLanguage: 'en-US',
           ...(offerImageAbsolute ? { image: offerImageAbsolute } : {}),
           step: stepItems.map((step, idx) => ({
@@ -971,6 +980,7 @@ ${
   </section>
   <section class="text-xs text-slate-500 space-y-2 border-t border-slate-200 pt-6">
     <p>Reviewed by ${escapeHtml(siteConfig.editorialName || `${brandName} Editorial Team`)}. <a href="/about" class="text-brand-blue underline">Editorial Policy</a> · <a href="/disclosures" class="text-brand-blue underline">Offer &amp; Advertising Disclosures</a> · <a href="/contact" class="text-brand-blue underline">Report an Issue</a></p>
+    ${offerKeywords.length > 0 ? `<p><strong>Related topics:</strong> ${offerKeywords.slice(0, 8).map((kw) => escapeHtml(kw)).join(' · ')}</p>` : ''}
   </section>
   ${
     related.length > 0
@@ -990,12 +1000,13 @@ ${
         canonicalPathname: canonicalPath,
         title,
         description,
-        keywords: buildSeoKeywords([activeOffer.name, activeOffer.brand, categoryLabel], brandName),
+        keywords: keywordString,
         ogType: 'article',
         socialImage: offerImageAbsolute,
         socialImageAlt: offerAltText,
         preloadImage: offerImageAbsolute || undefined,
         modifiedTime: modifiedIso,
+        articleTags: offerKeywords.slice(0, 6),
         extraGraph,
         mainHtml,
       });
@@ -1220,6 +1231,13 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
     );
   } else {
     html = removeHeadTag(html, /<meta\s+property="article:modified_time"[\s\S]*?>\s*/gi);
+  }
+  html = removeHeadTag(html, /<meta\s+property="article:tag"[\s\S]*?>\s*/gi);
+  if (seo.articleTags && seo.articleTags.length > 0) {
+    const tagBlock = seo.articleTags
+      .map((tag) => `  <meta property="article:tag" content="${escapeHtml(tag)}" />`)
+      .join('\n');
+    html = html.replace('</head>', `${tagBlock}\n</head>`);
   }
   if (safeSocialImage) {
     html = replaceOrInsertHeadTag(

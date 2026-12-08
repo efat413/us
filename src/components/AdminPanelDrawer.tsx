@@ -3,10 +3,12 @@ import {
   ArrowLeft,
   Check,
   Database,
+  ExternalLink,
   Eye,
   EyeOff,
   FileText,
   Gift,
+  Globe,
   HelpCircle,
   LayoutTemplate,
   LogOut,
@@ -15,9 +17,9 @@ import {
   Search,
   Settings,
   ShieldCheck,
-  Sparkles,
   Trash2,
   UserPlus,
+  Wand2,
   X,
 } from 'lucide-react';
 import { useCms } from '../contexts/CmsContext';
@@ -28,25 +30,25 @@ import {
   DEFAULT_OFFER_CATEGORY,
   OFFER_CATEGORIES,
   RESERVED_ROOT_SEGMENTS,
+  buildOfferMetaDescription,
+  buildOfferMetaTitle,
   buildOfferSlugMaps,
+  extractOfferKeywords,
   slugifyOfferTitle,
+  splitLandingHeadline,
   type FaqItem,
   type OfferItem,
   type SiteConfig,
 } from '../types/cms';
 
-export type AdminTab =
-  | 'offers'
-  | 'hero'
-  | 'sections'
-  | 'faqs'
-  | 'settings';
+export type AdminTab = 'offers' | 'hero' | 'sections' | 'faqs' | 'settings';
 
 interface AdminPanelDrawerProps {
   open: boolean;
   initialTab?: AdminTab;
   initialEditOfferId?: string | null;
   onOfferSaved?: (offer: OfferItem) => void;
+  onPreviewOffer?: (offerId: string) => void;
   onClose: () => void;
 }
 
@@ -60,7 +62,7 @@ const EMPTY_OFFER: OfferItem = {
   image: '',
   desc: '',
   claimed: '',
-  badgeText: 'VERIFIED LISTING',
+  badgeText: 'Verified listing',
   buttonText: '',
   slug: '',
   category: DEFAULT_OFFER_CATEGORY,
@@ -86,9 +88,11 @@ const EMPTY_FAQ: FaqItem = {
 const COLOR_SWATCHES = ['#002868', '#BF0A30', '#0F172A', '#1D4ED8', '#047857'];
 
 const INPUT_CLASS =
-  'w-full px-3.5 py-2 text-sm text-slate-950 bg-white border border-slate-200 rounded-lg placeholder:text-slate-400 focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/15 transition-colors';
+  'w-full px-3.5 py-2.5 text-sm text-slate-900 bg-white border border-slate-200 rounded-lg placeholder:text-slate-400 focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 transition-colors';
 
-const LABEL_CLASS = 'block text-xs font-semibold text-slate-600 mb-1.5';
+const LABEL_CLASS = 'block text-xs font-semibold text-slate-700 mb-1.5';
+
+const SECTION_CARD = 'bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5';
 
 interface EditorSlideOverProps {
   open: boolean;
@@ -116,28 +120,27 @@ function EditorSlideOver({
   return (
     <div className="fixed inset-0 z-60 flex justify-end">
       <div
-        className="fixed inset-0 bg-[#001438]/35 backdrop-blur-[2px] transition-opacity"
+        className="fixed inset-0 bg-slate-950/30 backdrop-blur-[1px] transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
       <form
         onSubmit={onSubmit}
-        className="relative z-10 w-full max-w-lg bg-white h-full border-l border-slate-200 shadow-2xl flex flex-col"
+        className="relative z-10 w-full max-w-lg bg-white h-full border-l border-slate-200 flex flex-col"
         role="dialog"
         aria-modal="true"
         aria-label={title}
       >
-        <div className="h-1 w-full bg-gradient-to-r from-[#002868] via-[#1D4ED8] to-[#BF0A30] shrink-0" />
-        <div className="px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50/90 to-white flex items-center justify-between gap-4 shrink-0">
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0">
           <div className="min-w-0">
-            <h3 className="text-base font-bold text-[#002868] truncate">{title}</h3>
+            <h3 className="text-base font-bold text-slate-950 truncate">{title}</h3>
             {subtitle && <p className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close editor"
-            className="p-1.5 text-slate-400 hover:text-[#BF0A30] rounded-lg hover:bg-red-50 transition-colors shrink-0"
+            className="p-2 text-slate-400 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -145,18 +148,18 @@ function EditorSlideOver({
 
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-5">{children}</div>
 
-        <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/80 flex items-center justify-end gap-2.5 shrink-0">
+        <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-950 rounded-lg hover:bg-slate-200/60 transition-colors"
+            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="px-5 py-2 bg-gradient-to-r from-[#002868] to-[#0B3B8C] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="px-5 py-2 bg-brand-blue hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             {saving ? 'Saving...' : submitLabel}
           </button>
@@ -171,6 +174,7 @@ export function AdminPanelDrawer({
   initialTab = 'offers',
   initialEditOfferId = null,
   onOfferSaved,
+  onPreviewOffer,
   onClose,
 }: AdminPanelDrawerProps) {
   const {
@@ -194,23 +198,27 @@ export function AdminPanelDrawer({
 
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [saving, setSaving] = useState(false);
-  const [statusBanner, setStatusBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [statusBanner, setStatusBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null,
+  );
 
   // Search & Filters
   const [offerQuery, setOfferQuery] = useState('');
   const [offerFilter, setOfferFilter] = useState<'all' | 'active' | 'hidden'>('all');
   const [faqQuery, setFaqQuery] = useState('');
 
+  // Safe two-step delete confirmations
+  const [confirmDeleteOfferId, setConfirmDeleteOfferId] = useState<string | null>(null);
+  const [confirmDeleteFaqId, setConfirmDeleteFaqId] = useState<string | null>(null);
+
   // Draft SiteConfig
   const [configDraft, setConfigDraft] = useState<SiteConfig>(siteConfig);
   const [previewImgFailed, setPreviewImgFailed] = useState(false);
   const [sidebarLogoFailed, setSidebarLogoFailed] = useState(false);
 
-  // Slide-over entity editors (open on demand so list stays clean & uncluttered)
+  // Entity editors
   const [offerEditorOpen, setOfferEditorOpen] = useState(false);
   const [faqEditorOpen, setFaqEditorOpen] = useState(false);
-
-  // Draft Entities
   const [offerDraft, setOfferDraft] = useState<OfferItem>(EMPTY_OFFER);
   const [faqDraft, setFaqDraft] = useState<FaqItem>(EMPTY_FAQ);
 
@@ -222,6 +230,8 @@ export function AdminPanelDrawer({
   const closeAllEditors = () => {
     setOfferEditorOpen(false);
     setFaqEditorOpen(false);
+    setConfirmDeleteOfferId(null);
+    setConfirmDeleteFaqId(null);
   };
 
   useEffect(() => {
@@ -271,7 +281,10 @@ export function AdminPanelDrawer({
     if (!open || !isAdmin) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (offerEditorOpen || faqEditorOpen) {
+      if (confirmDeleteOfferId || confirmDeleteFaqId) {
+        setConfirmDeleteOfferId(null);
+        setConfirmDeleteFaqId(null);
+      } else if (offerEditorOpen || faqEditorOpen) {
         closeAllEditors();
       } else {
         onClose();
@@ -279,7 +292,9 @@ export function AdminPanelDrawer({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, isAdmin, offerEditorOpen, faqEditorOpen, onClose]);
+  }, [open, isAdmin, offerEditorOpen, faqEditorOpen, confirmDeleteOfferId, confirmDeleteFaqId, onClose]);
+
+  const { offerSlugById } = useMemo(() => buildOfferSlugMaps(offers), [offers]);
 
   const offerCounts = useMemo(() => {
     const active = offers.filter((o) => o.active).length;
@@ -295,7 +310,9 @@ export function AdminPanelDrawer({
       return (
         item.name.toLowerCase().includes(q) ||
         item.brand.toLowerCase().includes(q) ||
-        item.amount.toLowerCase().includes(q)
+        item.amount.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q) ||
+        item.desc.toLowerCase().includes(q)
       );
     });
   }, [offers, offerQuery, offerFilter]);
@@ -308,6 +325,72 @@ export function AdminPanelDrawer({
         item.question.toLowerCase().includes(q) || item.answer.toLowerCase().includes(q),
     );
   }, [faqs, faqQuery]);
+
+  // Live SEO + Headline Preview derived from current offerDraft
+  const liveSlugPreview = useMemo(() => {
+    const baseSlug =
+      slugifyOfferTitle(offerDraft.slug ?? '') ||
+      slugifyOfferTitle(offerDraft.name) ||
+      'offer-slug';
+    const draftId = offerDraft.id || '__new_offer_preview__';
+    const simulatedList = [
+      ...offers.filter((o) => o.id !== draftId),
+      { ...offerDraft, id: draftId },
+    ].sort((a, b) => a.sortOrder - b.sortOrder);
+    const { offerSlugById: simMap } = buildOfferSlugMaps(simulatedList);
+    const finalSlug = simMap.get(draftId) || baseSlug;
+    const reserved = RESERVED_ROOT_SEGMENTS.has(baseSlug);
+    const collided = !reserved && finalSlug !== baseSlug;
+    return { baseSlug, finalSlug, reserved, collided };
+  }, [offerDraft, offers]);
+
+  const brandName = siteConfig.brandName || 'Reward Radar US';
+  const liveSeoTitle = useMemo(
+    () =>
+      buildOfferMetaTitle(
+        {
+          name: offerDraft.name || 'Your Offer Headline',
+          brand: offerDraft.brand || 'Brand',
+          amount: offerDraft.amount || '$100',
+        },
+        brandName,
+      ),
+    [offerDraft.name, offerDraft.brand, offerDraft.amount, brandName],
+  );
+  const liveSeoDesc = useMemo(
+    () =>
+      buildOfferMetaDescription({
+        name: offerDraft.name || 'Your Offer Headline',
+        brand: offerDraft.brand || 'Brand',
+        amount: offerDraft.amount || '$100',
+        desc: offerDraft.desc || 'Enter your offer description to see your live Google snippet.',
+        metaDescription: offerDraft.metaDescription || '',
+        eligibility: offerDraft.eligibility || '',
+      }),
+    [
+      offerDraft.name,
+      offerDraft.brand,
+      offerDraft.amount,
+      offerDraft.desc,
+      offerDraft.metaDescription,
+      offerDraft.eligibility,
+    ],
+  );
+  const liveKeywords = useMemo(
+    () =>
+      offerDraft.name || offerDraft.desc
+        ? extractOfferKeywords(offerDraft, 10)
+        : [],
+    [offerDraft],
+  );
+  const liveHeadline = useMemo(
+    () =>
+      splitLandingHeadline({
+        name: offerDraft.name || 'Your Offer Landing Headline',
+        amount: offerDraft.amount || '$100',
+      }),
+    [offerDraft.name, offerDraft.amount],
+  );
 
   if (!open || !isAdmin) return null;
 
@@ -322,8 +405,13 @@ export function AdminPanelDrawer({
 
   const openNewOffer = () => {
     setActiveTab('offers');
-    setOfferDraft({ ...EMPTY_OFFER, sortOrder: offers.length + 1 });
+    setOfferDraft({
+      ...EMPTY_OFFER,
+      lastVerifiedAt: new Date().toISOString().slice(0, 10),
+      sortOrder: offers.length + 1,
+    });
     setOfferEditorOpen(true);
+    setConfirmDeleteOfferId(null);
     mainViewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -331,6 +419,7 @@ export function AdminPanelDrawer({
     setActiveTab('offers');
     setOfferDraft(offer);
     setOfferEditorOpen(true);
+    setConfirmDeleteOfferId(null);
     mainViewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -344,6 +433,18 @@ export function AdminPanelDrawer({
     setFaqEditorOpen(true);
   };
 
+  const handleAutoFillMetaDesc = () => {
+    const generated = buildOfferMetaDescription({
+      name: offerDraft.name,
+      brand: offerDraft.brand,
+      amount: offerDraft.amount,
+      desc: offerDraft.desc,
+      metaDescription: '',
+      eligibility: offerDraft.eligibility,
+    });
+    setOfferDraft({ ...offerDraft, metaDescription: generated });
+  };
+
   const handleSaveConfig = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -351,7 +452,7 @@ export function AdminPanelDrawer({
     try {
       const saved = await saveSiteConfig(configDraft);
       setConfigDraft(saved);
-      notify('ok', 'Website copy and theme configuration saved.');
+      notify('ok', 'Site settings saved successfully.');
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Failed to save site settings.');
     } finally {
@@ -368,7 +469,7 @@ export function AdminPanelDrawer({
       onOfferSaved?.(savedOffer);
       setOfferDraft({ ...EMPTY_OFFER, sortOrder: offers.length + 1 });
       setOfferEditorOpen(false);
-      notify('ok', 'Offer saved to database.');
+      notify('ok', `"${savedOffer.name}" saved and indexed for search.`);
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Failed to save offer.');
     } finally {
@@ -383,7 +484,7 @@ export function AdminPanelDrawer({
       await upsertOffer({ ...offer, active: !offer.active });
       notify(
         'ok',
-        offer.active ? `"${offer.name}" hidden from public site.` : `"${offer.name}" is now active.`,
+        offer.active ? `"${offer.name}" hidden from public site.` : `"${offer.name}" is now live.`,
       );
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Failed to update offer visibility.');
@@ -397,6 +498,7 @@ export function AdminPanelDrawer({
     setStatusBanner(null);
     try {
       await deleteOffer(id);
+      setConfirmDeleteOfferId(null);
       if (offerDraft.id === id) {
         setOfferDraft(EMPTY_OFFER);
         setOfferEditorOpen(false);
@@ -443,6 +545,7 @@ export function AdminPanelDrawer({
     setStatusBanner(null);
     try {
       await deleteFaq(id);
+      setConfirmDeleteFaqId(null);
       if (faqDraft.id === id) {
         setFaqDraft(EMPTY_FAQ);
         setFaqEditorOpen(false);
@@ -488,21 +591,21 @@ export function AdminPanelDrawer({
     items: { id: AdminTab; label: string; count?: number; icon: typeof Gift }[];
   }[] = [
     {
-      group: 'Catalog',
+      group: 'Content',
       items: [
         { id: 'offers', label: 'Offers', count: offers.length, icon: Gift },
         { id: 'faqs', label: 'FAQs', count: faqs.length, icon: HelpCircle },
       ],
     },
     {
-      group: 'Appearance & Trust',
+      group: 'Site & SEO',
       items: [
-        { id: 'hero', label: 'Hero & Brand', icon: LayoutTemplate },
-        { id: 'sections', label: 'Trust, Editorial & Legal', icon: FileText },
+        { id: 'hero', label: 'Brand & Hero', icon: LayoutTemplate },
+        { id: 'sections', label: 'Trust, SEO & Legal', icon: FileText },
       ],
     },
     {
-      group: 'System',
+      group: 'Workspace',
       items: [{ id: 'settings', label: 'Database & Access', icon: Settings }],
     },
   ];
@@ -511,220 +614,183 @@ export function AdminPanelDrawer({
   const currentMeta = allTabs.find((t) => t.id === activeTab) || allTabs[0];
 
   const sectionSubtitle: Record<AdminTab, string> = {
-    offers: 'Manage verified reward cards, SEO metadata, eligibility, and terms.',
-    hero: 'Customize your wordmark, favicon, hero copy, and banner media.',
-    sections: 'Update About Us, Editorial Policy, Contact desk, FAQs heading, and legal pages.',
-    faqs: 'Maintain questions and answers shown to visitors and FAQPage schema.',
-    settings: 'Synchronize snapshots to Cloudflare D1 and authorize team admins.',
-  };
-
-  const renderPrimaryAction = () => {
-    if (activeTab === 'offers') {
-      if (offerEditorOpen) {
-        return (
-          <button
-            type="button"
-            onClick={() => setOfferEditorOpen(false)}
-            className="px-4 py-2 bg-white border border-slate-200 text-slate-700 hover:border-[#002868] hover:text-[#002868] text-xs font-bold rounded-lg shadow-xs transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Offers</span>
-          </button>
-        );
-      }
-      return (
-        <button
-          type="button"
-          onClick={openNewOffer}
-          className="px-4 py-2 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>New Offer</span>
-        </button>
-      );
-    }
-    if (activeTab === 'faqs') {
-      return (
-        <button
-          type="button"
-          onClick={openNewFaq}
-          className="px-4 py-2 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>New FAQ</span>
-        </button>
-      );
-    }
-    return null;
+    offers: 'Create and manage offer landing pages, headlines, descriptions, and SEO.',
+    hero: 'Update your brand identity, favicon, homepage headline, and hero visual.',
+    sections: 'Configure Google Search Console, editorial disclosures, contact info, and legal pages.',
+    faqs: 'Manage homepage questions published to visitors and FAQPage schema.',
+    settings: 'Sync database snapshots and manage team administrator accounts.',
   };
 
   const userInitial = (user?.displayName || user?.email || 'A').charAt(0).toUpperCase();
+  const originLabel = typeof window !== 'undefined' ? window.location.origin : '';
+  const metaDescLen = (offerDraft.metaDescription || '').trim().length;
+  const effectiveAccent = BLUEPRINT_LIMITS.hexColorRegex.test(offerDraft.color)
+    ? offerDraft.color
+    : '#002868';
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#F8FAFC] text-slate-900 flex flex-col font-['Plus_Jakarta_Sans',sans-serif]"
+      className="fixed inset-0 z-50 bg-[#F8FAFC] text-slate-900 flex flex-col font-sans"
       role="dialog"
       aria-modal="true"
-      aria-label="Admin Dashboard"
+      aria-label="Admin Console"
     >
-      {/* Top Brand Accent Strip */}
-      <div className="h-1 w-full bg-gradient-to-r from-[#002868] via-[#1D4ED8] to-[#BF0A30] shrink-0" />
-
-      {/* Main Layout */}
       <div className="flex-1 flex min-h-0">
-        {/* Royal Navy Brand Sidebar */}
-        <aside className="hidden md:flex md:w-64 shrink-0 flex-col justify-between bg-gradient-to-b from-[#002868] via-[#001D4E] to-[#001233] text-white border-r border-[#00163B]">
+        {/* Clean Light Neutral Sidebar */}
+        <aside className="hidden md:flex md:w-[248px] shrink-0 flex-col justify-between bg-white border-r border-slate-200">
           <div className="flex flex-col min-h-0">
-            {/* Brand Lockup */}
-            <div className="px-4 py-4 border-b border-white/10 flex items-center gap-3">
+            {/* Brand Header */}
+            <div className="h-14 px-4 border-b border-slate-200 flex items-center gap-2.5 shrink-0">
               {siteConfig.logoUrl && !sidebarLogoFailed ? (
                 <img
                   src={siteConfig.logoUrl}
-                  alt={siteConfig.brandName}
+                  alt={brandName}
                   onError={() => setSidebarLogoFailed(true)}
                   referrerPolicy="no-referrer"
-                  className="w-9 h-9 rounded-lg object-cover bg-white shadow-md shrink-0"
+                  className="w-7 h-7 rounded-md object-cover border border-slate-200 bg-white shrink-0"
                 />
               ) : (
-                <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-[#BF0A30] to-[#8C0622] text-white flex items-center justify-center shadow-md shrink-0">
-                  <ShieldCheck className="w-5 h-5" />
+                <div className="w-7 h-7 rounded-md bg-brand-blue text-white flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4 h-4" />
                 </div>
               )}
               <div className="min-w-0">
-                <div className="text-xs font-extrabold tracking-tight text-white truncate">
-                  {siteConfig.brandName || 'Reward Radar US'}
+                <div className="text-[13px] font-bold tracking-tight text-slate-950 truncate">
+                  {brandName}
                 </div>
-                <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-200/75 truncate">
-                  Admin Studio
+                <div className="text-[11px] text-slate-500 leading-none mt-0.5 truncate">
+                  Admin console
                 </div>
               </div>
             </div>
 
             {/* Sidebar Navigation */}
-            <nav className="p-3.5 space-y-6 overflow-y-auto" aria-label="Admin sections">
+            <nav className="p-3 space-y-6 overflow-y-auto" aria-label="Admin sections">
               {navGroups.map((group) => (
-                <div key={group.group} className="space-y-1.5">
-                  <div className="px-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-blue-200/55">
+                <div key={group.group} className="space-y-1">
+                  <div className="px-2.5 pb-1 text-[11px] font-medium text-slate-400">
                     {group.group}
                   </div>
-                  <div className="space-y-1">
-                    {group.items.map((item) => {
-                      const Icon = item.icon;
-                      const active = activeTab === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => handleSelectTab(item.id)}
-                          className={`w-full px-3 py-2 rounded-lg text-[13px] flex items-center justify-between gap-2 transition-all whitespace-nowrap ${
-                            active
-                              ? 'bg-white text-[#002868] font-bold shadow-md shadow-black/15'
-                              : 'text-blue-100/80 font-medium hover:text-white hover:bg-white/10'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5 min-w-0">
-                            <Icon
-                              className={`w-4 h-4 shrink-0 ${
-                                active ? 'text-[#BF0A30]' : 'text-blue-200/75'
-                              }`}
-                            />
-                            <span className="truncate">{item.label}</span>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectTab(item.id)}
+                        className={`w-full px-2.5 py-2 rounded-lg text-[13px] flex items-center justify-between gap-2 transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-slate-100 text-slate-950 font-semibold'
+                            : 'text-slate-600 font-medium hover:text-slate-950 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`w-4 h-4 shrink-0 ${
+                              active ? 'text-brand-blue' : 'text-slate-400'
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.count !== undefined && (
+                          <span
+                            className={`text-[11px] font-mono tabular-nums ${
+                              active ? 'text-slate-900 font-semibold' : 'text-slate-400'
+                            }`}
+                          >
+                            {item.count}
                           </span>
-                          {item.count !== undefined && (
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[11px] font-['JetBrains_Mono',monospace] tabular-nums ${
-                                active
-                                  ? 'bg-[#002868]/10 text-[#002868] font-semibold'
-                                  : 'bg-white/10 text-blue-100/80'
-                              }`}
-                            >
-                              {item.count}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               ))}
             </nav>
           </div>
 
           {/* Account Footer */}
-          <div className="p-3.5 border-t border-white/10 bg-black/15 flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#BF0A30] to-[#8C0622] text-white text-xs font-bold flex items-center justify-center shrink-0">
+          <div className="p-3 border-t border-slate-200 flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-slate-900 text-white text-xs font-semibold flex items-center justify-center shrink-0">
               {userInitial}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-white truncate">
-                {user?.displayName || 'Site Owner'}
+              <div className="text-xs font-semibold text-slate-900 truncate">
+                {user?.displayName || 'Administrator'}
               </div>
-              <div className="text-[11px] text-blue-200/70 truncate">{user?.email}</div>
+              <div className="text-[11px] text-slate-500 truncate">{user?.email}</div>
             </div>
           </div>
         </aside>
 
         {/* Right Workspace Column */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
-          {/* Top Bar */}
-          <header className="h-14 px-4 sm:px-6 lg:px-8 border-b border-slate-200/80 bg-white flex items-center justify-between gap-4 shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
+          {/* Top Breadcrumb Bar */}
+          <header className="h-14 px-4 sm:px-6 lg:px-8 border-b border-slate-200 bg-white flex items-center justify-between gap-4 shrink-0">
+            <div className="flex items-center gap-2 text-xs min-w-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#002868] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 font-medium text-slate-500 hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Live Site</span>
+                <span>Site</span>
               </button>
-              <span className="text-slate-300 text-xs" aria-hidden="true">
-                /
-              </span>
+              <span className="text-slate-300" aria-hidden="true">/</span>
               {activeTab === 'offers' && offerEditorOpen ? (
-                <div className="flex items-center gap-2 min-w-0">
+                <>
                   <button
                     type="button"
                     onClick={() => setOfferEditorOpen(false)}
-                    className="text-xs font-semibold text-slate-500 hover:text-[#002868] transition-colors truncate"
+                    className="font-medium text-slate-500 hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
                   >
-                    {currentMeta.label}
+                    Offers
                   </button>
-                  <span className="text-slate-300 text-xs" aria-hidden="true">
-                    /
+                  <span className="text-slate-300" aria-hidden="true">/</span>
+                  <span className="text-[13px] font-semibold text-slate-950 truncate">
+                    {offerDraft.id ? offerDraft.name || 'Edit offer' : 'New offer'}
                   </span>
-                  <span className="text-sm font-bold text-[#002868] truncate">
-                    {offerDraft.id ? offerDraft.name || 'Edit Offer' : 'New Offer'}
-                  </span>
-                </div>
+                </>
               ) : (
-                <span className="text-sm font-bold text-[#002868] truncate">
+                <span className="text-[13px] font-semibold text-slate-950 truncate">
                   {currentMeta.label}
                 </span>
               )}
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {activeTab === 'offers' && offerEditorOpen && offerDraft.id && onPreviewOffer && (
+                <button
+                  type="button"
+                  onClick={() => onPreviewOffer(offerDraft.id)}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Preview page</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void logout().then(onClose)}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-600 border border-slate-200 hover:text-[#BF0A30] hover:border-red-200 hover:bg-red-50/40 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="px-3 py-1.5 text-xs font-medium text-slate-600 border border-slate-200 hover:text-brand-red hover:border-red-200 hover:bg-red-50/40 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Sign Out</span>
+                <span className="hidden sm:inline">Sign out</span>
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-1.5 text-xs font-bold text-white bg-[#002868] hover:bg-[#BF0A30] rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
+                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-brand-blue rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Done
               </button>
             </div>
           </header>
 
-          {/* Mobile Navigation Strip */}
-          <div className="md:hidden px-4 border-b border-slate-200/80 bg-[#002868] text-white overflow-x-auto shrink-0">
-            <div className="flex items-center gap-2 py-2 min-w-max">
+          {/* Mobile Tab Strip */}
+          <div className="md:hidden px-4 border-b border-slate-200 bg-white overflow-x-auto shrink-0">
+            <div className="flex items-center gap-1 py-2 min-w-max">
               {allTabs.map((item) => {
                 const active = activeTab === item.id;
                 return (
@@ -732,10 +798,10 @@ export function AdminPanelDrawer({
                     key={item.id}
                     type="button"
                     onClick={() => handleSelectTab(item.id)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-white text-[#002868]'
-                        : 'text-blue-100/80 hover:text-white hover:bg-white/10'
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:text-slate-950 hover:bg-slate-100'
                     }`}
                   >
                     {item.label}
@@ -745,61 +811,94 @@ export function AdminPanelDrawer({
             </div>
           </div>
 
-          {/* Main Scrollable Content Viewport */}
+          {/* Main Scrollable Viewport */}
           <main ref={mainViewportRef} className="flex-1 overflow-y-auto">
-            <div className="max-w-6xl mx-auto px-4 sm:px-8 lg:px-10 py-7 space-y-6">
-              {/* Section Banner Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-8 space-y-6">
+              {/* Page Heading Row */}
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div className="space-y-1">
-                  <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-950">
                     {activeTab === 'offers' && offerEditorOpen
                       ? offerDraft.id
-                        ? 'Edit Offer'
-                        : 'New Offer'
+                        ? 'Edit offer landing page'
+                        : 'Create new offer'
                       : currentMeta.label}
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-500">
                     {activeTab === 'offers' && offerEditorOpen
-                      ? offerDraft.id
-                        ? `Editing ${offerDraft.name || 'offer'} — full workspace view`
-                        : 'Add a verified reward listing to your catalog'
+                      ? 'Your headline and description automatically generate SEO title, snippet, and search keywords.'
                       : sectionSubtitle[activeTab]}
                   </p>
                 </div>
-                {renderPrimaryAction()}
+
+                {activeTab === 'offers' && !offerEditorOpen && (
+                  <button
+                    type="button"
+                    onClick={openNewOffer}
+                    className="px-4 py-2 bg-brand-blue hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 self-start sm:self-auto"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>New offer</span>
+                  </button>
+                )}
+
+                {activeTab === 'offers' && offerEditorOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setOfferEditorOpen(false)}
+                    className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 self-start sm:self-auto"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>All offers</span>
+                  </button>
+                )}
+
+                {activeTab === 'faqs' && (
+                  <button
+                    type="button"
+                    onClick={openNewFaq}
+                    className="px-4 py-2 bg-brand-blue hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 self-start sm:self-auto"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>New FAQ</span>
+                  </button>
+                )}
               </div>
 
+              {/* Unseeded DB Notice */}
               {!isDatabaseSeeded && (
-                <div className="px-4 py-3 rounded-xl border border-blue-200/80 bg-gradient-to-r from-blue-50/90 to-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 text-xs text-[#002868] font-medium">
-                    <Sparkles className="w-4 h-4 text-[#BF0A30] shrink-0" />
+                <div className="px-4 py-3 rounded-xl border border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-xs text-slate-700">
+                    <Database className="w-4 h-4 text-brand-blue shrink-0" />
                     <span>
-                      Starter catalog loaded. Sync this snapshot to your database when ready.
+                      Starter catalog is active. Sync this snapshot to save all default offers into
+                      your database.
                     </span>
                   </div>
                   <button
                     type="button"
                     disabled={saving}
                     onClick={handleSeedAll}
-                    className="px-3.5 py-1.5 bg-[#002868] text-white hover:bg-[#BF0A30] text-xs font-bold rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 self-start sm:self-auto disabled:opacity-50"
+                    className="px-3.5 py-1.5 bg-slate-900 text-white hover:bg-brand-blue text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto disabled:opacity-50"
                   >
-                    <Database className="w-3.5 h-3.5" />
-                    <span>Sync to Database</span>
+                    Sync to database
                   </button>
                 </div>
               )}
 
+              {/* Toast / Status Feedback */}
               {statusBanner && (
                 <div
-                  className={`px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between gap-3 border shadow-xs ${
+                  role="status"
+                  className={`px-4 py-3 rounded-xl text-xs font-medium flex items-center justify-between gap-3 border ${
                     statusBanner.type === 'ok'
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      : 'bg-red-50 border-red-200 text-[#BF0A30]'
+                      ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
+                      : 'bg-red-50/80 border-red-200 text-brand-red'
                   }`}
                 >
                   <span className="flex items-center gap-2">
                     {statusBanner.type === 'ok' && (
-                      <Check className="w-4 h-4 shrink-0 text-emerald-600" />
+                      <Check className="w-4 h-4 shrink-0 text-emerald-700" />
                     )}
                     <span>{statusBanner.text}</span>
                   </span>
@@ -807,104 +906,44 @@ export function AdminPanelDrawer({
                     type="button"
                     onClick={() => setStatusBanner(null)}
                     aria-label="Dismiss notification"
-                    className="opacity-65 hover:opacity-100"
+                    className="opacity-60 hover:opacity-100 p-0.5"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               )}
 
-              {/* INLINE FULL-WORKSPACE OFFER EDITOR */}
+              {/* ============================================================
+                  2-COLUMN OFFER EDITOR WITH LIVE LANDING & GOOGLE SERP PREVIEW
+                 ============================================================ */}
               {activeTab === 'offers' && offerEditorOpen && (
-                <form onSubmit={handleSaveOffer} className="space-y-6">
-                  {/* Live Preview Strip */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-blue-200/70 bg-gradient-to-r from-blue-50/70 via-white to-red-50/40 shadow-xs">
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div
-                        className="w-14 h-14 rounded-xl overflow-hidden shrink-0 flex items-center justify-center text-white text-xs font-bold shadow-xs"
-                        style={{
-                          background: `linear-gradient(135deg, ${
-                            BLUEPRINT_LIMITS.hexColorRegex.test(offerDraft.color)
-                              ? offerDraft.color
-                              : '#002868'
-                          } 0%, #0F172A 100%)`,
-                        }}
-                      >
-                        {offerDraft.image && !previewImgFailed ? (
-                          <img
-                            src={offerDraft.image}
-                            alt={offerDraft.name || 'Offer preview'}
-                            referrerPolicy="no-referrer"
-                            onError={() => setPreviewImgFailed(true)}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span>{offerDraft.amount || '$100'}</span>
-                        )}
+                <form
+                  onSubmit={handleSaveOffer}
+                  className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start pb-8"
+                >
+                  {/* Left: Form Sections */}
+                  <div className="xl:col-span-8 space-y-6">
+                    {/* 1. Headline, Description & Core Details */}
+                    <section className={SECTION_CARD}>
+                      <div className="pb-3.5 border-b border-slate-100">
+                        <h2 className="text-sm font-bold text-slate-950">
+                          Headline &amp; core details
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Displayed as the landing page H1 headline and used as primary Google search
+                          keywords.
+                        </p>
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-base font-extrabold text-slate-900 truncate">
-                            {offerDraft.name || 'Offer Title'}
-                          </span>
-                          {offerDraft.badgeText && (
-                            <span className="px-2 py-0.5 rounded bg-red-50 text-[#BF0A30] text-[10px] font-bold uppercase tracking-wider shrink-0">
-                              {offerDraft.badgeText}
-                            </span>
-                          )}
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider shrink-0 ${
-                              offerDraft.active
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-amber-50 text-amber-700'
-                            }`}
-                          >
-                            {offerDraft.active ? 'Active' : 'Hidden'}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-xs text-slate-500 font-['JetBrains_Mono',monospace] tabular-nums truncate mt-1">
-                          <span className="font-sans font-semibold text-[#002868]">
-                            {offerDraft.brand || 'Brand'}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{offerDraft.amount || '$100'}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-sans">
-                            {offerDraft.category || DEFAULT_OFFER_CATEGORY}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setOfferEditorOpen(false)}
-                        className="px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:text-slate-950 rounded-lg transition-colors"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={saving}
-                        className="px-5 py-2 bg-gradient-to-r from-[#002868] to-[#0B3B8C] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-50 whitespace-nowrap"
-                      >
-                        {saving ? 'Saving...' : offerDraft.id ? 'Save Changes' : 'Create Offer'}
-                      </button>
-                    </div>
-                  </div>
 
-                  {/* Card 1: Basic Info & URLs */}
-                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
-                    <div className="pb-3 border-b border-slate-100">
-                      <h2 className="text-sm font-bold text-[#002868]">Core Offer Details &amp; Links</h2>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Primary title, reward amount, category, custom slug, and action button label.
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label className={LABEL_CLASS}>Offer Title</label>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-slate-700">
+                            Offer Landing Headline (H1 &amp; primary keyword)
+                          </label>
+                          <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                            {offerDraft.name.length}/{BLUEPRINT_LIMITS.offerNameMax}
+                          </span>
+                        </div>
                         <input
                           type="text"
                           required
@@ -912,351 +951,351 @@ export function AdminPanelDrawer({
                           value={offerDraft.name}
                           onChange={(e) => setOfferDraft({ ...offerDraft, name: e.target.value })}
                           placeholder="CashApp $850 Gift"
-                          className={INPUT_CLASS}
+                          className={`${INPUT_CLASS} font-medium`}
                         />
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Brand Name</label>
-                        <input
-                          type="text"
-                          required
-                          maxLength={BLUEPRINT_LIMITS.offerBrandMax}
-                          value={offerDraft.brand}
-                          onChange={(e) => setOfferDraft({ ...offerDraft, brand: e.target.value })}
-                          placeholder="CashApp"
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div>
-                        <label className={LABEL_CLASS}>Value</label>
-                        <input
-                          type="text"
-                          required
-                          maxLength={BLUEPRINT_LIMITS.offerAmountMax}
-                          value={offerDraft.amount}
-                          onChange={(e) => setOfferDraft({ ...offerDraft, amount: e.target.value })}
-                          placeholder="$850"
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Category</label>
-                        <select
-                          value={offerDraft.category || DEFAULT_OFFER_CATEGORY}
-                          onChange={(e) =>
-                            setOfferDraft({ ...offerDraft, category: e.target.value })
-                          }
-                          className={INPUT_CLASS}
-                        >
-                          {OFFER_CATEGORIES.map((cat) => (
-                            <option key={cat.slug} value={cat.label}>
-                              {cat.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Badge Label</label>
-                        <input
-                          type="text"
-                          maxLength={BLUEPRINT_LIMITS.offerBadgeMax}
-                          value={offerDraft.badgeText}
-                          onChange={(e) =>
-                            setOfferDraft({ ...offerDraft, badgeText: e.target.value })
-                          }
-                          placeholder="VERIFIED LISTING"
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className={LABEL_CLASS}>Destination Claim URL</label>
-                        <input
-                          type="url"
-                          required
-                          maxLength={BLUEPRINT_LIMITS.urlMax}
-                          value={offerDraft.url}
-                          onChange={(e) => setOfferDraft({ ...offerDraft, url: e.target.value })}
-                          placeholder="https://your-offer-link.com"
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Action Button Text (optional)</label>
-                        <input
-                          type="text"
-                          maxLength={BLUEPRINT_LIMITS.offerButtonTextMax}
-                          value={offerDraft.buttonText ?? ''}
-                          onChange={(e) =>
-                            setOfferDraft({ ...offerDraft, buttonText: e.target.value })
-                          }
-                          placeholder="CLAIM REWARD (leave blank for default)"
-                          className={INPUT_CLASS}
-                        />
-                        <p className="text-[11px] text-slate-400 mt-1">
-                          Customizes the action button label on offer cards and the detail page.
+                        <p className="text-[11px] text-slate-500 mt-1.5">
+                          Amounts like <span className="font-mono">$850</span> or{' '}
+                          <span className="font-mono">$1,000</span> are automatically styled with
+                          accent emphasis on the landing page.
                         </p>
                       </div>
-                    </div>
 
-                    <div>
-                      <label className={LABEL_CLASS}>Custom URL Slug (optional)</label>
-                      <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden focus-within:border-[#002868] focus-within:ring-2 focus-within:ring-[#002868]/15">
-                        <span className="px-3 py-2 text-xs font-['JetBrains_Mono',monospace] text-slate-500 border-r border-slate-200 select-none shrink-0">
-                          /
-                        </span>
-                        <input
-                          type="text"
-                          maxLength={BLUEPRINT_LIMITS.offerSlugMax}
-                          value={offerDraft.slug ?? ''}
-                          onChange={(e) => setOfferDraft({ ...offerDraft, slug: e.target.value })}
-                          placeholder={slugifyOfferTitle(offerDraft.name) || 'auto-from-title'}
-                          className="w-full px-3 py-2 text-sm font-['JetBrains_Mono',monospace] text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none"
-                        />
-                      </div>
-                      {(() => {
-                        const baseSlug =
-                          slugifyOfferTitle(offerDraft.slug ?? '') ||
-                          slugifyOfferTitle(offerDraft.name) ||
-                          'offer-slug';
-                        const draftId = offerDraft.id || '__new_offer_preview__';
-                        const simulatedList = [
-                          ...offers.filter((o) => o.id !== draftId),
-                          { ...offerDraft, id: draftId },
-                        ].sort((a, b) => a.sortOrder - b.sortOrder);
-                        const { offerSlugById } = buildOfferSlugMaps(simulatedList);
-                        const finalPreviewSlug = offerSlugById.get(draftId) || baseSlug;
-                        const reserved = RESERVED_ROOT_SEGMENTS.has(baseSlug);
-                        const collided = !reserved && finalPreviewSlug !== baseSlug;
-                        return (
-                          <p className="text-[11px] text-slate-500 mt-1 break-all">
-                            Page URL:{' '}
-                            <span className="font-['JetBrains_Mono',monospace] text-[#002868]">
-                              {typeof window !== 'undefined' ? window.location.origin : ''}/
-                              {finalPreviewSlug}
-                            </span>
-                            {reserved ? (
-                              <span className="text-amber-700 font-medium">
-                                {' '}
-                                (adjusted because this word is reserved)
-                              </span>
-                            ) : collided ? (
-                              <span className="text-amber-700 font-medium">
-                                {' '}
-                                (adjusted to avoid duplicating another offer&apos;s URL)
-                              </span>
-                            ) : null}
-                          </p>
-                        );
-                      })()}
-                    </div>
-
-                    <div>
-                      <label className={LABEL_CLASS}>Card Summary Description</label>
-                      <textarea
-                        required
-                        rows={2}
-                        maxLength={BLUEPRINT_LIMITS.offerDescMax}
-                        value={offerDraft.desc}
-                        onChange={(e) => setOfferDraft({ ...offerDraft, desc: e.target.value })}
-                        placeholder="Short summary shown on offer cards..."
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-                  </section>
-
-                  {/* Card 2: Content SEO & Editorial Verification */}
-                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
-                    <div className="pb-3 border-b border-slate-100">
-                      <h2 className="text-sm font-bold text-[#002868]">
-                        Content SEO &amp; Editorial Verification
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Unique Google meta description (150–160 chars), overview, eligibility, steps, and disclosures.
-                      </p>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-xs font-semibold text-slate-600">
-                          SEO Meta Description (150–160 chars)
-                        </label>
-                        <span
-                          className={`text-[11px] font-['JetBrains_Mono',monospace] tabular-nums ${
-                            (offerDraft.metaDescription || '').length >= 150 &&
-                            (offerDraft.metaDescription || '').length <= 160
-                              ? 'text-emerald-600 font-bold'
-                              : 'text-slate-400'
-                          }`}
-                        >
-                          {(offerDraft.metaDescription || '').length}/160
-                        </span>
-                      </div>
-                      <textarea
-                        rows={2}
-                        maxLength={BLUEPRINT_LIMITS.offerMetaDescMax}
-                        value={offerDraft.metaDescription ?? ''}
-                        onChange={(e) =>
-                          setOfferDraft({ ...offerDraft, metaDescription: e.target.value })
-                        }
-                        placeholder="Unique 150–160 character description for Google search results..."
-                        className={INPUT_CLASS}
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                       <div>
-                        <label className={LABEL_CLASS}>Detailed Offer Overview</label>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-slate-700">
+                            Lead Description (sub-headline &amp; search keywords)
+                          </label>
+                          <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                            {offerDraft.desc.length}/{BLUEPRINT_LIMITS.offerDescMax}
+                          </span>
+                        </div>
                         <textarea
-                          rows={4}
-                          maxLength={BLUEPRINT_LIMITS.offerDetailsMax}
-                          value={offerDraft.details ?? ''}
-                          onChange={(e) =>
-                            setOfferDraft({ ...offerDraft, details: e.target.value })
-                          }
-                          placeholder="Comprehensive explanation of what the offer includes..."
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>How It Works (one step per line)</label>
-                        <textarea
-                          rows={4}
-                          maxLength={BLUEPRINT_LIMITS.offerHowItWorksMax}
-                          value={offerDraft.howItWorks ?? ''}
-                          onChange={(e) =>
-                            setOfferDraft({ ...offerDraft, howItWorks: e.target.value })
-                          }
-                          placeholder={
-                            'Visit the official portal.\nComplete verification.\nReceive confirmation.'
-                          }
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                      <div>
-                        <label className={LABEL_CLASS}>Eligibility Rules</label>
-                        <textarea
+                          required
                           rows={3}
-                          maxLength={BLUEPRINT_LIMITS.offerEligibilityMax}
-                          value={offerDraft.eligibility ?? ''}
-                          onChange={(e) =>
-                            setOfferDraft({ ...offerDraft, eligibility: e.target.value })
-                          }
-                          placeholder="Legal residents of the US aged 18+..."
+                          maxLength={BLUEPRINT_LIMITS.offerDescMax}
+                          value={offerDraft.desc}
+                          onChange={(e) => setOfferDraft({ ...offerDraft, desc: e.target.value })}
+                          placeholder="Write a clear summary with natural search terms users look for..."
                           className={INPUT_CLASS}
                         />
                       </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Offer Terms &amp; Disclosures</label>
-                        <textarea
-                          rows={3}
-                          maxLength={BLUEPRINT_LIMITS.offerTermsMax}
-                          value={offerDraft.terms ?? ''}
-                          onChange={(e) => setOfferDraft({ ...offerDraft, terms: e.target.value })}
-                          placeholder="Limit one per household. Independent directory disclosure..."
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                    </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className={LABEL_CLASS}>Verified Source</label>
-                        <input
-                          type="text"
-                          maxLength={BLUEPRINT_LIMITS.offerSourceMax}
-                          value={offerDraft.verifiedSource ?? ''}
-                          onChange={(e) =>
-                            setOfferDraft({ ...offerDraft, verifiedSource: e.target.value })
-                          }
-                          placeholder="Official Partner Portal"
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                      <div>
-                        <label className={LABEL_CLASS}>Last Verified Date</label>
-                        <input
-                          type="date"
-                          maxLength={BLUEPRINT_LIMITS.offerVerifiedAtMax}
-                          value={offerDraft.lastVerifiedAt ?? ''}
-                          onChange={(e) =>
-                            setOfferDraft({ ...offerDraft, lastVerifiedAt: e.target.value })
-                          }
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-                    </div>
-                  </section>
-
-                  {/* Card 3: Visuals, Styling & Visibility */}
-                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
-                    <div className="pb-3 border-b border-slate-100">
-                      <h2 className="text-sm font-bold text-[#002868]">
-                        Banner Visuals, Accent &amp; Visibility
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Upload an AVIF/WebP banner image, choose card accent color, sort order, and status.
-                      </p>
-                    </div>
-
-                    <ImageUploadField
-                      label="Offer Banner / Image (blank uses gradient)"
-                      value={offerDraft.image}
-                      onChange={(nextUrl) => setOfferDraft({ ...offerDraft, image: nextUrl })}
-                      onUpload={uploadMedia}
-                      maxDimension={1200}
-                      presets={PRESET_IMAGES}
-                      emptyLabel="Card Style"
-                      hidePreview
-                      helperText="Upload banner image or pick a preset"
-                    />
-
-                    <div className="border-t border-slate-100 pt-4 grid grid-cols-1 md:grid-cols-2 gap-6 items-end">
-                      <div>
-                        <label className={LABEL_CLASS}>Card Accent</label>
-                        <div className="flex items-center gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className={LABEL_CLASS}>Brand name</label>
                           <input
-                            type="color"
-                            value={
-                              BLUEPRINT_LIMITS.hexColorRegex.test(offerDraft.color)
-                                ? offerDraft.color
-                                : '#002868'
-                            }
+                            type="text"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.offerBrandMax}
+                            value={offerDraft.brand}
                             onChange={(e) =>
-                              setOfferDraft({ ...offerDraft, color: e.target.value })
+                              setOfferDraft({ ...offerDraft, brand: e.target.value })
                             }
-                            className="w-8 h-8 p-0.5 bg-white border border-slate-200 rounded-md cursor-pointer shrink-0"
+                            placeholder="CashApp"
+                            className={INPUT_CLASS}
                           />
-                          <div className="flex items-center gap-1.5">
-                            {COLOR_SWATCHES.map((hex) => (
-                              <button
-                                key={hex}
-                                type="button"
-                                aria-label={`Select color ${hex}`}
-                                onClick={() => setOfferDraft({ ...offerDraft, color: hex })}
-                                className={`w-6 h-6 rounded-md border transition-transform ${
-                                  offerDraft.color.toLowerCase() === hex.toLowerCase()
-                                    ? 'border-[#002868] scale-110 ring-2 ring-[#002868]/25'
-                                    : 'border-slate-300'
-                                }`}
-                                style={{ backgroundColor: hex }}
-                              />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>Reward value</label>
+                          <input
+                            type="text"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.offerAmountMax}
+                            value={offerDraft.amount}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, amount: e.target.value })
+                            }
+                            placeholder="$850"
+                            className={`${INPUT_CLASS} font-mono tabular-nums`}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>Category</label>
+                          <select
+                            value={offerDraft.category || DEFAULT_OFFER_CATEGORY}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, category: e.target.value })
+                            }
+                            className={INPUT_CLASS}
+                          >
+                            {OFFER_CATEGORIES.map((cat) => (
+                              <option key={cat.slug} value={cat.label}>
+                                {cat.label}
+                              </option>
                             ))}
-                          </div>
+                          </select>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-4 items-end">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className={LABEL_CLASS}>Sort Order</label>
+                          <label className={LABEL_CLASS}>Destination claim URL</label>
+                          <input
+                            type="url"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.urlMax}
+                            value={offerDraft.url}
+                            onChange={(e) => setOfferDraft({ ...offerDraft, url: e.target.value })}
+                            placeholder="https://your-offer-link.com"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>CTA button text (optional)</label>
+                          <input
+                            type="text"
+                            maxLength={BLUEPRINT_LIMITS.offerButtonTextMax}
+                            value={offerDraft.buttonText ?? ''}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, buttonText: e.target.value })
+                            }
+                            placeholder={`Claim ${offerDraft.amount || '$100'} Offer`}
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className={LABEL_CLASS}>Custom URL slug (optional)</label>
+                          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden focus-within:border-slate-900 focus-within:ring-2 focus-within:ring-slate-900/10">
+                            <span className="px-3 py-2.5 text-xs font-mono text-slate-500 border-r border-slate-200 select-none shrink-0">
+                              /
+                            </span>
+                            <input
+                              type="text"
+                              maxLength={BLUEPRINT_LIMITS.offerSlugMax}
+                              value={offerDraft.slug ?? ''}
+                              onChange={(e) =>
+                                setOfferDraft({ ...offerDraft, slug: e.target.value })
+                              }
+                              placeholder={slugifyOfferTitle(offerDraft.name) || 'auto-from-title'}
+                              className="w-full px-3 py-2.5 text-sm font-mono text-slate-900 bg-white placeholder:text-slate-400 focus:outline-none"
+                            />
+                          </div>
+                          {(liveSlugPreview.reserved || liveSlugPreview.collided) && (
+                            <p className="text-[11px] text-amber-700 mt-1">
+                              {liveSlugPreview.reserved
+                                ? 'Adjusted automatically because that word is reserved.'
+                                : 'Adjusted automatically to avoid duplicating another offer URL.'}
+                            </p>
+                          )}
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>Editorial caption (optional)</label>
+                          <input
+                            type="text"
+                            maxLength={BLUEPRINT_LIMITS.offerBadgeMax}
+                            value={offerDraft.badgeText}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, badgeText: e.target.value })
+                            }
+                            placeholder="Editorially verified listing"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* 2. SEO Metadata & Editorial Content */}
+                    <section className={SECTION_CARD}>
+                      <div className="pb-3.5 border-b border-slate-100">
+                        <h2 className="text-sm font-bold text-slate-950">
+                          SEO snippet &amp; landing content
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Control Google snippet text, overview prose, step-by-step instructions,
+                          and eligibility terms.
+                        </p>
+                      </div>
+
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                          <label className="text-xs font-semibold text-slate-700">
+                            Custom Google Meta Description (optional · 150–160 chars)
+                          </label>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={handleAutoFillMetaDesc}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-blue hover:text-brand-red transition-colors"
+                            >
+                              <Wand2 className="w-3 h-3" />
+                              <span>Auto-fill</span>
+                            </button>
+                            <span
+                              className={`text-[11px] font-mono tabular-nums ${
+                                metaDescLen >= 145 && metaDescLen <= 160
+                                  ? 'text-emerald-700 font-semibold'
+                                  : metaDescLen > 160
+                                    ? 'text-amber-700 font-semibold'
+                                    : 'text-slate-400'
+                              }`}
+                            >
+                              {metaDescLen}/160
+                            </span>
+                          </div>
+                        </div>
+                        <textarea
+                          rows={2}
+                          maxLength={BLUEPRINT_LIMITS.offerMetaDescMax}
+                          value={offerDraft.metaDescription ?? ''}
+                          onChange={(e) =>
+                            setOfferDraft({ ...offerDraft, metaDescription: e.target.value })
+                          }
+                          placeholder="Leave blank to auto-generate directly from your headline & lead description..."
+                          className={INPUT_CLASS}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className={LABEL_CLASS}>Detailed overview</label>
+                          <textarea
+                            rows={4}
+                            maxLength={BLUEPRINT_LIMITS.offerDetailsMax}
+                            value={offerDraft.details ?? ''}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, details: e.target.value })
+                            }
+                            placeholder="Comprehensive explanation of what the offer includes..."
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>
+                            How to claim steps (one per line)
+                          </label>
+                          <textarea
+                            rows={4}
+                            maxLength={BLUEPRINT_LIMITS.offerHowItWorksMax}
+                            value={offerDraft.howItWorks ?? ''}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, howItWorks: e.target.value })
+                            }
+                            placeholder={
+                              'Visit the official portal.\nConfirm your email & details.\nComplete required verification.'
+                            }
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className={LABEL_CLASS}>Eligibility requirements</label>
+                          <textarea
+                            rows={3}
+                            maxLength={BLUEPRINT_LIMITS.offerEligibilityMax}
+                            value={offerDraft.eligibility ?? ''}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, eligibility: e.target.value })
+                            }
+                            placeholder="Legal residents of the United States aged 18+..."
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>Terms &amp; disclosures</label>
+                          <textarea
+                            rows={3}
+                            maxLength={BLUEPRINT_LIMITS.offerTermsMax}
+                            value={offerDraft.terms ?? ''}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, terms: e.target.value })
+                            }
+                            placeholder="Limit one per household. Sponsor verification rules apply..."
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className={LABEL_CLASS}>Verified source</label>
+                          <input
+                            type="text"
+                            maxLength={BLUEPRINT_LIMITS.offerSourceMax}
+                            value={offerDraft.verifiedSource ?? ''}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, verifiedSource: e.target.value })
+                            }
+                            placeholder="Official Partner Portal"
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>Last verified date</label>
+                          <input
+                            type="date"
+                            maxLength={BLUEPRINT_LIMITS.offerVerifiedAtMax}
+                            value={offerDraft.lastVerifiedAt ?? ''}
+                            onChange={(e) =>
+                              setOfferDraft({ ...offerDraft, lastVerifiedAt: e.target.value })
+                            }
+                            className={`${INPUT_CLASS} font-mono tabular-nums`}
+                          />
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* 3. Visuals & Visibility */}
+                    <section className={SECTION_CARD}>
+                      <div className="pb-3.5 border-b border-slate-100">
+                        <h2 className="text-sm font-bold text-slate-950">
+                          Banner image &amp; publishing
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Upload a 16:9 image (ALT text is auto-generated from your headline) and
+                          set display order.
+                        </p>
+                      </div>
+
+                      <ImageUploadField
+                        label="Offer Banner Image (optional — blank uses brand gradient)"
+                        value={offerDraft.image}
+                        onChange={(nextUrl) => setOfferDraft({ ...offerDraft, image: nextUrl })}
+                        onUpload={uploadMedia}
+                        maxDimension={1200}
+                        presets={PRESET_IMAGES}
+                        emptyLabel="Gradient"
+                        hidePreview
+                        helperText="Recommended 1200×675 (WebP, AVIF, JPG, PNG)"
+                      />
+
+                      <div className="pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-5 items-end">
+                        <div>
+                          <label className={LABEL_CLASS}>Accent color</label>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="color"
+                              value={effectiveAccent}
+                              onChange={(e) =>
+                                setOfferDraft({ ...offerDraft, color: e.target.value })
+                              }
+                              className="w-8 h-8 p-0.5 bg-white border border-slate-200 rounded-md cursor-pointer shrink-0"
+                            />
+                            <div className="flex items-center gap-1.5">
+                              {COLOR_SWATCHES.map((hex) => (
+                                <button
+                                  key={hex}
+                                  type="button"
+                                  aria-label={`Select color ${hex}`}
+                                  onClick={() => setOfferDraft({ ...offerDraft, color: hex })}
+                                  className={`w-6 h-6 rounded-md border transition-transform ${
+                                    offerDraft.color.toLowerCase() === hex.toLowerCase()
+                                      ? 'border-slate-950 scale-110 ring-2 ring-slate-900/20'
+                                      : 'border-slate-300'
+                                  }`}
+                                  style={{ backgroundColor: hex }}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className={LABEL_CLASS}>Sort order</label>
                           <input
                             type="number"
                             min={0}
@@ -1265,71 +1304,235 @@ export function AdminPanelDrawer({
                             onChange={(e) =>
                               setOfferDraft({ ...offerDraft, sortOrder: Number(e.target.value) })
                             }
-                            className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
+                            className={`${INPUT_CLASS} font-mono tabular-nums`}
                           />
                         </div>
-                        <label className="flex items-center gap-2 pb-2 text-xs font-semibold text-slate-800 cursor-pointer">
+
+                        <label className="flex items-center gap-2.5 pb-2.5 text-xs font-semibold text-slate-800 cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={offerDraft.active}
                             onChange={(e) =>
                               setOfferDraft({ ...offerDraft, active: e.target.checked })
                             }
-                            className="rounded border-slate-300 accent-[#002868]"
+                            className="w-4 h-4 rounded border-slate-300 accent-brand-blue"
                           />
-                          <span>Active on Live Site</span>
+                          <span>Published on live site</span>
                         </label>
                       </div>
-                    </div>
-                  </section>
+                    </section>
 
-                  <div className="flex items-center justify-end gap-3 pt-1 pb-4">
-                    <button
-                      type="button"
-                      onClick={() => setOfferEditorOpen(false)}
-                      className="px-5 py-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:text-slate-950 rounded-lg transition-colors"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={saving}
-                      className="px-6 py-2.5 bg-gradient-to-r from-[#002868] to-[#0B3B8C] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-50"
-                    >
-                      {saving ? 'Saving...' : offerDraft.id ? 'Save Changes' : 'Create Offer'}
-                    </button>
+                    {/* Bottom Action Bar */}
+                    <div className="flex items-center justify-end gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setOfferEditorOpen(false)}
+                        className="px-4 py-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="px-6 py-2.5 bg-brand-blue hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+                      >
+                        {saving
+                          ? 'Saving...'
+                          : offerDraft.id
+                            ? 'Save changes'
+                            : 'Publish offer'}
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Right Sticky Column: Live Landing Headline + Google Search Preview */}
+                  <aside className="xl:col-span-4 space-y-5 xl:sticky xl:top-6">
+                    {/* Quick Publish Card */}
+                    <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-slate-900">Landing page preview</span>
+                        <span
+                          className={`font-medium ${
+                            offerDraft.active ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {offerDraft.active ? 'Published' : 'Hidden draft'}
+                        </span>
+                      </div>
+
+                      {/* Mini Landing Hero Visual */}
+                      <div
+                        className="rounded-lg overflow-hidden border border-slate-200 aspect-[16/9] flex items-center justify-center text-white relative"
+                        style={{
+                          background: `linear-gradient(135deg, ${effectiveAccent} 0%, #0F172A 100%)`,
+                        }}
+                      >
+                        {offerDraft.image && !previewImgFailed ? (
+                          <img
+                            src={offerDraft.image}
+                            alt={offerDraft.name || 'Offer banner preview'}
+                            referrerPolicy="no-referrer"
+                            onError={() => setPreviewImgFailed(true)}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="font-mono text-2xl font-extrabold tabular-nums">
+                            {offerDraft.amount || '$100'}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-2">
+                        <p className="text-[11px] text-slate-500">
+                          <span className="font-semibold text-brand-blue">
+                            {offerDraft.brand || 'Brand'}
+                          </span>{' '}
+                          · {offerDraft.category || DEFAULT_OFFER_CATEGORY}
+                        </p>
+                        <div className="text-lg font-extrabold text-slate-950 leading-[1.15] tracking-tight [text-wrap:balance]">
+                          {liveHeadline.segments.map((seg, i) =>
+                            seg.accent ? (
+                              <span
+                                key={i}
+                                className="text-brand-red underline decoration-brand-red/25 underline-offset-4 decoration-2"
+                              >
+                                {seg.text}
+                              </span>
+                            ) : (
+                              <span key={i}>{seg.text}</span>
+                            ),
+                          )}
+                        </div>
+                        <div className="w-8 h-0.5 bg-brand-red rounded-full" />
+                        <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">
+                          {offerDraft.desc || 'Your lead description will appear right below the headline.'}
+                        </p>
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-100 flex items-center gap-2">
+                        <button
+                          type="submit"
+                          disabled={saving}
+                          className="flex-1 py-2.5 px-4 bg-brand-blue hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+                        >
+                          {saving
+                            ? 'Saving...'
+                            : offerDraft.id
+                              ? 'Save changes'
+                              : 'Publish offer'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Live Google Search Snippet Preview */}
+                    <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                          <Globe className="w-3.5 h-3.5 text-slate-400" />
+                          <span>Google search preview</span>
+                        </span>
+                        <span
+                          className={`text-[11px] font-mono tabular-nums ${
+                            liveSeoTitle.length >= 48 && liveSeoTitle.length <= 60
+                              ? 'text-emerald-700 font-semibold'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {liveSeoTitle.length} chars
+                        </span>
+                      </div>
+
+                      <div className="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200/80 space-y-1">
+                        <div className="text-[11px] text-slate-500 truncate font-mono">
+                          {originLabel}/{liveSlugPreview.finalSlug}
+                        </div>
+                        <div className="text-sm font-semibold text-[#1A0DAB] leading-snug line-clamp-2">
+                          {liveSeoTitle}
+                        </div>
+                        <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                          {liveSeoDesc}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono tabular-nums">
+                        <span>Title: {liveSeoTitle.length}/60</span>
+                        <span>Desc: {liveSeoDesc.length}/160</span>
+                      </div>
+
+                      {/* Auto-Indexed Keywords */}
+                      <div className="pt-3 border-t border-slate-100 space-y-1.5">
+                        <div className="text-[11px] font-semibold text-slate-700">
+                          Auto-indexed search keywords
+                        </div>
+                        {liveKeywords.length > 0 ? (
+                          <p className="text-[11px] text-slate-500 leading-relaxed">
+                            {liveKeywords.join(' · ')}
+                          </p>
+                        ) : (
+                          <p className="text-[11px] text-slate-400">
+                            Enter a headline and description to generate ranking keywords
+                            automatically.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </aside>
                 </form>
               )}
 
-              {/* OFFERS LIST */}
+              {/* ============================================================
+                  OFFERS DIRECTORY TABLE
+                 ============================================================ */}
               {activeTab === 'offers' && !offerEditorOpen && (
-                <div className="space-y-4">
+                <div className="space-y-5">
+                  {/* Flat 3-Column Metric Row (Real database counts only) */}
+                  <dl className="grid grid-cols-3 bg-white border border-slate-200 rounded-xl divide-x divide-slate-200 overflow-hidden">
+                    <div className="px-4 sm:px-6 py-4">
+                      <dt className="text-xs text-slate-500">Total offers</dt>
+                      <dd className="mt-1 text-xl sm:text-2xl font-bold text-slate-950 font-mono tabular-nums">
+                        {offerCounts.all}
+                      </dd>
+                    </div>
+                    <div className="px-4 sm:px-6 py-4">
+                      <dt className="text-xs text-slate-500">Active live</dt>
+                      <dd className="mt-1 text-xl sm:text-2xl font-bold text-emerald-700 font-mono tabular-nums">
+                        {offerCounts.active}
+                      </dd>
+                    </div>
+                    <div className="px-4 sm:px-6 py-4">
+                      <dt className="text-xs text-slate-500">Hidden drafts</dt>
+                      <dd className="mt-1 text-xl sm:text-2xl font-bold text-slate-600 font-mono tabular-nums">
+                        {offerCounts.hidden}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {/* Search & Segmented Status Filter */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="relative flex-1 max-w-sm">
-                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="text"
                         value={offerQuery}
                         onChange={(e) => setOfferQuery(e.target.value)}
-                        placeholder="Search offers..."
-                        className="w-full pl-9 pr-3.5 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/10"
+                        placeholder="Search by headline, brand, or value..."
+                        className="w-full pl-9 pr-3.5 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-lg placeholder:text-slate-400 focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
                       />
                     </div>
-                    <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg self-start sm:self-auto">
+                    <div className="flex items-center gap-1 p-1 bg-slate-100 border border-slate-200/80 rounded-lg self-start sm:self-auto">
                       {(['all', 'active', 'hidden'] as const).map((status) => (
                         <button
                           key={status}
                           type="button"
                           onClick={() => setOfferFilter(status)}
-                          className={`px-3 py-1 text-xs font-semibold rounded-md capitalize transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
+                          className={`px-3 py-1 text-xs font-medium rounded-md capitalize transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
                             offerFilter === status
-                              ? 'bg-white text-[#002868] shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                              ? 'bg-white text-slate-950 font-semibold shadow-2xs'
+                              : 'text-slate-600 hover:text-slate-950'
                           }`}
                         >
                           <span>{status}</span>
-                          <span className="text-[11px] font-['JetBrains_Mono',monospace] tabular-nums opacity-70">
+                          <span className="text-[11px] font-mono tabular-nums text-slate-400">
                             {offerCounts[status]}
                           </span>
                         </button>
@@ -1337,15 +1540,16 @@ export function AdminPanelDrawer({
                     </div>
                   </div>
 
+                  {/* Table / Empty State */}
                   {filteredOffers.length === 0 ? (
-                    <div className="bg-white border border-slate-200/80 rounded-xl py-12 px-6 text-center space-y-3 shadow-xs">
-                      <p className="text-sm font-bold text-slate-900">No offers found</p>
-                      <p className="text-xs text-slate-500">
+                    <div className="bg-white border border-slate-200 rounded-xl py-14 px-6 text-center space-y-3">
+                      <p className="text-sm font-semibold text-slate-950">No matching offers</p>
+                      <p className="text-xs text-slate-500 max-w-xs mx-auto">
                         {offerQuery || offerFilter !== 'all'
-                          ? 'Try clearing your search or status filter.'
-                          : 'Create your first reward offer to display it on the site.'}
+                          ? 'Try clearing your search term or switching the status filter.'
+                          : 'Create your first offer to publish a dedicated SEO landing page.'}
                       </p>
-                      <div className="pt-1 flex items-center justify-center gap-2">
+                      <div className="pt-2 flex items-center justify-center gap-2">
                         {(offerQuery || offerFilter !== 'all') && (
                           <button
                             type="button"
@@ -1353,241 +1557,317 @@ export function AdminPanelDrawer({
                               setOfferQuery('');
                               setOfferFilter('all');
                             }}
-                            className="px-3.5 py-1.5 text-xs font-semibold border border-slate-200 text-slate-700 rounded-lg hover:border-[#002868] hover:text-[#002868]"
+                            className="px-3.5 py-2 text-xs font-medium border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50"
                           >
-                            Reset Filters
+                            Reset filters
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={openNewOffer}
-                          className="px-4 py-1.5 text-xs font-bold bg-[#002868] text-white rounded-lg hover:bg-[#BF0A30] transition-colors"
+                          className="px-4 py-2 text-xs font-semibold bg-brand-blue text-white rounded-lg hover:bg-slate-900 transition-colors"
                         >
-                          Create Offer
+                          New offer
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <div className="bg-white border border-slate-200/80 rounded-xl shadow-[0_1px_4px_rgba(0,40,104,0.05)] overflow-hidden">
-                      <div className="hidden sm:grid sm:grid-cols-12 gap-4 px-5 py-2.5 bg-slate-50/90 border-b border-slate-200/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        <div className="col-span-6">Offer</div>
-                        <div className="col-span-2">Reward</div>
-                        <div className="col-span-2">Status</div>
+                    <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                      <div className="hidden sm:grid sm:grid-cols-12 gap-4 px-5 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-500">
+                        <div className="col-span-6">Offer headline</div>
+                        <div className="col-span-2 text-right">Value</div>
+                        <div className="col-span-2 pl-4">Status</div>
                         <div className="col-span-2 text-right">Actions</div>
                       </div>
                       <div className="divide-y divide-slate-100">
-                        {filteredOffers.map((offer) => (
-                          <div
-                            key={offer.id}
-                            className="px-4 sm:px-5 py-3.5 flex sm:grid sm:grid-cols-12 items-center justify-between gap-4 hover:bg-blue-50/35 transition-colors"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => openEditOffer(offer)}
-                              className="sm:col-span-6 flex items-center gap-3.5 min-w-0 flex-1 text-left"
+                        {filteredOffers.map((offer) => {
+                          const slug = offerSlugById.get(offer.id) || slugifyOfferTitle(offer.name);
+                          const isConfirming = confirmDeleteOfferId === offer.id;
+                          return (
+                            <div
+                              key={offer.id}
+                              className="px-4 sm:px-5 py-3 flex sm:grid sm:grid-cols-12 items-center justify-between gap-4 hover:bg-slate-50/80 transition-colors"
                             >
-                              <div
-                                className="w-10 h-10 rounded-lg border border-slate-200/80 shrink-0 overflow-hidden flex items-center justify-center text-white text-xs font-bold shadow-xs"
-                                style={{
-                                  background: `linear-gradient(135deg, ${
-                                    BLUEPRINT_LIMITS.hexColorRegex.test(offer.color)
-                                      ? offer.color
-                                      : '#002868'
-                                  } 0%, #0F172A 100%)`,
-                                }}
-                              >
-                                {offer.image ? (
-                                  <img
-                                    src={offer.image}
-                                    alt={offer.name}
-                                    referrerPolicy="no-referrer"
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  offer.brand.charAt(0).toUpperCase()
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="text-sm font-bold text-slate-900 truncate">
-                                  {offer.name}
-                                </div>
-                                <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate mt-0.5">
-                                  <span>{offer.brand}</span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>{offer.category || DEFAULT_OFFER_CATEGORY}</span>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="font-['JetBrains_Mono',monospace] tabular-nums">
-                                    #{offer.sortOrder}
-                                  </span>
-                                </div>
-                              </div>
-                            </button>
-
-                            <div className="hidden sm:flex sm:col-span-2 items-center">
-                              <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-[#002868] border border-blue-200/60 text-xs font-bold font-['JetBrains_Mono',monospace] tabular-nums">
-                                {offer.amount}
-                              </span>
-                            </div>
-
-                            <div className="hidden sm:flex sm:col-span-2 items-center">
-                              <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold ${
-                                  offer.active
-                                    ? 'bg-emerald-50 text-[#16A34A] border border-emerald-200/70'
-                                    : 'bg-amber-50 text-[#D97706] border border-amber-200/70'
-                                }`}
-                              >
-                                {offer.active ? 'Active' : 'Hidden'}
-                              </span>
-                            </div>
-
-                            <div className="sm:col-span-2 flex items-center justify-end gap-1 shrink-0">
-                              <button
-                                type="button"
-                                disabled={saving}
-                                onClick={() => void handleToggleOfferActive(offer)}
-                                title={offer.active ? 'Hide offer' : 'Show offer'}
-                                aria-label={offer.active ? `Hide ${offer.name}` : `Show ${offer.name}`}
-                                className="p-2 text-slate-400 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
-                              >
-                                {offer.active ? (
-                                  <Eye className="w-4 h-4" />
-                                ) : (
-                                  <EyeOff className="w-4 h-4" />
-                                )}
-                              </button>
                               <button
                                 type="button"
                                 onClick={() => openEditOffer(offer)}
-                                aria-label={`Edit ${offer.name}`}
-                                className="p-2 text-slate-500 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
+                                className="sm:col-span-6 flex items-center gap-3.5 min-w-0 flex-1 text-left group"
                               >
-                                <Pencil className="w-4 h-4" />
+                                <div
+                                  className="w-10 h-10 rounded-lg border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center text-white text-xs font-bold"
+                                  style={{
+                                    background: `linear-gradient(135deg, ${
+                                      BLUEPRINT_LIMITS.hexColorRegex.test(offer.color)
+                                        ? offer.color
+                                        : '#002868'
+                                    } 0%, #0F172A 100%)`,
+                                  }}
+                                >
+                                  {offer.image ? (
+                                    <img
+                                      src={offer.image}
+                                      alt={offer.name}
+                                      referrerPolicy="no-referrer"
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    offer.brand.charAt(0).toUpperCase()
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-sm font-semibold text-slate-950 group-hover:text-brand-blue transition-colors truncate">
+                                    {offer.name}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate mt-0.5">
+                                    <span>{offer.brand}</span>
+                                    <span className="text-slate-300" aria-hidden="true">·</span>
+                                    <span>{offer.category || DEFAULT_OFFER_CATEGORY}</span>
+                                    <span className="hidden lg:inline text-slate-300" aria-hidden="true">
+                                      ·
+                                    </span>
+                                    <span className="hidden lg:inline font-mono text-[11px] text-slate-400 truncate">
+                                      /{slug}
+                                    </span>
+                                  </div>
+                                </div>
                               </button>
-                              <button
-                                type="button"
-                                disabled={saving}
-                                onClick={() => void handleDeleteOffer(offer.id)}
-                                aria-label={`Delete ${offer.name}`}
-                                className="p-2 text-slate-400 hover:text-[#BF0A30] rounded-lg hover:bg-red-50 transition-colors"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+
+                              <div className="hidden sm:block sm:col-span-2 text-right font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                                {offer.amount}
+                              </div>
+
+                              <div className="hidden sm:block sm:col-span-2 pl-4 text-xs font-medium">
+                                <span
+                                  className={
+                                    offer.active ? 'text-emerald-700' : 'text-amber-700'
+                                  }
+                                >
+                                  {offer.active ? 'Active' : 'Hidden'}
+                                </span>
+                              </div>
+
+                              <div className="sm:col-span-2 flex items-center justify-end gap-0.5 shrink-0">
+                                {isConfirming ? (
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={saving}
+                                      onClick={() => void handleDeleteOffer(offer.id)}
+                                      className="px-2.5 py-1 text-[11px] font-semibold bg-brand-red text-white rounded-md hover:bg-[#9E0827] transition-colors whitespace-nowrap"
+                                    >
+                                      Delete
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteOfferId(null)}
+                                      className="px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-950 rounded-md hover:bg-slate-200/70 transition-colors"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <>
+                                    {onPreviewOffer && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onPreviewOffer(offer.id)}
+                                        title="Open landing page"
+                                        aria-label={`Preview ${offer.name}`}
+                                        className="p-2 text-slate-400 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+                                      >
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={saving}
+                                      onClick={() => void handleToggleOfferActive(offer)}
+                                      title={offer.active ? 'Hide offer' : 'Publish offer'}
+                                      aria-label={
+                                        offer.active ? `Hide ${offer.name}` : `Show ${offer.name}`
+                                      }
+                                      className="p-2 text-slate-400 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+                                    >
+                                      {offer.active ? (
+                                        <Eye className="w-3.5 h-3.5" />
+                                      ) : (
+                                        <EyeOff className="w-3.5 h-3.5" />
+                                      )}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditOffer(offer)}
+                                      title="Edit offer"
+                                      aria-label={`Edit ${offer.name}`}
+                                      className="p-2 text-slate-500 hover:text-brand-blue rounded-lg hover:bg-slate-100 transition-colors"
+                                    >
+                                      <Pencil className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={saving}
+                                      onClick={() => setConfirmDeleteOfferId(offer.id)}
+                                      title="Delete offer"
+                                      aria-label={`Delete ${offer.name}`}
+                                      className="p-2 text-slate-400 hover:text-brand-red rounded-lg hover:bg-red-50 transition-colors"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}
                 </div>
               )}
 
-              {/* FAQS LIST */}
+              {/* ============================================================
+                  FAQS LIST
+                 ============================================================ */}
               {activeTab === 'faqs' && (
                 <div className="space-y-4">
                   <div className="relative max-w-sm">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={faqQuery}
                       onChange={(e) => setFaqQuery(e.target.value)}
                       placeholder="Search FAQs..."
-                      className="w-full pl-9 pr-3.5 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/10"
+                      className="w-full pl-9 pr-3.5 py-2 text-xs text-slate-900 bg-white border border-slate-200 rounded-lg placeholder:text-slate-400 focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
                     />
                   </div>
 
                   {filteredFaqs.length === 0 ? (
-                    <div className="bg-white border border-slate-200/80 rounded-xl py-12 px-6 text-center space-y-3 shadow-xs">
-                      <p className="text-sm font-bold text-slate-900">No FAQs found</p>
+                    <div className="bg-white border border-slate-200 rounded-xl py-14 px-6 text-center space-y-3">
+                      <p className="text-sm font-semibold text-slate-950">No FAQs found</p>
                       <p className="text-xs text-slate-500">
-                        Add a frequently asked question for visitors.
+                        Add a frequently asked question for visitors and Google FAQ schema.
                       </p>
                       <button
                         type="button"
                         onClick={openNewFaq}
-                        className="px-4 py-1.5 text-xs font-bold bg-[#002868] text-white rounded-lg hover:bg-[#BF0A30] transition-colors"
+                        className="px-4 py-2 text-xs font-semibold bg-brand-blue text-white rounded-lg hover:bg-slate-900 transition-colors"
                       >
                         Add FAQ
                       </button>
                     </div>
                   ) : (
-                    <div className="bg-white border border-slate-200/80 rounded-xl shadow-[0_1px_4px_rgba(0,40,104,0.05)] divide-y divide-slate-100 overflow-hidden">
-                      {filteredFaqs.map((faq) => (
-                        <div
-                          key={faq.id}
-                          className="px-4 sm:px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-blue-50/35 transition-colors"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => openEditFaq(faq)}
-                            className="min-w-0 flex-1 text-left space-y-1"
+                    <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
+                      {filteredFaqs.map((faq) => {
+                        const isConfirming = confirmDeleteFaqId === faq.id;
+                        return (
+                          <div
+                            key={faq.id}
+                            className="px-4 sm:px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-slate-50/80 transition-colors"
                           >
-                            <div className="text-sm font-bold text-slate-900">{faq.question}</div>
-                            <p className="text-xs text-slate-600 line-clamp-2">{faq.answer}</p>
-                            <div className="text-[11px] text-slate-400 flex items-center gap-2 font-['JetBrains_Mono',monospace] tabular-nums">
-                              <span>#{faq.sortOrder}</span>
-                              <span aria-hidden="true">·</span>
-                              <span
-                                className={`font-sans font-semibold ${
-                                  faq.active ? 'text-[#16A34A]' : 'text-[#D97706]'
-                                }`}
-                              >
-                                {faq.active ? 'Visible' : 'Hidden'}
-                              </span>
-                            </div>
-                          </button>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              disabled={saving}
-                              onClick={() => void handleToggleFaqActive(faq)}
-                              aria-label={faq.active ? `Hide FAQ ${faq.question}` : `Show FAQ ${faq.question}`}
-                              className="p-2 text-slate-400 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
-                            >
-                              {faq.active ? (
-                                <Eye className="w-4 h-4" />
-                              ) : (
-                                <EyeOff className="w-4 h-4" />
-                              )}
-                            </button>
                             <button
                               type="button"
                               onClick={() => openEditFaq(faq)}
-                              aria-label={`Edit FAQ ${faq.question}`}
-                              className="p-2 text-slate-500 hover:text-[#002868] rounded-lg hover:bg-blue-50 transition-colors"
+                              className="min-w-0 flex-1 text-left space-y-1 group"
                             >
-                              <Pencil className="w-4 h-4" />
+                              <div className="text-sm font-semibold text-slate-950 group-hover:text-brand-blue transition-colors">
+                                {faq.question}
+                              </div>
+                              <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                                {faq.answer}
+                              </p>
+                              <div className="text-[11px] text-slate-400 flex items-center gap-1.5 font-mono tabular-nums pt-0.5">
+                                <span>#{faq.sortOrder}</span>
+                                <span aria-hidden="true">·</span>
+                                <span
+                                  className={`font-sans font-medium ${
+                                    faq.active ? 'text-emerald-700' : 'text-amber-700'
+                                  }`}
+                                >
+                                  {faq.active ? 'Visible' : 'Hidden'}
+                                </span>
+                              </div>
                             </button>
-                            <button
-                              type="button"
-                              disabled={saving}
-                              onClick={() => void handleDeleteFaq(faq.id)}
-                              aria-label={`Delete FAQ ${faq.question}`}
-                              className="p-2 text-slate-400 hover:text-[#BF0A30] rounded-lg hover:bg-red-50 transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              {isConfirming ? (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={() => void handleDeleteFaq(faq.id)}
+                                    className="px-2.5 py-1 text-[11px] font-semibold bg-brand-red text-white rounded-md hover:bg-[#9E0827]"
+                                  >
+                                    Delete
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteFaqId(null)}
+                                    className="px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200/70 rounded-md"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={() => void handleToggleFaqActive(faq)}
+                                    aria-label={
+                                      faq.active
+                                        ? `Hide FAQ ${faq.question}`
+                                        : `Show FAQ ${faq.question}`
+                                    }
+                                    className="p-2 text-slate-400 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+                                  >
+                                    {faq.active ? (
+                                      <Eye className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <EyeOff className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditFaq(faq)}
+                                    aria-label={`Edit FAQ ${faq.question}`}
+                                    className="p-2 text-slate-500 hover:text-brand-blue rounded-lg hover:bg-slate-100 transition-colors"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={() => setConfirmDeleteFaqId(faq.id)}
+                                    aria-label={`Delete FAQ ${faq.question}`}
+                                    className="p-2 text-slate-400 hover:text-brand-red rounded-lg hover:bg-red-50 transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
               )}
 
-              {/* HERO & BRAND TAB */}
+              {/* ============================================================
+                  BRAND & HERO TAB
+                 ============================================================ */}
               {activeTab === 'hero' && (
-                <form onSubmit={handleSaveConfig} className="max-w-3xl space-y-6">
-                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
-                    <div className="pb-3 border-b border-slate-100">
-                      <h2 className="text-sm font-bold text-[#002868]">Brand Identity</h2>
+                <form onSubmit={handleSaveConfig} className="max-w-3xl space-y-6 pb-8">
+                  <section className={SECTION_CARD}>
+                    <div className="pb-3.5 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-slate-950">Brand identity</h2>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Site name, browser icon, and brand visual assets.
+                        Site name, accent word, logo, and browser favicon.
                       </p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className={LABEL_CLASS}>Brand Name</label>
+                        <label className={LABEL_CLASS}>Brand name</label>
                         <input
                           type="text"
                           required
@@ -1600,7 +1880,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Brand Highlight Word</label>
+                        <label className={LABEL_CLASS}>Highlight word</label>
                         <input
                           type="text"
                           maxLength={BLUEPRINT_LIMITS.brandAccentMax}
@@ -1612,7 +1892,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className={LABEL_CLASS}>Brand Tagline</label>
+                        <label className={LABEL_CLASS}>Tagline</label>
                         <input
                           type="text"
                           required
@@ -1630,7 +1910,9 @@ export function AdminPanelDrawer({
                       <ImageUploadField
                         label="Site Logo"
                         value={configDraft.logoUrl}
-                        onChange={(nextUrl) => setConfigDraft({ ...configDraft, logoUrl: nextUrl })}
+                        onChange={(nextUrl) =>
+                          setConfigDraft({ ...configDraft, logoUrl: nextUrl })
+                        }
                         onUpload={uploadMedia}
                         maxDimension={512}
                         preserveTransparency
@@ -1647,12 +1929,12 @@ export function AdminPanelDrawer({
                         maxDimension={192}
                         preserveTransparency
                         previewShape="favicon"
-                        helperText="Browser tab icon (PNG, ICO, SVG — 192×192 or 48×48)"
+                        helperText="Tab icon (PNG, ICO, SVG — 192×192)"
                       />
                     </div>
 
                     <ImageUploadField
-                      label="Footer Brand Icon (optional — next to footer brand name)"
+                      label="Footer Brand Icon (optional)"
                       value={configDraft.footerIconUrl}
                       onChange={(nextUrl) =>
                         setConfigDraft({ ...configDraft, footerIconUrl: nextUrl })
@@ -1661,33 +1943,44 @@ export function AdminPanelDrawer({
                       maxDimension={256}
                       preserveTransparency
                       previewShape="square"
-                      helperText="Custom image beside the footer brand name (leave empty to hide)"
+                      helperText="Shown next to the footer brand name (leave empty to hide)"
                     />
                   </section>
 
-                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
-                    <div className="pb-3 border-b border-slate-100">
-                      <h2 className="text-sm font-bold text-[#002868]">Hero Copy &amp; Banner</h2>
+                  <section className={SECTION_CARD}>
+                    <div className="pb-3.5 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-slate-950">Homepage hero</h2>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Primary headline, subtitle, and optional showcase image.
+                        Primary headline, subtitle, and optional 16:9 showcase banner.
                       </p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="sm:col-span-2">
-                        <label className={LABEL_CLASS}>Hero Eyebrow</label>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-xs font-semibold text-slate-700">
+                            Top Hero Badge Text (optional)
+                          </label>
+                          <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                            {(configDraft.heroEyebrow || '').length}/{BLUEPRINT_LIMITS.heroEyebrowMax}
+                          </span>
+                        </div>
                         <input
                           type="text"
-                          required
                           maxLength={BLUEPRINT_LIMITS.heroEyebrowMax}
                           value={configDraft.heroEyebrow}
                           onChange={(e) =>
                             setConfigDraft({ ...configDraft, heroEyebrow: e.target.value })
                           }
+                          placeholder="Reward Radar US · Latest US Online Offers 2026"
                           className={INPUT_CLASS}
                         />
+                        <p className="text-[11px] text-slate-500 mt-1.5">
+                          Shown in the badge right above your main homepage headline. Leave empty to
+                          hide it.
+                        </p>
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Headline Line 1</label>
+                        <label className={LABEL_CLASS}>Headline line 1</label>
                         <input
                           type="text"
                           required
@@ -1700,7 +1993,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Headline Line 2</label>
+                        <label className={LABEL_CLASS}>Headline line 2</label>
                         <input
                           type="text"
                           required
@@ -1715,7 +2008,7 @@ export function AdminPanelDrawer({
                     </div>
 
                     <div>
-                      <label className={LABEL_CLASS}>Hero Subtitle</label>
+                      <label className={LABEL_CLASS}>Hero subtitle</label>
                       <textarea
                         required
                         rows={3}
@@ -1747,29 +2040,100 @@ export function AdminPanelDrawer({
                     <button
                       type="submit"
                       disabled={saving}
-                      className="px-6 py-2.5 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-50"
+                      className="px-6 py-2.5 bg-brand-blue hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
                     >
-                      {saving ? 'Saving...' : 'Save Brand & Hero Changes'}
+                      {saving ? 'Saving...' : 'Save brand & hero'}
                     </button>
                   </div>
                 </form>
               )}
 
-              {/* SECTIONS & FOOTER TAB */}
+              {/* ============================================================
+                  TRUST, SEO & LEGAL TAB
+                 ============================================================ */}
               {activeTab === 'sections' && (
-                <form onSubmit={handleSaveConfig} className="max-w-3xl space-y-6">
-                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
-                    <div className="pb-3 border-b border-slate-100">
-                      <h2 className="text-sm font-bold text-[#002868]">
-                        Offers & About Sections
+                <form onSubmit={handleSaveConfig} className="max-w-3xl space-y-6 pb-8">
+                  {/* Technical SEO & Google Search Console (placed first for fast access) */}
+                  <section className={SECTION_CARD}>
+                    <div className="pb-3.5 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-slate-950">
+                        Technical SEO &amp; Google Search Console
                       </h2>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Titles and verification pillars displayed on the homepage.
+                        Verify ownership in Google Search Console and submit your dynamic XML
+                        sitemap.
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className={LABEL_CLASS}>
+                        Google Search Console verification code (HTML tag)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={220}
+                        placeholder='Paste token or full <meta name="google-site-verification" content="..." /> tag'
+                        value={configDraft.googleSiteVerification ?? ''}
+                        onChange={(e) =>
+                          setConfigDraft({
+                            ...configDraft,
+                            googleSiteVerification: e.target.value,
+                          })
+                        }
+                        className={`${INPUT_CLASS} font-mono text-xs`}
+                      />
+                      <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+                        In Search Console choose <strong>URL prefix → HTML tag</strong> and paste
+                        the token or full tag above. You can also set{' '}
+                        <code className="font-mono text-[10px] bg-slate-100 px-1 py-0.5 rounded">
+                          GOOGLE_SITE_VERIFICATION
+                        </code>{' '}
+                        as an environment variable.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
+                      <a
+                        href="/sitemap.xml"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200 hover:border-slate-300 transition-colors flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900">XML Sitemap</div>
+                          <div className="font-mono text-[11px] text-slate-500 truncate mt-0.5">
+                            {originLabel}/sitemap.xml
+                          </div>
+                        </div>
+                        <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </a>
+                      <a
+                        href="/robots.txt"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200 hover:border-slate-300 transition-colors flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-slate-900">Robots.txt</div>
+                          <div className="font-mono text-[11px] text-slate-500 truncate mt-0.5">
+                            {originLabel}/robots.txt
+                          </div>
+                        </div>
+                        <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </a>
+                    </div>
+                  </section>
+
+                  <section className={SECTION_CARD}>
+                    <div className="pb-3.5 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-slate-950">Homepage sections</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Headings and trust pillars displayed on the homepage.
                       </p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className={LABEL_CLASS}>Offers Heading</label>
+                        <label className={LABEL_CLASS}>Offers heading</label>
                         <input
                           type="text"
                           required
@@ -1782,7 +2146,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Offers Subheading</label>
+                        <label className={LABEL_CLASS}>Offers subheading</label>
                         <input
                           type="text"
                           required
@@ -1795,7 +2159,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>About Heading</label>
+                        <label className={LABEL_CLASS}>About heading</label>
                         <input
                           type="text"
                           required
@@ -1808,7 +2172,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>About Subheading</label>
+                        <label className={LABEL_CLASS}>About subheading</label>
                         <input
                           type="text"
                           required
@@ -1821,7 +2185,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Pillar 1 Title</label>
+                        <label className={LABEL_CLASS}>Pillar 1 title</label>
                         <input
                           type="text"
                           required
@@ -1837,7 +2201,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Pillar 1 Description</label>
+                        <label className={LABEL_CLASS}>Pillar 1 description</label>
                         <input
                           type="text"
                           required
@@ -1850,7 +2214,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Pillar 2 Title</label>
+                        <label className={LABEL_CLASS}>Pillar 2 title</label>
                         <input
                           type="text"
                           required
@@ -1866,7 +2230,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Pillar 2 Description</label>
+                        <label className={LABEL_CLASS}>Pillar 2 description</label>
                         <input
                           type="text"
                           required
@@ -1881,18 +2245,18 @@ export function AdminPanelDrawer({
                     </div>
                   </section>
 
-                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
-                    <div className="pb-3 border-b border-slate-100">
-                      <h2 className="text-sm font-bold text-[#002868]">
-                        Editorial Trust, Contact &amp; About Us (E-E-A-T)
+                  <section className={SECTION_CARD}>
+                    <div className="pb-3.5 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-slate-950">
+                        Editorial identity &amp; contact (E-E-A-T)
                       </h2>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Displayed on the About page, Contact page, and offer verification disclosures.
+                        Shown on the About page, Contact page, and offer verification disclosures.
                       </p>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className={LABEL_CLASS}>Editorial Team / Author Name</label>
+                        <label className={LABEL_CLASS}>Editorial team / author</label>
                         <input
                           type="text"
                           required
@@ -1905,7 +2269,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Editorial Role / Desk</label>
+                        <label className={LABEL_CLASS}>Editorial role / desk</label>
                         <input
                           type="text"
                           required
@@ -1918,7 +2282,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Support Contact Email</label>
+                        <label className={LABEL_CLASS}>Support email</label>
                         <input
                           type="email"
                           required
@@ -1931,7 +2295,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Contact Desk Location</label>
+                        <label className={LABEL_CLASS}>Desk location</label>
                         <input
                           type="text"
                           required
@@ -1944,7 +2308,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className={LABEL_CLASS}>Editorial Verification Note</label>
+                        <label className={LABEL_CLASS}>Editorial verification note</label>
                         <textarea
                           rows={2}
                           required
@@ -1957,7 +2321,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className={LABEL_CLASS}>About Us Full Page Content</label>
+                        <label className={LABEL_CLASS}>About page content</label>
                         <textarea
                           rows={4}
                           required
@@ -1970,7 +2334,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>FAQ Section Heading</label>
+                        <label className={LABEL_CLASS}>FAQ section heading</label>
                         <input
                           type="text"
                           required
@@ -1983,7 +2347,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Footer Region Label</label>
+                        <label className={LABEL_CLASS}>Footer region</label>
                         <input
                           type="text"
                           required
@@ -1998,93 +2362,16 @@ export function AdminPanelDrawer({
                     </div>
                   </section>
 
-                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-4">
-                    <div className="pb-3 border-b border-slate-100">
-                      <h2 className="text-sm font-bold text-[#002868]">
-                        Technical SEO &amp; Google Search Console
-                      </h2>
-                      <p className="text-xs text-slate-500 mt-1">
-                        Verify ownership in Google Search Console and submit your dynamic XML sitemap.
-                      </p>
-                    </div>
-                    <div className="space-y-4">
-                      <div>
-                        <label className={LABEL_CLASS}>
-                          Google Search Console Verification Code (HTML tag)
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={220}
-                          placeholder='Paste token or full <meta name="google-site-verification" content="..." /> tag'
-                          value={configDraft.googleSiteVerification ?? ''}
-                          onChange={(e) =>
-                            setConfigDraft({
-                              ...configDraft,
-                              googleSiteVerification: e.target.value,
-                            })
-                          }
-                          className={INPUT_CLASS}
-                        />
-                        <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-                          In Search Console choose <strong>URL prefix → HTML tag</strong> and paste either the verification token or full meta tag above, then save. You can also set <code className="font-mono text-[10px] bg-slate-100 px-1 py-0.5 rounded">GOOGLE_SITE_VERIFICATION</code> as an environment variable.
-                        </p>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
-                          <div className="font-semibold text-slate-700 mb-0.5">XML Sitemap URL</div>
-                          <a
-                            href="/sitemap.xml"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-mono text-[11px] text-[#002868] underline break-all"
-                          >
-                            {typeof window !== 'undefined'
-                              ? `${window.location.origin}/sitemap.xml`
-                              : '/sitemap.xml'}
-                          </a>
-                        </div>
-                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
-                          <div className="font-semibold text-slate-700 mb-0.5">Robots.txt URL</div>
-                          <a
-                            href="/robots.txt"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-mono text-[11px] text-[#002868] underline break-all"
-                          >
-                            {typeof window !== 'undefined'
-                              ? `${window.location.origin}/robots.txt`
-                              : '/robots.txt'}
-                          </a>
-                        </div>
-                      </div>
-                    </div>
-                  </section>
-
-                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
-                    <div className="pb-3 border-b border-slate-100">
-                      <h2 className="text-sm font-bold text-[#002868]">
-                        Footer Branding & Legal Copy
-                      </h2>
+                  <section className={SECTION_CARD}>
+                    <div className="pb-3.5 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-slate-950">Footer &amp; legal pages</h2>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Customize footer icon, disclaimers, copyright, and Trust &amp; Legal pages (/privacy-policy &amp; /terms).
+                        Disclaimers, copyright notice, Privacy Policy, and Terms of Service.
                       </p>
                     </div>
-
-                    <ImageUploadField
-                      label="Footer Brand Icon (next to brand name)"
-                      value={configDraft.footerIconUrl}
-                      onChange={(nextUrl) =>
-                        setConfigDraft({ ...configDraft, footerIconUrl: nextUrl })
-                      }
-                      onUpload={uploadMedia}
-                      maxDimension={256}
-                      preserveTransparency
-                      previewShape="square"
-                      helperText="Separate icon shown beside the footer brand name (PNG, WebP, JPG, ICO)"
-                    />
 
                     <div>
-                      <label className={LABEL_CLASS}>Footer Disclaimer</label>
+                      <label className={LABEL_CLASS}>Footer disclaimer</label>
                       <textarea
                         required
                         rows={3}
@@ -2099,7 +2386,7 @@ export function AdminPanelDrawer({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className={LABEL_CLASS}>Footer Copyright</label>
+                        <label className={LABEL_CLASS}>Footer copyright</label>
                         <input
                           type="text"
                           required
@@ -2112,7 +2399,7 @@ export function AdminPanelDrawer({
                         />
                       </div>
                       <div>
-                        <label className={LABEL_CLASS}>Legal Column Heading</label>
+                        <label className={LABEL_CLASS}>Legal column heading</label>
                         <input
                           type="text"
                           required
@@ -2127,13 +2414,13 @@ export function AdminPanelDrawer({
                       </div>
                     </div>
 
-                    <div className="border-t border-slate-100 pt-5 grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div className="border-t border-slate-100 pt-5 grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-3">
-                        <h3 className="text-xs font-bold text-[#002868] uppercase tracking-wider">
-                          Privacy Policy (/privacy-policy)
+                        <h3 className="text-xs font-bold text-slate-900">
+                          Privacy Policy <span className="font-mono text-slate-400 font-normal">/privacy-policy</span>
                         </h3>
                         <div>
-                          <label className={LABEL_CLASS}>Link Label</label>
+                          <label className={LABEL_CLASS}>Link label</label>
                           <input
                             type="text"
                             required
@@ -2145,12 +2432,11 @@ export function AdminPanelDrawer({
                                 privacyPolicyLabel: e.target.value,
                               })
                             }
-                            placeholder="Privacy Policy"
                             className={INPUT_CLASS}
                           />
                         </div>
                         <div>
-                          <label className={LABEL_CLASS}>Privacy Policy Content</label>
+                          <label className={LABEL_CLASS}>Content</label>
                           <textarea
                             rows={5}
                             maxLength={BLUEPRINT_LIMITS.legalContentMax}
@@ -2161,18 +2447,17 @@ export function AdminPanelDrawer({
                                 privacyPolicyContent: e.target.value,
                               })
                             }
-                            placeholder="Enter your privacy policy text..."
                             className={INPUT_CLASS}
                           />
                         </div>
                       </div>
 
                       <div className="space-y-3">
-                        <h3 className="text-xs font-bold text-[#BF0A30] uppercase tracking-wider">
-                          Terms of Service (/terms)
+                        <h3 className="text-xs font-bold text-slate-900">
+                          Terms of Service <span className="font-mono text-slate-400 font-normal">/terms</span>
                         </h3>
                         <div>
-                          <label className={LABEL_CLASS}>Link Label</label>
+                          <label className={LABEL_CLASS}>Link label</label>
                           <input
                             type="text"
                             required
@@ -2184,12 +2469,11 @@ export function AdminPanelDrawer({
                                 termsOfServiceLabel: e.target.value,
                               })
                             }
-                            placeholder="Terms of Service"
                             className={INPUT_CLASS}
                           />
                         </div>
                         <div>
-                          <label className={LABEL_CLASS}>Terms of Service Content</label>
+                          <label className={LABEL_CLASS}>Content</label>
                           <textarea
                             rows={5}
                             maxLength={BLUEPRINT_LIMITS.legalContentMax}
@@ -2200,7 +2484,6 @@ export function AdminPanelDrawer({
                                 termsOfServiceContent: e.target.value,
                               })
                             }
-                            placeholder="Enter your terms of service text..."
                             className={INPUT_CLASS}
                           />
                         </div>
@@ -2212,62 +2495,64 @@ export function AdminPanelDrawer({
                     <button
                       type="submit"
                       disabled={saving}
-                      className="px-6 py-2.5 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm transition-all disabled:opacity-50"
+                      className="px-6 py-2.5 bg-brand-blue hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
                     >
-                      {saving ? 'Saving...' : 'Save Section & Footer Copy'}
+                      {saving ? 'Saving...' : 'Save trust, SEO & legal'}
                     </button>
                   </div>
                 </form>
               )}
 
-              {/* DATABASE & ACCESS TAB */}
+              {/* ============================================================
+                  DATABASE & ACCESS TAB
+                 ============================================================ */}
               {activeTab === 'settings' && (
-                <div className="max-w-2xl space-y-6">
-                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-3">
-                    <div className="flex items-center gap-2">
-                      <Database className="w-4 h-4 text-[#002868]" />
-                      <h2 className="text-sm font-bold text-[#002868]">
-                        Cloudflare D1 Synchronization
-                      </h2>
+                <div className="max-w-2xl space-y-6 pb-8">
+                  <section className={SECTION_CARD}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Database className="w-4 h-4 text-brand-blue" />
+                        <h2 className="text-sm font-bold text-slate-950">
+                          Database synchronization
+                        </h2>
+                      </div>
+                      <span className="text-xs font-mono text-slate-500">
+                        {databaseMode === 'cloudflare-d1' ? 'Cloudflare D1' : 'Local SQLite'}
+                      </span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
                       {databaseMode === 'cloudflare-d1'
-                        ? 'Connected to Cloudflare D1. All favicon, logo, offer, and FAQ updates are pulled from and written directly to D1.'
-                        : 'Currently running on the local SQLite fallback (`.data/local-d1.sqlite`) because `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_D1_DATABASE_ID` are not configured in the server environment. Add those environment variables to connect this preview directly to your Cloudflare D1 database.'}
+                        ? 'Connected to Cloudflare D1. All offer, SEO, favicon, logo, and FAQ updates are read from and written directly to D1.'
+                        : 'Running on local SQLite storage because Cloudflare D1 environment variables are not configured in this preview environment.'}
                     </p>
-                    <div className="pt-1">
+                    <div>
                       <button
                         type="button"
                         disabled={saving}
                         onClick={handleSeedAll}
-                        className="px-4 py-2 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm inline-flex items-center gap-2 transition-all disabled:opacity-50"
+                        className="px-4 py-2 bg-brand-blue hover:bg-slate-900 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-2 transition-colors disabled:opacity-50"
                       >
                         <Database className="w-3.5 h-3.5" />
                         <span>
                           {databaseMode === 'cloudflare-d1'
-                            ? 'Sync Snapshot to Cloudflare D1'
-                            : 'Sync Snapshot to Database'}
+                            ? 'Sync snapshot to Cloudflare D1'
+                            : 'Sync snapshot to database'}
                         </span>
                       </button>
                     </div>
                   </section>
 
-                  <form
-                    onSubmit={handleGrantAdmin}
-                    className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-4"
-                  >
+                  <form onSubmit={handleGrantAdmin} className={SECTION_CARD}>
                     <div className="flex items-center gap-2">
-                      <UserPlus className="w-4 h-4 text-[#BF0A30]" />
-                      <h2 className="text-sm font-bold text-[#002868]">
-                        Authorize Additional Admin
+                      <UserPlus className="w-4 h-4 text-slate-700" />
+                      <h2 className="text-sm font-bold text-slate-950">
+                        Authorize additional admin
                       </h2>
                     </div>
-                    <p className="text-xs text-slate-600">
+                    <p className="text-xs text-slate-600 leading-relaxed">
                       Signed in as{' '}
-                      <span className="font-['JetBrains_Mono',monospace] font-semibold text-[#002868]">
-                        {user?.email}
-                      </span>
-                      . Enter the email of an existing registered user to grant customization access.
+                      <span className="font-mono font-medium text-slate-900">{user?.email}</span>.
+                      Enter the email of an existing registered account to grant admin permissions.
                     </p>
                     <div className="flex flex-col sm:flex-row gap-2.5">
                       <input
@@ -2275,15 +2560,15 @@ export function AdminPanelDrawer({
                         required
                         value={newAdminEmail}
                         onChange={(e) => setNewAdminEmail(e.target.value)}
-                        placeholder="user@example.com"
+                        placeholder="colleague@example.com"
                         className={`${INPUT_CLASS} flex-1`}
                       />
                       <button
                         type="submit"
                         disabled={saving}
-                        className="px-5 py-2 bg-[#002868] hover:bg-[#BF0A30] text-white text-xs font-bold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                        className="px-5 py-2.5 bg-slate-900 hover:bg-brand-blue text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
                       >
-                        Grant Access
+                        Grant access
                       </button>
                     </div>
                   </form>
@@ -2298,10 +2583,10 @@ export function AdminPanelDrawer({
       <EditorSlideOver
         open={faqEditorOpen}
         title={faqDraft.id ? 'Edit FAQ' : 'New FAQ'}
-        subtitle="Answer common visitor questions"
+        subtitle="Published on the homepage and inside FAQPage structured data"
         onClose={() => setFaqEditorOpen(false)}
         onSubmit={handleSaveFaq}
-        submitLabel={faqDraft.id ? 'Save Changes' : 'Add FAQ'}
+        submitLabel={faqDraft.id ? 'Save changes' : 'Add FAQ'}
         saving={saving}
       >
         <div>
@@ -2324,30 +2609,30 @@ export function AdminPanelDrawer({
             maxLength={BLUEPRINT_LIMITS.faqAnswerMax}
             value={faqDraft.answer}
             onChange={(e) => setFaqDraft({ ...faqDraft, answer: e.target.value })}
-            placeholder="Clear explanation for visitors..."
+            placeholder="Clear, accurate answer for visitors..."
             className={INPUT_CLASS}
           />
         </div>
-        <div className="grid grid-cols-2 gap-3 items-end">
+        <div className="grid grid-cols-2 gap-4 items-end">
           <div>
-            <label className={LABEL_CLASS}>Sort Order</label>
+            <label className={LABEL_CLASS}>Sort order</label>
             <input
               type="number"
               min={0}
               max={10000}
               value={faqDraft.sortOrder}
               onChange={(e) => setFaqDraft({ ...faqDraft, sortOrder: Number(e.target.value) })}
-              className={`${INPUT_CLASS} font-['JetBrains_Mono',monospace] tabular-nums`}
+              className={`${INPUT_CLASS} font-mono tabular-nums`}
             />
           </div>
-          <label className="flex items-center gap-2 pb-2 text-xs font-semibold text-slate-800 cursor-pointer">
+          <label className="flex items-center gap-2 pb-2.5 text-xs font-semibold text-slate-800 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={faqDraft.active}
               onChange={(e) => setFaqDraft({ ...faqDraft, active: e.target.checked })}
-              className="rounded border-slate-300 accent-[#002868]"
+              className="w-4 h-4 rounded border-slate-300 accent-brand-blue"
             />
-            <span>Active</span>
+            <span>Visible on site</span>
           </label>
         </div>
       </EditorSlideOver>

@@ -14,10 +14,13 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  BLUEPRINT_LIMITS,
   buildOfferAltText,
   buildOfferFaqs,
   buildOfferStepItems,
+  extractOfferKeywords,
   getCategorySlug,
+  splitLandingHeadline,
   type OfferCategoryInfo,
   type OfferItem,
   type SiteConfig,
@@ -88,7 +91,7 @@ export function OfferDetailPage({
       return;
     }
     const handleScroll = () => {
-      setShowMobileSticky(window.scrollY > 460);
+      setShowMobileSticky(window.scrollY > 480);
     };
     handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
@@ -107,10 +110,20 @@ export function OfferDetailPage({
     [brandName, offer],
   );
 
-  if (!offer) {
+  const headlineData = useMemo(
+    () => (offer ? splitLandingHeadline(offer) : null),
+    [offer],
+  );
+
+  const relatedTopics = useMemo(
+    () => (offer ? extractOfferKeywords(offer, 8) : []),
+    [offer],
+  );
+
+  if (!offer || !headlineData) {
     return (
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 py-16 space-y-14">
-        <div className="bg-white rounded-2xl p-8 sm:p-12 border border-slate-200 text-center space-y-6">
+      <section className="max-w-5xl mx-auto px-4 sm:px-6 py-16 sm:py-24 space-y-14">
+        <div className="bg-white rounded-2xl p-8 sm:p-14 border border-slate-200 text-center space-y-6">
           <div className="w-12 h-12 rounded-xl bg-slate-100 text-brand-blue flex items-center justify-center mx-auto">
             <Gift className="w-6 h-6" aria-hidden="true" />
           </div>
@@ -185,7 +198,7 @@ export function OfferDetailPage({
                       <div className="space-y-1.5">
                         <p className="text-xs text-slate-500">
                           {item.brand} <span aria-hidden="true">·</span>{' '}
-                          <span className="font-semibold text-brand-red tabular-nums">
+                          <span className="font-semibold text-brand-red tabular-nums font-mono">
                             {item.amount}
                           </span>
                         </p>
@@ -217,12 +230,16 @@ export function OfferDetailPage({
   const altText = buildOfferAltText(offer);
   const formattedDate = formatVerifiedDate(offer.lastVerifiedAt);
   const primaryCtaLabel = offer.buttonText?.trim() || `Claim ${offer.amount} Offer`;
+  const accentHex = BLUEPRINT_LIMITS.hexColorRegex.test(offer.color) ? offer.color : '#002868';
   const hasExtendedDetails = Boolean(
     offer.details && offer.details.trim() !== (offer.desc || '').trim(),
   );
   const eligibilityText =
     offer.eligibility?.trim() ||
     'Open to legal residents of the 50 United States and Washington, DC aged 18 or older with a valid email address.';
+  const progressPct =
+    stepItems.length > 0 ? Math.round((checkedSteps.length / stepItems.length) * 100) : 0;
+  const allStepsChecked = stepItems.length > 0 && checkedSteps.length === stepItems.length;
 
   const toggleStep = (idx: number) => {
     setCheckedSteps((prev) =>
@@ -252,37 +269,22 @@ export function OfferDetailPage({
         });
         return;
       } catch {
-        // Fallback to copy if user dismisses or share fails
+        // Fallback to copy if share is dismissed
       }
     }
     await handleCopyUrl();
   };
 
-  const jumpLinks = [
-    { href: '#overview', label: 'Overview' },
-    { href: '#how-it-works', label: 'How to Claim' },
-    { href: '#eligibility', label: 'Eligibility' },
-    { href: '#offer-facts', label: 'Program Summary' },
-    { href: '#faq', label: 'FAQ' },
-    ...(relatedOffers.length > 0 ? [{ href: '#related-offers', label: 'Related Offers' }] : []),
-  ];
-
-  const summaryRows: Array<{ label: string; value: string; href?: string }> = [
+  const summaryRows: Array<{ label: string; value: string; href?: string; highlight?: boolean }> = [
     { label: 'Program Name', value: offer.name },
     { label: 'Featured Brand', value: offer.brand },
-    { label: 'Stated Reward Value', value: offer.amount },
-    {
-      label: 'Participation Fee',
-      value: '$0 to start (sponsor verification steps required)',
-    },
+    { label: 'Stated Reward Value', value: offer.amount, highlight: true },
+    { label: 'Participation Fee', value: '$0 to start (sponsor verification steps required)' },
     { label: 'Category', value: offer.category, href: categoryPath },
     { label: 'Eligible Region', value: 'United States (50 States & DC)' },
     { label: 'Minimum Age', value: '18 years or older' },
     { label: 'Destination Portal', value: 'External HTTPS Partner Page' },
-    {
-      label: 'Verified Source',
-      value: offer.verifiedSource || 'Partner Promotional Portal',
-    },
+    { label: 'Verified Source', value: offer.verifiedSource || 'Partner Promotional Portal' },
     { label: 'Last Editorial Check', value: formattedDate },
     {
       label: 'Reviewed By',
@@ -292,16 +294,21 @@ export function OfferDetailPage({
   ];
 
   return (
-    <div className="bg-[#F8FAFC] text-slate-900 pb-20 lg:pb-20">
+    <div className="bg-[#F8FAFC] text-slate-900 pb-20">
       <article itemScope itemType="https://schema.org/WebPage">
-        {/* Full-Width Standalone Landing Hero */}
-        <div className="bg-white border-b border-slate-200">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-10 sm:pt-7 sm:pb-14 space-y-6 sm:space-y-8">
-            {/* Breadcrumb & Quiet Utility Row */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        {/* STANDALONE LANDING HERO */}
+        <section
+          className="relative bg-white border-b border-slate-200 overflow-hidden"
+          style={{
+            backgroundImage: `radial-gradient(65% 75% at 100% 0%, ${accentHex}0D 0%, transparent 70%)`,
+          }}
+        >
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-12 sm:pt-7 sm:pb-16 space-y-8 sm:space-y-11">
+            {/* Quiet Breadcrumb & Utility Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
               <nav
                 aria-label="Breadcrumb"
-                className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 min-w-0"
+                className="flex items-center gap-1.5 text-xs text-slate-500 min-w-0"
               >
                 <a
                   href="/"
@@ -325,7 +332,7 @@ export function OfferDetailPage({
                   {offer.category}
                 </a>
                 <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" aria-hidden="true" />
-                <span className="text-slate-900 font-medium truncate max-w-[200px] sm:max-w-xs">
+                <span className="text-slate-900 font-medium truncate max-w-[180px] sm:max-w-sm">
                   {offer.name}
                 </span>
               </nav>
@@ -350,7 +357,7 @@ export function OfferDetailPage({
                   {copied ? (
                     <>
                       <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-                      <span className="text-emerald-700">Copied</span>
+                      <span className="text-emerald-700">Link copied</span>
                     </>
                   ) : (
                     <>
@@ -363,7 +370,7 @@ export function OfferDetailPage({
                   <button
                     type="button"
                     onClick={() => onEditOffer(offer.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-brand-blue text-white rounded-lg text-xs font-semibold hover:bg-brand-red transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-brand-blue transition-colors whitespace-nowrap"
                   >
                     <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Edit offer</span>
@@ -372,73 +379,101 @@ export function OfferDetailPage({
               </div>
             </div>
 
-            {/* 2-Column Hero Split (items-stretch for balanced desktop frame) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+            {/* 2-Column Editorial Hero Split */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
               <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-                {/* Unboxed metadata kicker — zero pill clutter */}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500">
+                {/* Clean Unboxed Kicker Line (zero pill enclosures) */}
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] font-medium text-slate-500">
+                  <span className="text-brand-blue font-semibold">{offer.brand}</span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
                   <a
                     href={categoryPath}
                     onClick={(e) => {
                       e.preventDefault();
                       onNavigatePath(categoryPath);
                     }}
-                    className="text-brand-blue font-semibold hover:underline"
+                    className="hover:text-brand-blue transition-colors"
                   >
                     {offer.category}
                   </a>
-                  <span aria-hidden="true">·</span>
-                  <span>By {offer.brand}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Verified {formattedDate}</span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span className="tabular-nums">Verified {formattedDate}</span>
                   {!offer.active && (
                     <>
-                      <span aria-hidden="true">·</span>
+                      <span className="text-slate-300" aria-hidden="true">·</span>
                       <span className="text-amber-700 font-semibold">Hidden draft</span>
                     </>
                   )}
                 </div>
 
-                {/* Single Clear H1 */}
-                <div className="space-y-3">
-                  <h1 className="text-[clamp(2rem,3.6vw,3.15rem)] font-extrabold text-slate-900 leading-[1.08] tracking-tight [text-wrap:balance]">
-                    {offer.name}
-                  </h1>
-                  <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
+                {/* Statement Landing-Page Display Headline */}
+                <div className="space-y-4">
+                  <div className="space-y-2.5">
+                    {!headlineData.amountAlreadyInTitle && offer.amount && (
+                      <p className="text-sm font-semibold text-brand-red font-mono tabular-nums tracking-tight">
+                        {offer.amount} Reward Opportunity
+                      </p>
+                    )}
+                    <h1
+                      itemProp="headline"
+                      className="text-[clamp(2.35rem,4.5vw,3.75rem)] font-extrabold text-slate-950 leading-[1.04] tracking-[-0.03em] [text-wrap:balance]"
+                    >
+                      {headlineData.segments.map((seg, idx) =>
+                        seg.accent ? (
+                          <span
+                            key={idx}
+                            className="text-brand-red underline decoration-brand-red/25 underline-offset-[6px] decoration-[3px]"
+                          >
+                            {seg.text}
+                          </span>
+                        ) : (
+                          <span key={idx}>{seg.text}</span>
+                        ),
+                      )}
+                    </h1>
+                  </div>
+
+                  {/* Subtle architectural rule separating headline and value proposition */}
+                  <div className="w-12 h-[3px] bg-brand-red rounded-full" aria-hidden="true" />
+
+                  <p
+                    itemProp="description"
+                    className="text-base sm:text-[1.125rem] text-slate-600 leading-[1.65] max-w-[54ch]"
+                  >
                     {offer.desc || offer.details}
                   </p>
                 </div>
 
-                {/* Clean Typographic Value Strip */}
+                {/* Clean Key Metrics Row */}
                 <div className="flex flex-wrap items-center gap-y-3 divide-x divide-slate-200 pt-1">
-                  <div className="pr-6">
+                  <div className="pr-6 sm:pr-7">
                     <div className="text-xs text-slate-500">Reward value</div>
-                    <div className="text-2xl sm:text-3xl font-extrabold text-brand-red tracking-tight tabular-nums font-mono">
+                    <div className="mt-0.5 text-2xl sm:text-[1.875rem] font-extrabold text-slate-950 tracking-tight tabular-nums font-mono leading-none">
                       {offer.amount}
                     </div>
                   </div>
-                  <div className="px-6">
-                    <div className="text-xs text-slate-500">Entry fee</div>
-                    <div className="text-lg sm:text-xl font-bold text-slate-900 tabular-nums">
+                  <div className="px-6 sm:px-7">
+                    <div className="text-xs text-slate-500">Cost to start</div>
+                    <div className="mt-0.5 text-lg sm:text-xl font-bold text-slate-900 tabular-nums leading-none">
                       $0 Free
                     </div>
                   </div>
-                  <div className="pl-6">
-                    <div className="text-xs text-slate-500">Eligibility</div>
-                    <div className="text-sm sm:text-base font-semibold text-slate-900">
+                  <div className="pl-6 sm:pl-7">
+                    <div className="text-xs text-slate-500">Audience</div>
+                    <div className="mt-0.5 text-sm sm:text-base font-semibold text-slate-900 leading-none">
                       US Residents 18+
                     </div>
                   </div>
                 </div>
 
-                {/* Single Dominant Primary CTA + Quiet Anchor */}
-                <div className="space-y-3 pt-1">
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5">
+                {/* Single Dominant Primary CTA + Quiet Secondary Anchor */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-6">
                     <a
                       href={offer.url}
                       target="_blank"
                       rel="noopener noreferrer sponsored"
-                      className="inline-flex items-center justify-center gap-2.5 py-4 px-7 bg-brand-red text-white rounded-xl font-bold text-base hover:bg-[#9E0827] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-red min-h-[52px]"
+                      className="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-brand-red text-white rounded-xl font-bold text-base hover:bg-[#9E0827] transition-all duration-150 shadow-[0_12px_26px_-12px_rgba(191,10,48,0.6)] hover:shadow-[0_14px_30px_-10px_rgba(191,10,48,0.72)] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-red min-h-[54px]"
                     >
                       <span>{primaryCtaLabel}</span>
                       <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -447,7 +482,7 @@ export function OfferDetailPage({
                       href="#how-it-works"
                       className="inline-flex items-center justify-center sm:justify-start gap-1.5 text-sm font-semibold text-slate-700 hover:text-brand-blue transition-colors py-2 whitespace-nowrap"
                     >
-                      <span>See claim steps</span>
+                      <span>See how it works</span>
                       <ArrowDown className="w-4 h-4" aria-hidden="true" />
                     </a>
                   </div>
@@ -459,7 +494,7 @@ export function OfferDetailPage({
                         e.preventDefault();
                         onNavigatePath('/disclosures#offer-disclosure');
                       }}
-                      className="underline hover:text-slate-700"
+                      className="underline decoration-slate-300 hover:text-slate-800 hover:decoration-slate-500"
                     >
                       Offer disclosure
                     </a>
@@ -467,9 +502,9 @@ export function OfferDetailPage({
                 </div>
               </div>
 
-              {/* Hero Media Column (LCP Element) */}
+              {/* Hero Showcase Visual (LCP Element) */}
               <div className="lg:col-span-6 flex">
-                <div className="relative w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 aspect-[16/9] lg:aspect-auto lg:min-h-[360px]">
+                <div className="relative w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 aspect-[16/9] lg:aspect-auto lg:min-h-[410px]">
                   {showImage ? (
                     <>
                       <img
@@ -485,39 +520,45 @@ export function OfferDetailPage({
                         className="w-full h-full object-cover block"
                       />
                       <div
-                        className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/75 via-black/30 to-transparent pointer-events-none"
+                        className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/80 via-black/35 to-transparent pointer-events-none"
                         aria-hidden="true"
                       />
-                      <div className="absolute inset-x-5 bottom-4 flex items-end justify-between gap-4 text-white text-xs">
-                        <span className="font-medium text-white/95 truncate">
-                          {offer.badgeText?.trim() || 'Editorial verified listing'}
-                        </span>
-                        <span className="font-mono font-semibold tabular-nums text-white shrink-0">
-                          {offer.brand} · {offer.amount}
+                      <div className="absolute inset-x-5 sm:inset-x-6 bottom-4 sm:bottom-5 flex items-end justify-between gap-4 text-white">
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-white/80 font-medium truncate">
+                            {offer.badgeText?.trim() || 'Editorially reviewed listing'}
+                          </div>
+                          <div className="text-sm font-semibold text-white truncate">
+                            {offer.brand} · {offer.category}
+                          </div>
+                        </div>
+                        <span className="font-mono text-base sm:text-lg font-bold tabular-nums text-white shrink-0">
+                          {offer.amount}
                         </span>
                       </div>
                     </>
                   ) : (
                     <div
-                      className="w-full h-full p-8 sm:p-10 flex flex-col justify-between text-white"
+                      className="w-full h-full p-8 sm:p-11 flex flex-col justify-between text-white"
                       style={{
-                        background: `linear-gradient(135deg, ${offer.color || '#002868'} 0%, #0F172A 100%)`,
+                        background: `linear-gradient(135deg, ${accentHex} 0%, #0F172A 100%)`,
                       }}
                     >
-                      <div className="flex items-center justify-between text-xs font-medium text-white/85">
+                      <div className="flex items-center justify-between text-xs font-medium text-white/80">
                         <span>{offer.brand}</span>
                         <span>{offer.category}</span>
                       </div>
-                      <div className="space-y-1">
-                        <div className="text-4xl sm:text-5xl font-extrabold tracking-tight tabular-nums font-mono">
+                      <div className="space-y-2">
+                        <div className="text-5xl sm:text-6xl font-extrabold tracking-tight tabular-nums font-mono">
                           {offer.amount}
                         </div>
-                        <div className="text-sm sm:text-base text-white/90 font-medium">
+                        <div className="text-base sm:text-lg text-white/90 font-semibold max-w-md [text-wrap:balance]">
                           {offer.name}
                         </div>
                       </div>
-                      <div className="text-xs text-white/75">
-                        {offer.badgeText?.trim() || 'Verified US Listing'} · {formattedDate}
+                      <div className="flex items-center justify-between text-xs text-white/75 pt-4 border-t border-white/15">
+                        <span>{offer.badgeText?.trim() || 'Verified US Offer'}</span>
+                        <span className="tabular-nums">Checked {formattedDate}</span>
                       </div>
                     </div>
                   )}
@@ -525,151 +566,144 @@ export function OfferDetailPage({
               </div>
             </div>
 
-            {/* Full-Width 4-Column Quick Facts Strip */}
-            <dl className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-2xl bg-slate-50/70 divide-x divide-y lg:divide-y-0 divide-slate-200 overflow-hidden">
-              <div className="p-4 sm:p-5">
+            {/* Full-Width 4-Column Proof & Quick Facts Row */}
+            <dl className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-2xl bg-[#F8FAFC] divide-x divide-y lg:divide-y-0 divide-slate-200 overflow-hidden">
+              <div className="px-5 py-4 sm:px-6 sm:py-5">
                 <dt className="text-xs text-slate-500">Program value</dt>
-                <dd className="mt-1 text-base sm:text-lg font-bold text-slate-900 tabular-nums font-mono">
+                <dd className="mt-1 text-base sm:text-lg font-bold text-slate-950 tabular-nums font-mono">
                   {offer.amount}
                 </dd>
               </div>
-              <div className="p-4 sm:p-5">
+              <div className="px-5 py-4 sm:px-6 sm:py-5">
                 <dt className="text-xs text-slate-500">Featured brand</dt>
-                <dd className="mt-1 text-base sm:text-lg font-bold text-slate-900 truncate">
+                <dd className="mt-1 text-base sm:text-lg font-bold text-slate-950 truncate">
                   {offer.brand}
                 </dd>
               </div>
-              <div className="p-4 sm:p-5">
-                <dt className="text-xs text-slate-500">Status</dt>
+              <div className="px-5 py-4 sm:px-6 sm:py-5">
+                <dt className="text-xs text-slate-500">Editorial status</dt>
                 <dd className="mt-1 text-sm sm:text-base font-semibold text-emerald-800 inline-flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{offer.active ? 'Active & Checked' : 'Archived'}</span>
+                  <span>{offer.active ? 'Active & Verified' : 'Archived Draft'}</span>
                 </dd>
               </div>
-              <div className="p-4 sm:p-5">
-                <dt className="text-xs text-slate-500">Last verified</dt>
-                <dd className="mt-1 text-sm sm:text-base font-semibold text-slate-900 tabular-nums">
+              <div className="px-5 py-4 sm:px-6 sm:py-5">
+                <dt className="text-xs text-slate-500">Last reviewed</dt>
+                <dd className="mt-1 text-sm sm:text-base font-semibold text-slate-950 tabular-nums">
                   {formattedDate}
                 </dd>
               </div>
             </dl>
           </div>
-        </div>
+        </section>
 
-        {/* Inline On-Page Section Navigation (Table of Contents for UX & Sitelinks) */}
-        <div className="bg-white/80 border-b border-slate-200">
-          <nav
-            aria-label="Offer page sections"
-            className="max-w-6xl mx-auto px-4 sm:px-6 overflow-x-auto"
-          >
-            <ul className="flex items-center gap-6 py-3.5 text-sm font-medium text-slate-600 min-w-max">
-              {jumpLinks.map((link) => (
-                <li key={link.href}>
-                  <a
-                    href={link.href}
-                    className="hover:text-brand-blue transition-colors whitespace-nowrap py-1 border-b-2 border-transparent hover:border-brand-blue"
-                  >
-                    {link.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </div>
-
-        {/* Main 2-Column Landing Body */}
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-12">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+        {/* MAIN 2-COLUMN LANDING FLOW */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 sm:pt-16 pb-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
             {/* Primary Editorial Column */}
-            <div className="lg:col-span-8 space-y-12">
-              {/* 1. Overview */}
-              <section id="overview" className="scroll-mt-24 space-y-5">
+            <div className="lg:col-span-8 space-y-14">
+              {/* 01. Offer Overview */}
+              <section id="overview" className="scroll-mt-24 space-y-6">
                 <div className="space-y-2">
-                  <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                    About the {offer.name} Offer
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Independent consumer review · Category:{' '}
-                    <a
-                      href={categoryPath}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        onNavigatePath(categoryPath);
-                      }}
-                      className="text-brand-blue hover:underline font-medium"
-                    >
-                      {offer.category}
-                    </a>
+                  <p className="text-xs font-mono font-medium text-brand-blue tabular-nums">
+                    01. Program overview
                   </p>
+                  <h2 className="text-2xl sm:text-[2rem] font-extrabold text-slate-950 tracking-tight leading-tight [text-wrap:balance]">
+                    What to know about {offer.name}
+                  </h2>
                 </div>
 
-                <div className="text-slate-700 text-base leading-relaxed space-y-4 max-w-[72ch]">
-                  <p className="whitespace-pre-line">
-                    {hasExtendedDetails ? offer.details : offer.desc}
-                  </p>
+                <div className="text-slate-700 text-base leading-[1.7] space-y-4 max-w-[68ch]">
+                  {hasExtendedDetails ? (
+                    <>
+                      <p className="font-medium text-slate-900">{offer.desc}</p>
+                      <p className="whitespace-pre-line">{offer.details}</p>
+                    </>
+                  ) : (
+                    <p className="whitespace-pre-line">{offer.desc}</p>
+                  )}
                   <p className="text-slate-600 text-[15px]">
-                    Listed inside our{' '}
+                    Published inside our{' '}
                     <a
                       href={categoryPath}
                       onClick={(e) => {
                         e.preventDefault();
                         onNavigatePath(categoryPath);
                       }}
-                      className="text-brand-blue font-medium underline decoration-slate-300 hover:decoration-brand-blue"
+                      className="text-brand-blue font-semibold underline decoration-slate-300 hover:decoration-brand-blue"
                     >
                       {offer.category} directory
                     </a>
-                    , this listing is reviewed against our{' '}
+                    , this listing is checked against our{' '}
                     <a
                       href="/about"
                       onClick={(e) => {
                         e.preventDefault();
                         onNavigatePath('/about');
                       }}
-                      className="text-brand-blue font-medium underline decoration-slate-300 hover:decoration-brand-blue"
+                      className="text-brand-blue font-semibold underline decoration-slate-300 hover:decoration-brand-blue"
                     >
                       editorial verification standards
                     </a>{' '}
-                    to confirm active destination access, HTTPS encryption, and disclosed US
-                    participation rules before publication.
+                    to confirm active destination access, HTTPS security, and disclosed US
+                    participation rules.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-slate-200">
-                  <div className="space-y-2">
-                    <h3 className="text-sm font-bold text-slate-900">Key Program Highlights</h3>
-                    <ul className="space-y-2 text-sm text-slate-600">
-                      <li className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pt-6 border-t border-slate-200">
+                  <div className="space-y-3">
+                    <h3 className="text-sm font-bold text-slate-950">Key program highlights</h3>
+                    <ul className="space-y-2.5 text-sm text-slate-600 leading-relaxed">
+                      <li className="flex items-start gap-2.5">
+                        <Check
+                          className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
                         <span>
-                          Stated promotional reward value of{' '}
-                          <strong className="text-slate-900 font-semibold">{offer.amount}</strong>
+                          Stated reward value of{' '}
+                          <strong className="text-slate-950 font-semibold">{offer.amount}</strong>
                         </span>
                       </li>
-                      <li className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>No sign-up fee required on {brandName} to view or open</span>
+                      <li className="flex items-start gap-2.5">
+                        <Check
+                          className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <span>No registration fee required on {brandName}</span>
                       </li>
-                      <li className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>Direct link to external HTTPS sponsor promotion portal</span>
+                      <li className="flex items-start gap-2.5">
+                        <Check
+                          className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <span>Direct link to external HTTPS partner portal</span>
                       </li>
                     </ul>
                   </div>
-                  <div className="space-y-2">
-                    <h3 className="text-sm font-bold text-slate-900">What to Keep Ready</h3>
-                    <ul className="space-y-2 text-sm text-slate-600">
-                      <li className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-brand-blue shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>An active personal email address for confirmation notices</span>
+
+                  <div className="space-y-3">
+                    <h3 className="text-sm font-bold text-slate-950">Before you begin</h3>
+                    <ul className="space-y-2.5 text-sm text-slate-600 leading-relaxed">
+                      <li className="flex items-start gap-2.5">
+                        <Check
+                          className="w-4 h-4 text-brand-blue shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <span>Active personal email address for sponsor confirmation</span>
                       </li>
-                      <li className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-brand-blue shrink-0 mt-0.5" aria-hidden="true" />
+                      <li className="flex items-start gap-2.5">
+                        <Check
+                          className="w-4 h-4 text-brand-blue shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
                         <span>Accurate US residential details (18+ verification)</span>
                       </li>
-                      <li className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-brand-blue shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>Standard browser with ad/tracking blockers paused during tracking</span>
+                      <li className="flex items-start gap-2.5">
+                        <Check
+                          className="w-4 h-4 text-brand-blue shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <span>Standard browser with VPN or ad-blockers paused</span>
                       </li>
                     </ul>
                   </div>
@@ -678,21 +712,39 @@ export function OfferDetailPage({
 
               <hr className="border-slate-200" />
 
-              {/* 2. Step-by-Step How It Works (Interactive Checklist + HowTo Schema Parity) */}
+              {/* 02. Interactive Step-by-Step Claim Guide (HowTo Schema Parity) */}
               <section id="how-it-works" className="scroll-mt-24 space-y-6">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div className="space-y-1">
-                    <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                      How to Claim {offer.name}
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                  <div className="space-y-2">
+                    <p className="text-xs font-mono font-medium text-brand-blue tabular-nums">
+                      02. Step-by-step guide
+                    </p>
+                    <h2 className="text-2xl sm:text-[2rem] font-extrabold text-slate-950 tracking-tight leading-tight [text-wrap:balance]">
+                      How to claim {offer.name}
                     </h2>
                     <p className="text-sm text-slate-600">
-                      Follow each step in order on the partner portal. Click any step to mark it
-                      reviewed.
+                      Review each step below before visiting the sponsor portal. Check off steps as
+                      you prepare.
                     </p>
                   </div>
-                  <span className="text-xs font-medium text-slate-500 tabular-nums font-mono">
+                  <div className="text-xs font-mono font-semibold text-slate-600 tabular-nums shrink-0">
                     {checkedSteps.length}/{stepItems.length} reviewed
-                  </span>
+                  </div>
+                </div>
+
+                {/* Progress Bar */}
+                <div
+                  className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden"
+                  role="progressbar"
+                  aria-valuenow={progressPct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Claim checklist progress"
+                >
+                  <div
+                    className="h-full bg-brand-blue transition-transform duration-200 origin-left"
+                    style={{ transform: `scaleX(${progressPct / 100})` }}
+                  />
                 </div>
 
                 <ol className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-200 overflow-hidden">
@@ -704,7 +756,7 @@ export function OfferDetailPage({
                         id={`step-${idx + 1}`}
                         className="p-5 sm:p-6 transition-colors hover:bg-slate-50/70"
                       >
-                        <div className="flex items-start gap-4">
+                        <div className="flex items-start gap-4 sm:gap-5">
                           <span
                             className={`text-sm font-mono font-bold tabular-nums pt-0.5 shrink-0 ${
                               isDone ? 'text-emerald-700' : 'text-brand-blue'
@@ -714,8 +766,8 @@ export function OfferDetailPage({
                           </span>
                           <div className="flex-1 min-w-0 space-y-1.5">
                             <h3
-                              className={`text-base font-bold ${
-                                isDone ? 'text-slate-500 line-through' : 'text-slate-900'
+                              className={`text-base font-bold transition-colors ${
+                                isDone ? 'text-slate-400 line-through' : 'text-slate-950'
                               }`}
                             >
                               {step.title}
@@ -742,44 +794,67 @@ export function OfferDetailPage({
                     );
                   })}
                 </ol>
+
+                {allStepsChecked && (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-5 py-4 bg-white border border-emerald-200 rounded-xl">
+                    <p className="text-sm font-medium text-emerald-900">
+                      All steps reviewed. You are ready to open the {offer.brand} promotion portal.
+                    </p>
+                    <a
+                      href={offer.url}
+                      target="_blank"
+                      rel="noopener noreferrer sponsored"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-brand-red text-white text-xs font-bold rounded-lg hover:bg-[#9E0827] transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <span>{primaryCtaLabel}</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                  </div>
+                )}
               </section>
 
               <hr className="border-slate-200" />
 
-              {/* 3. Eligibility & Official Terms */}
+              {/* 03. Eligibility & Official Terms */}
               <section id="eligibility" className="scroll-mt-24 space-y-6">
-                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                  Eligibility Requirements &amp; Rules
-                </h2>
-                <p className="text-base text-slate-700 leading-relaxed max-w-[72ch]">
+                <div className="space-y-2">
+                  <p className="text-xs font-mono font-medium text-brand-blue tabular-nums">
+                    03. Qualification rules
+                  </p>
+                  <h2 className="text-2xl sm:text-[2rem] font-extrabold text-slate-950 tracking-tight leading-tight">
+                    Eligibility requirements &amp; terms
+                  </h2>
+                </div>
+
+                <p className="text-base text-slate-700 leading-[1.7] max-w-[68ch]">
                   {eligibilityText}
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 bg-white border border-slate-200 rounded-2xl p-6">
-                  <div className="space-y-2">
-                    <h3 className="text-sm font-bold text-slate-900">Who Can Participate</h3>
-                    <ul className="space-y-1.5 text-sm text-slate-600 leading-relaxed">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 bg-white border border-slate-200 rounded-2xl p-6 sm:p-7">
+                  <div className="space-y-2.5">
+                    <h3 className="text-sm font-bold text-slate-950">Who can participate</h3>
+                    <ul className="space-y-2 text-sm text-slate-600 leading-relaxed">
                       <li>Legal residents of the 50 United States &amp; DC</li>
                       <li>Individuals aged 18 years or older</li>
                       <li>New participants for the current promotion cycle</li>
-                      <li>Users with a valid personal email address</li>
+                      <li>Users registering with a valid personal email</li>
                     </ul>
                   </div>
-                  <div className="space-y-2">
-                    <h3 className="text-sm font-bold text-slate-900">Important Conditions</h3>
-                    <ul className="space-y-1.5 text-sm text-slate-600 leading-relaxed">
+                  <div className="space-y-2.5 sm:border-l sm:border-slate-100 sm:pl-8">
+                    <h3 className="text-sm font-bold text-slate-950">Important conditions</h3>
+                    <ul className="space-y-2 text-sm text-slate-600 leading-relaxed">
                       <li>Typically limited to one claim per household</li>
                       <li>Sponsor verification &amp; activity rules apply</li>
-                      <li>Avoid VPNs or duplicate entries during registration</li>
-                      <li>Reward payout is handled directly by the sponsor</li>
+                      <li>Avoid VPNs or duplicate entries during sign-up</li>
+                      <li>Fulfillment is managed directly by the sponsor</li>
                     </ul>
                   </div>
                 </div>
 
                 {offer.terms && (
                   <div className="space-y-1.5 pt-1">
-                    <h3 className="text-sm font-bold text-slate-900">Official Terms Summary</h3>
-                    <p className="text-sm text-slate-600 leading-relaxed max-w-[72ch]">
+                    <h3 className="text-sm font-bold text-slate-950">Official terms summary</h3>
+                    <p className="text-sm text-slate-600 leading-relaxed max-w-[68ch]">
                       {offer.terms}
                     </p>
                   </div>
@@ -788,15 +863,15 @@ export function OfferDetailPage({
 
               <hr className="border-slate-200" />
 
-              {/* 4. Semantic Specification Table (Featured Snippet Optimized) */}
+              {/* 04. Program Specifications Table (Featured Snippet Optimized) */}
               <section id="offer-facts" className="scroll-mt-24 space-y-5">
-                <div className="space-y-1">
-                  <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                    {offer.brand} {offer.amount} Program Summary
-                  </h2>
-                  <p className="text-sm text-slate-600">
-                    Key listing facts verified by our editorial team.
+                <div className="space-y-2">
+                  <p className="text-xs font-mono font-medium text-brand-blue tabular-nums">
+                    04. Quick reference
                   </p>
+                  <h2 className="text-2xl sm:text-[2rem] font-extrabold text-slate-950 tracking-tight leading-tight">
+                    {offer.brand} {offer.amount} program summary
+                  </h2>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
@@ -806,11 +881,11 @@ export function OfferDetailPage({
                         <tr key={row.label} className="hover:bg-slate-50/60 transition-colors">
                           <th
                             scope="row"
-                            className="py-3.5 px-5 font-semibold text-slate-600 w-[40%] sm:w-[34%] align-top bg-slate-50/50"
+                            className="py-3.5 px-5 sm:px-6 font-semibold text-slate-600 w-[42%] sm:w-[34%] align-top bg-slate-50/60"
                           >
                             {row.label}
                           </th>
-                          <td className="py-3.5 px-5 text-slate-900 align-top tabular-nums">
+                          <td className="py-3.5 px-5 sm:px-6 text-slate-900 align-top tabular-nums">
                             {row.href ? (
                               <a
                                 href={row.href}
@@ -818,16 +893,14 @@ export function OfferDetailPage({
                                   e.preventDefault();
                                   onNavigatePath(row.href!);
                                 }}
-                                className="text-brand-blue font-medium hover:underline"
+                                className="text-brand-blue font-semibold hover:underline"
                               >
                                 {row.value}
                               </a>
                             ) : (
                               <span
                                 className={
-                                  row.label === 'Stated Reward Value'
-                                    ? 'font-bold text-brand-red font-mono'
-                                    : ''
+                                  row.highlight ? 'font-bold text-brand-red font-mono' : ''
                                 }
                               >
                                 {row.value}
@@ -843,15 +916,15 @@ export function OfferDetailPage({
 
               <hr className="border-slate-200" />
 
-              {/* 5. Offer-Specific FAQs (1:1 Parity with FAQPage JSON-LD) */}
+              {/* 05. Offer-Specific FAQs (1:1 Parity with FAQPage JSON-LD) */}
               <section id="faq" className="scroll-mt-24 space-y-5 cv-auto">
-                <div className="space-y-1">
-                  <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                    Frequently Asked Questions
-                  </h2>
-                  <p className="text-sm text-slate-600">
-                    Common questions about claiming and verifying the {offer.name} offer.
+                <div className="space-y-2">
+                  <p className="text-xs font-mono font-medium text-brand-blue tabular-nums">
+                    05. Common questions
                   </p>
+                  <h2 className="text-2xl sm:text-[2rem] font-extrabold text-slate-950 tracking-tight leading-tight">
+                    Frequently asked questions
+                  </h2>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-200 overflow-hidden">
@@ -864,7 +937,7 @@ export function OfferDetailPage({
                             type="button"
                             onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                             aria-expanded={isOpen}
-                            className="w-full flex items-center justify-between gap-4 px-5 sm:px-6 py-4 sm:py-5 text-left text-[15px] sm:text-base font-semibold text-slate-900 hover:bg-slate-50/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue"
+                            className="w-full flex items-center justify-between gap-4 px-5 sm:px-6 py-4 sm:py-5 text-left text-[15px] sm:text-base font-semibold text-slate-950 hover:bg-slate-50/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue"
                           >
                             <span>{faq.question}</span>
                             <ChevronDown
@@ -876,7 +949,7 @@ export function OfferDetailPage({
                           </button>
                         </h3>
                         {isOpen && (
-                          <div className="px-5 sm:px-6 pb-5 text-sm text-slate-600 leading-relaxed max-w-[70ch]">
+                          <div className="px-5 sm:px-6 pb-5 text-sm text-slate-600 leading-relaxed max-w-[68ch]">
                             {faq.answer}
                           </div>
                         )}
@@ -886,16 +959,16 @@ export function OfferDetailPage({
                 </div>
               </section>
 
-              {/* 6. Editorial Verification & Disclosure (E-E-A-T) */}
+              {/* Editorial Verification & Related Search Topics (E-E-A-T) */}
               <section
                 id="editorial-verification"
-                className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 space-y-4"
+                className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-base font-bold text-slate-900">
-                    Editorial Verification &amp; Disclosures
+                  <h2 className="text-base font-bold text-slate-950">
+                    Editorial verification &amp; disclosures
                   </h2>
-                  <span className="text-xs text-slate-500 tabular-nums">
+                  <span className="text-xs text-slate-500 font-mono tabular-nums">
                     Checked {formattedDate}
                   </span>
                 </div>
@@ -908,11 +981,27 @@ export function OfferDetailPage({
                   {siteConfig.editorialNote}
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  <strong>Source:</strong> {offer.verifiedSource || 'Partner Promotional Portal'}.{' '}
-                  {brandName} is an independent directory and may receive compensation when visitors
-                  participate via outbound links. All trademarks belong to their respective owners.
+                  <strong className="text-slate-700">Source:</strong>{' '}
+                  {offer.verifiedSource || 'Partner Promotional Portal'}. {brandName} is an
+                  independent directory and may receive compensation when visitors participate via
+                  outbound links. All trademarks belong to their respective owners.
                 </p>
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 border-t border-slate-100 text-xs font-semibold text-brand-blue">
+                {relatedTopics.length > 0 && (
+                  <p className="text-xs text-slate-500 leading-relaxed pt-3 border-t border-slate-100">
+                    <span className="font-semibold text-slate-700">Related topics: </span>
+                    {relatedTopics.map((topic, i) => (
+                      <span key={topic}>
+                        {i > 0 && (
+                          <span className="mx-1.5 text-slate-300" aria-hidden="true">
+                            ·
+                          </span>
+                        )}
+                        <span>{topic}</span>
+                      </span>
+                    ))}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-3 border-t border-slate-100 text-xs font-semibold text-brand-blue">
                   <a
                     href="/about"
                     onClick={(e) => {
@@ -959,7 +1048,7 @@ export function OfferDetailPage({
                       e.preventDefault();
                       onNavigatePath('/contact');
                     }}
-                    className="hover:underline text-slate-700 hover:text-brand-red"
+                    className="hover:underline text-slate-600 hover:text-brand-red"
                   >
                     Report expired link
                   </a>
@@ -970,14 +1059,16 @@ export function OfferDetailPage({
             {/* Sticky Desktop Action Sidebar */}
             <aside className="lg:col-span-4 hidden lg:block sticky top-24 space-y-6">
               <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <p className="text-xs text-slate-500">
                     {offer.brand} <span aria-hidden="true">·</span> {offer.category}
                   </p>
-                  <div className="text-3xl font-extrabold text-brand-red tracking-tight tabular-nums font-mono">
+                  <div className="text-3xl font-extrabold text-slate-950 tracking-tight tabular-nums font-mono">
                     {offer.amount}
                   </div>
-                  <p className="text-sm font-semibold text-slate-900">{offer.name}</p>
+                  <p className="text-sm font-semibold text-slate-800 leading-snug [text-wrap:balance]">
+                    {offer.name}
+                  </p>
                 </div>
 
                 <dl className="divide-y divide-slate-100 text-xs border-y border-slate-100">
@@ -1038,14 +1129,14 @@ export function OfferDetailPage({
                 </div>
 
                 <p className="text-[11px] text-slate-500 leading-relaxed text-center">
-                  Sponsored external listing.{' '}
+                  Sponsored external listing ·{' '}
                   <a
                     href="/disclosures"
                     onClick={(e) => {
                       e.preventDefault();
                       onNavigatePath('/disclosures');
                     }}
-                    className="underline hover:text-slate-700"
+                    className="underline hover:text-slate-800"
                   >
                     Disclosures
                   </a>{' '}
@@ -1056,7 +1147,7 @@ export function OfferDetailPage({
                       e.preventDefault();
                       onNavigatePath('/contact');
                     }}
-                    className="underline hover:text-slate-700"
+                    className="underline hover:text-slate-800"
                   >
                     Report issue
                   </a>
@@ -1065,7 +1156,7 @@ export function OfferDetailPage({
 
               {categories.length > 0 && (
                 <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
-                  <h2 className="text-sm font-bold text-slate-900">Browse US Categories</h2>
+                  <h2 className="text-sm font-bold text-slate-950">Browse US categories</h2>
                   <ul className="divide-y divide-slate-100 text-sm">
                     {categories.map((cat) => {
                       const path = `/category/${encodeURIComponent(cat.slug)}`;
@@ -1096,29 +1187,34 @@ export function OfferDetailPage({
             </aside>
           </div>
 
-          {/* Closing Conversion Band */}
-          <section className="mt-14 bg-brand-blue text-white rounded-2xl p-7 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-xl">
-              <p className="text-xs font-medium text-white/75 tracking-wide">
-                Ready to check eligibility · {offer.brand} · US Residents 18+
+          {/* Closing High-Contrast Conversion Band */}
+          <section className="mt-16 bg-slate-950 text-white rounded-2xl p-8 sm:p-12 flex flex-col md:flex-row md:items-center justify-between gap-8 border border-slate-800">
+            <div className="space-y-3 max-w-xl">
+              <p className="text-xs font-medium text-slate-400 tracking-wide">
+                {offer.brand} · {offer.amount} Reward · US Residents 18+
               </p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight [text-wrap:balance]">
-                Continue to the {offer.name} ({offer.amount}) Portal
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight [text-wrap:balance]">
+                Ready to check eligibility for {offer.name}?
               </h2>
-              <p className="text-sm text-white/80 leading-relaxed">
-                You will be redirected to the external sponsor page to confirm your email and review
-                the official qualification terms.
+              <p className="text-sm text-slate-300 leading-relaxed">
+                Continue directly to the external HTTPS sponsor page to confirm your email and
+                review official qualification requirements.
               </p>
             </div>
-            <a
-              href={offer.url}
-              target="_blank"
-              rel="noopener noreferrer sponsored"
-              className="inline-flex items-center justify-center gap-2.5 py-4 px-7 bg-brand-red text-white rounded-xl font-bold text-sm sm:text-base hover:bg-[#9E0827] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-blue focus-visible:ring-white"
-            >
-              <span>{primaryCtaLabel}</span>
-              <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
-            </a>
+            <div className="flex flex-col items-stretch sm:items-end gap-2 shrink-0">
+              <a
+                href={offer.url}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                className="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-brand-red text-white rounded-xl font-bold text-sm sm:text-base hover:bg-[#9E0827] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 focus-visible:ring-white"
+              >
+                <span>{primaryCtaLabel}</span>
+                <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </a>
+              <span className="text-[11px] text-slate-400 text-center sm:text-right">
+                Free to open · Sponsored partner link
+              </span>
+            </div>
           </section>
         </div>
       </article>
@@ -1131,8 +1227,8 @@ export function OfferDetailPage({
         >
           <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
             <div className="space-y-1">
-              <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-                More Verified {offer.category} &amp; US Offers
+              <h2 className="text-2xl font-extrabold text-slate-950 tracking-tight">
+                More verified {offer.category} &amp; US offers
               </h2>
               <p className="text-sm text-slate-600">
                 Compare similar reviewed reward programs available to US residents.
@@ -1181,7 +1277,7 @@ export function OfferDetailPage({
                           {item.amount}
                         </span>
                       </p>
-                      <h3 className="text-base font-bold text-slate-900 group-hover:text-brand-blue transition-colors">
+                      <h3 className="text-base font-bold text-slate-950 group-hover:text-brand-blue transition-colors">
                         {item.name}
                       </h3>
                       <p className="text-slate-600 text-sm line-clamp-2 leading-relaxed">
@@ -1189,7 +1285,7 @@ export function OfferDetailPage({
                       </p>
                     </div>
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-brand-blue">
-                      <span>Read steps &amp; rules</span>
+                      <span>Open offer page</span>
                       <ArrowRight
                         className="w-3.5 h-3.5 text-brand-red group-hover:translate-x-0.5 transition-transform"
                         aria-hidden="true"
@@ -1203,7 +1299,7 @@ export function OfferDetailPage({
         </section>
       )}
 
-      {/* Compact Sticky Mobile CTA Bar (<= 56px height, appears only after scrolling past hero) */}
+      {/* Compact Sticky Mobile CTA Bar (56px height, appears only after scrolling past hero) */}
       <div
         className={`lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 flex items-center justify-between gap-3 transition-transform duration-200 ${
           showMobileSticky ? 'translate-y-0' : 'translate-y-full pointer-events-none'
@@ -1211,10 +1307,10 @@ export function OfferDetailPage({
         aria-hidden={!showMobileSticky}
       >
         <div className="min-w-0">
-          <div className="text-sm font-bold text-brand-red leading-tight tabular-nums font-mono">
+          <div className="text-sm font-bold text-slate-950 leading-tight tabular-nums font-mono">
             {offer.amount}
           </div>
-          <div className="text-xs font-medium text-slate-700 truncate">{offer.name}</div>
+          <div className="text-xs font-medium text-slate-600 truncate">{offer.name}</div>
         </div>
         <a
           href={offer.url}

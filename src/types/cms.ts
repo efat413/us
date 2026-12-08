@@ -11,7 +11,7 @@ export const BLUEPRINT_LIMITS = {
   topBannerBadgeMax: 40,
   bannerAnnouncementsMaxItems: 10,
   bannerAnnouncementMaxLen: 160,
-  heroEyebrowMax: 60,
+  heroEyebrowMax: 120,
   heroTitleMax: 80,
   heroSubtitleMax: 320,
   heroCtaLabelMax: 40,
@@ -283,7 +283,7 @@ export function sanitizeSiteConfig(input: SiteConfig): SiteConfig {
     topBannerPrefix: clampStr(input.topBannerPrefix, BLUEPRINT_LIMITS.topBannerPrefixMax, 'LIVE'),
     topBannerBadge: clampStr(input.topBannerBadge, BLUEPRINT_LIMITS.topBannerBadgeMax, 'US ONLY'),
     bannerAnnouncements: announcements,
-    heroEyebrow: clampStr(input.heroEyebrow, BLUEPRINT_LIMITS.heroEyebrowMax, 'US Rewards Directory 2026'),
+    heroEyebrow: (input.heroEyebrow ?? '').trim().slice(0, BLUEPRINT_LIMITS.heroEyebrowMax),
     heroTitleLine1: clampStr(input.heroTitleLine1, BLUEPRINT_LIMITS.heroTitleMax, 'Discover Verified'),
     heroTitleLine2: clampStr(input.heroTitleLine2, BLUEPRINT_LIMITS.heroTitleMax, 'US Rewards & Funds'),
     heroSubtitle: clampStr(
@@ -604,58 +604,305 @@ export function buildStaticPageTitle(
   return candidates[page][candidates[page].length - 1].slice(0, 60).trim();
 }
 
+const SEO_STOPWORDS = new Set([
+  'a', 'an', 'the', 'and', 'or', 'but', 'for', 'nor', 'on', 'at', 'to', 'from', 'by', 'with',
+  'in', 'of', 'as', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'it', 'its', 'this',
+  'that', 'these', 'those', 'you', 'your', 'yours', 'we', 'our', 'ours', 'they', 'their',
+  'can', 'could', 'will', 'would', 'should', 'shall', 'just', 'now', 'more', 'most', 'all',
+  'any', 'each', 'every', 'into', 'onto', 'over', 'under', 'via', 'per', 'may', 'might',
+  'must', 'also', 'only', 'when', 'how', 'who', 'whom', 'what', 'which', 'where', 'why',
+  'about', 'after', 'before', 'between', 'during', 'through', 'not', 'no', 'yes', 'have',
+  'has', 'had', 'do', 'does', 'did', 'using', 'use', 'used', 'there', 'here', 'then', 'than',
+  'such', 'some', 'very', 'well', 'up', 'out', 'off', 'own', 'same', 'so', 'too', 'if',
+]);
+
+function trimAtWordBoundary(text: string, maxLen: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  const sliced = clean.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const cut = lastSpace >= Math.floor(maxLen * 0.55) ? sliced.slice(0, lastSpace) : sliced;
+  return cut.replace(/[\s,.:;|–—-]+$/, '').trim();
+}
+
+export function extractOfferKeywords(
+  offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'category' | 'desc'> & {
+    metaDescription?: string;
+    details?: string;
+  },
+  maxKeywords = 14,
+): string[] {
+  const seen = new Set<string>();
+  const results: string[] = [];
+
+  const pushPhrase = (raw: string) => {
+    const cleaned = raw.replace(/\s+/g, ' ').replace(/^[\s,.:;|–—\-/()]+|[\s,.:;|–—\-/()]+$/g, '').trim();
+    if (!cleaned || cleaned.length < 3 || cleaned.length > 72) return;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key) || SEO_STOPWORDS.has(key)) return;
+    seen.add(key);
+    results.push(cleaned);
+  };
+
+  const name = (offer.name || '').replace(/\s+/g, ' ').trim();
+  const brand = (offer.brand || '').replace(/\s+/g, ' ').trim();
+  const amount = (offer.amount || '').replace(/\s+/g, ' ').trim();
+  const category = (offer.category || '').replace(/\s+/g, ' ').trim();
+  const desc = (offer.desc || '').replace(/\s+/g, ' ').trim();
+  const metaDesc = (offer.metaDescription || '').replace(/\s+/g, ' ').trim();
+  const details = (offer.details || '').replace(/\s+/g, ' ').trim().slice(0, 320);
+
+  // 1. Exact admin headline & high-intent search queries first
+  if (name) {
+    pushPhrase(name);
+    if (!/\b(us|usa|united states)\b/i.test(name) && name.length <= 55) {
+      pushPhrase(`${name} USA`);
+    }
+    if (!/^(how to|claim|get)\b/i.test(name) && name.length <= 50) {
+      pushPhrase(`claim ${name}`);
+    }
+  }
+  if (brand && amount && amount.toLowerCase() !== 'varies') {
+    pushPhrase(`${brand} ${amount} offer`);
+  }
+  if (brand && category) {
+    pushPhrase(`${brand} ${category}`);
+  }
+  if (brand) pushPhrase(brand);
+  if (category) pushPhrase(`${category} USA`);
+
+  // 2. Concise natural clauses & bigrams mined directly from headline + description
+  const clauseSources = [desc, metaDesc].filter(Boolean);
+  for (const src of clauseSources) {
+    const clauses = src
+      .split(/[.!?;|•·\n]+/)
+      .map((c) => c.trim())
+      .filter(Boolean);
+    for (const clause of clauses) {
+      const words = clause.split(/\s+/).filter(Boolean);
+      if (words.length >= 2 && words.length <= 6 && clause.length <= 54) {
+        pushPhrase(clause);
+      }
+      if (results.length >= maxKeywords) return results.slice(0, maxKeywords);
+    }
+  }
+
+  const tokenize = (input: string): string[] => {
+    const matches = input.match(/\$[\d,]+(?:\.\d+)?|\d+%|[\p{L}\p{N}][\p{L}\p{N}'’+-]*/gu) || [];
+    return matches
+      .map((token) => token.replace(/^['’+-]+|['’+-]+$/g, '').trim())
+      .filter((token) => token.length >= 2);
+  };
+
+  // Extract strong 2-word phrases from headline, card description, meta description, then overview
+  for (const source of [name, desc, metaDesc, details]) {
+    if (!source) continue;
+    const tokens = tokenize(source);
+    for (let i = 0; i < tokens.length - 1; i += 1) {
+      const a = tokens[i];
+      const b = tokens[i + 1];
+      const al = a.toLowerCase();
+      const bl = b.toLowerCase();
+      if (SEO_STOPWORDS.has(al) || SEO_STOPWORDS.has(bl)) continue;
+      if (a.length < 3 && !a.startsWith('$') && !a.endsWith('%')) continue;
+      if (b.length < 3 && !b.startsWith('$') && !b.endsWith('%')) continue;
+      if (al === bl) continue;
+      pushPhrase(`${a} ${b}`);
+      if (results.length >= maxKeywords) return results.slice(0, maxKeywords);
+    }
+  }
+
+  // Fallback high-signal single keywords from headline & description
+  for (const source of [name, desc, metaDesc]) {
+    if (!source) continue;
+    for (const token of tokenize(source)) {
+      const lower = token.toLowerCase();
+      if (SEO_STOPWORDS.has(lower)) continue;
+      if (token.length < 4 && !token.startsWith('$') && !token.endsWith('%')) continue;
+      pushPhrase(token);
+      if (results.length >= maxKeywords) return results.slice(0, maxKeywords);
+    }
+  }
+
+  return results.slice(0, maxKeywords);
+}
+
+export function buildOfferKeywordString(
+  offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'category' | 'desc'> & {
+    metaDescription?: string;
+    details?: string;
+  },
+  brandName = 'Reward Radar US',
+): string {
+  const brand = (brandName || 'Reward Radar US').trim();
+  const offerTerms = extractOfferKeywords(offer, 12);
+  const combined = [
+    ...offerTerms,
+    brand,
+    'US Online Offers',
+    'Verified US Offers',
+    'Free Promotional Offers',
+    'Online Rewards USA',
+    'US Promotional Deals',
+  ];
+  const seen = new Set<string>();
+  const deduped: string[] = [];
+  for (const item of combined) {
+    const clean = item.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(clean);
+  }
+  return deduped.join(', ');
+}
+
+export interface HeadlineSegment {
+  text: string;
+  accent: boolean;
+}
+
+export function splitLandingHeadline(
+  offer: Pick<OfferItem, 'name' | 'amount'>,
+): { segments: HeadlineSegment[]; amountAlreadyInTitle: boolean } {
+  const title = (offer.name || '').trim();
+  const amount = (offer.amount || '').trim();
+  if (!title) {
+    return { segments: [{ text: 'Verified US Offer', accent: false }], amountAlreadyInTitle: false };
+  }
+
+  // 1. Exact amount token inside headline (e.g. "$850", "$1,000", "50%")
+  if (amount && amount.toLowerCase() !== 'varies') {
+    const escaped = amount.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const amountRegex = new RegExp(`(${escaped})`, 'i');
+    const match = title.match(amountRegex);
+    if (match && typeof match.index === 'number') {
+      const before = title.slice(0, match.index);
+      const hit = match[0];
+      const after = title.slice(match.index + hit.length);
+      const segments: HeadlineSegment[] = [];
+      if (before) segments.push({ text: before, accent: false });
+      segments.push({ text: hit, accent: true });
+      if (after) segments.push({ text: after, accent: false });
+      return { segments, amountAlreadyInTitle: true };
+    }
+  }
+
+  // 2. Any currency/percentage token written inside a custom landing headline
+  const valueMatch = title.match(/(\$[\d,]+(?:\.\d+)?(?:\s*[kKmM])?|\b\d+%)/);
+  if (valueMatch && typeof valueMatch.index === 'number') {
+    const before = title.slice(0, valueMatch.index);
+    const hit = valueMatch[0];
+    const after = title.slice(valueMatch.index + hit.length);
+    const segments: HeadlineSegment[] = [];
+    if (before) segments.push({ text: before, accent: false });
+    segments.push({ text: hit, accent: true });
+    if (after) segments.push({ text: after, accent: false });
+    return {
+      segments,
+      amountAlreadyInTitle: Boolean(amount && title.toLowerCase().includes(amount.toLowerCase())),
+    };
+  }
+
+  // 3. Multi-word non-monetary headline: emphasize the punchy trailing word(s)
+  const words = title.split(/\s+/);
+  if (words.length >= 3) {
+    const splitAt = words.length >= 5 ? words.length - 2 : words.length - 1;
+    return {
+      segments: [
+        { text: `${words.slice(0, splitAt).join(' ')} `, accent: false },
+        { text: words.slice(splitAt).join(' '), accent: true },
+      ],
+      amountAlreadyInTitle: Boolean(amount && title.toLowerCase().includes(amount.toLowerCase())),
+    };
+  }
+
+  return {
+    segments: [{ text: title, accent: false }],
+    amountAlreadyInTitle: Boolean(amount && title.toLowerCase().includes(amount.toLowerCase())),
+  };
+}
+
 export function buildOfferMetaTitle(
   offer: Pick<OfferItem, 'name' | 'brand' | 'amount'>,
   brandName: string,
 ): string {
   const site = (brandName || 'Reward Radar US').trim();
+  const cleanName = (offer.name || 'US Reward Offer').replace(/\s+/g, ' ').trim();
+  const cleanAmount = (offer.amount || '').trim();
   const nameHasAmount =
-    offer.amount &&
-    offer.name.toLowerCase().includes(offer.amount.toLowerCase().trim());
+    Boolean(cleanAmount) &&
+    cleanName.toLowerCase().includes(cleanAmount.toLowerCase());
   const candidates = nameHasAmount
     ? [
-        `${offer.name} – Verified US Offer | ${site}`,
-        `${offer.name} – Claim Guide & Terms | ${site}`,
-        `${offer.name} – US Offer | ${site}`,
-        `${offer.name} | ${site}`,
+        `${cleanName} – Verified US Offer | ${site}`,
+        `${cleanName} – Claim Guide & Terms | ${site}`,
+        `${cleanName} – US Offer | ${site}`,
+        `${cleanName} | ${site}`,
       ]
     : [
-        `${offer.name} (${offer.amount}) – US Offer | ${site}`,
-        `${offer.name} (${offer.amount}) | ${site}`,
-        `${offer.name} – US Offer | ${site}`,
-        `${offer.name} | ${site}`,
+        `${cleanName} (${cleanAmount}) – US Offer | ${site}`,
+        `${cleanName} (${cleanAmount}) | ${site}`,
+        `${cleanName} – US Offer | ${site}`,
+        `${cleanName} | ${site}`,
       ];
 
   const ideal = candidates.find((c) => c.length >= 50 && c.length <= 60);
   if (ideal) return ideal;
   const fitting = candidates.find((c) => c.length <= 60);
   if (fitting) return fitting;
-  const maxNameLen = Math.max(18, 57 - site.length);
-  return `${offer.name.slice(0, maxNameLen).trim()} | ${site}`.slice(0, 60).trim();
+  if (cleanName.length >= 46 && cleanName.length <= 60) {
+    return cleanName;
+  }
+  const maxNameLen = Math.max(20, 57 - site.length);
+  return `${trimAtWordBoundary(cleanName, maxNameLen)} | ${site}`.slice(0, 60).trim();
 }
 
 export function buildOfferMetaDescription(
   offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'desc' | 'metaDescription' | 'eligibility'>,
 ): string {
-  if (offer.metaDescription && offer.metaDescription.trim().length >= 120) {
+  const customMeta = (offer.metaDescription || '').replace(/\s+/g, ' ').trim();
+  if (customMeta.length >= 120) {
     return formatMetaDescription(
-      offer.metaDescription,
-      'Review steps and US 18+ eligibility on Reward Radar US.',
+      customMeta,
+      'Review claim steps and US 18+ eligibility on Reward Radar US.',
     );
   }
-  const base =
-    offer.metaDescription?.trim() ||
-    `Claim guide for ${offer.name} (${offer.amount}) by ${offer.brand}. ${offer.desc}`;
+  const cleanName = (offer.name || '').replace(/\s+/g, ' ').trim();
+  const cleanDesc = (offer.desc || '').replace(/\s+/g, ' ').trim();
+  const cleanAmount = (offer.amount || '').replace(/\s+/g, ' ').trim();
+  const descHasName =
+    Boolean(cleanName) && cleanDesc.toLowerCase().includes(cleanName.toLowerCase());
+  const nameHasAmount =
+    Boolean(cleanAmount) && cleanName.toLowerCase().includes(cleanAmount.toLowerCase());
+
+  const lead = customMeta
+    ? customMeta
+    : descHasName
+      ? cleanDesc
+      : `${cleanName}${cleanAmount && !nameHasAmount ? ` (${cleanAmount})` : ''}: ${cleanDesc}`;
+
   return formatMetaDescription(
-    base,
-    offer.eligibility || 'Check US 18+ eligibility, completion steps, and verified terms on Reward Radar US.',
+    lead,
+    offer.eligibility || 'Check US 18+ eligibility, verified steps, and terms on Reward Radar US.',
   );
 }
 
 export function buildOfferAltText(
-  offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'category'>,
+  offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'category'> & { desc?: string },
 ): string {
-  return `${offer.name} – ${offer.brand} ${offer.amount} verified US ${offer.category.toLowerCase()} offer`;
+  const cleanName = (offer.name || '').trim();
+  const cleanBrand = (offer.brand || '').trim();
+  const cleanAmount = (offer.amount || '').trim();
+  const hasBrand = cleanBrand && cleanName.toLowerCase().includes(cleanBrand.toLowerCase());
+  const hasAmount = cleanAmount && cleanName.toLowerCase().includes(cleanAmount.toLowerCase());
+  const metaParts = [
+    !hasBrand ? cleanBrand : '',
+    !hasAmount ? cleanAmount : '',
+    `verified US ${(offer.category || 'reward').toLowerCase()} offer`,
+  ].filter(Boolean);
+  return `${cleanName} – ${metaParts.join(' ')}`;
 }
 
 export interface OfferStepItem {
@@ -718,12 +965,13 @@ export function buildOfferFaqs(
   offer: Pick<
     OfferItem,
     'name' | 'brand' | 'amount' | 'eligibility' | 'terms' | 'verifiedSource' | 'lastVerifiedAt' | 'howItWorks'
-  >,
+  > & { desc?: string },
   brandName = 'Reward Radar US',
 ): OfferFaqEntry[] {
   const site = (brandName || 'Reward Radar US').trim();
   const steps = buildOfferStepItems(offer);
   const stepSummary = steps.map((s, i) => `${i + 1}) ${s.description}`).join(' ');
+  const descLead = (offer.desc || '').replace(/\s+/g, ' ').trim();
   const eligibilityText =
     offer.eligibility?.trim() ||
     'Legal residents of the 50 United States and Washington, DC who are 18 years or older with a valid email address.';
@@ -736,8 +984,8 @@ export function buildOfferFaqs(
 
   return [
     {
-      question: `How do I claim the ${offer.name} (${offer.amount}) offer?`,
-      answer: `To participate in the ${offer.name} promotion, follow these steps: ${stepSummary}`,
+      question: `What is ${offer.name} and how do I claim it?`,
+      answer: `${descLead ? `${descLead} ` : ''}To participate in the ${offer.name} (${offer.amount}) promotion, follow these steps: ${stepSummary}`,
     },
     {
       question: `Who is eligible for the ${offer.name} promotion?`,

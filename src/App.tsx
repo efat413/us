@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ChevronDown,
   Edit3,
+  ExternalLink,
   Gift,
   Plus,
   Settings2,
@@ -31,12 +32,14 @@ import {
   buildHomeMetaTitle,
   buildOfferAltText,
   buildOfferFaqs,
+  buildOfferKeywordString,
   buildOfferMetaDescription,
   buildOfferMetaTitle,
   buildOfferSlugMaps,
   buildOfferStepItems,
   buildSeoKeywords,
   buildStaticPageTitle,
+  extractOfferKeywords,
   formatMetaDescription,
   getActiveCategories,
   getCategoryBySlug,
@@ -290,10 +293,7 @@ export default function App() {
         canonicalPath = getOfferPath(selectedOffer.id);
         pageTitle = buildOfferMetaTitle(selectedOffer, brandName);
         pageDescription = buildOfferMetaDescription(selectedOffer);
-        pageKeywords = buildSeoKeywords(
-          [selectedOffer.name, selectedOffer.brand, selectedOffer.category],
-          brandName,
-        );
+        pageKeywords = buildOfferKeywordString(selectedOffer, brandName);
         ogType = 'article';
       } else {
         canonicalPath = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -447,6 +447,15 @@ export default function App() {
         ? selectedOffer.lastVerifiedAt.slice(0, 10)
         : '';
     upsertMeta('property', 'article:modified_time', modifiedIso);
+    document.head.querySelectorAll('meta[property="article:tag"]').forEach((el) => el.remove());
+    if (route.kind === 'offer' && selectedOffer) {
+      for (const kw of extractOfferKeywords(selectedOffer, 6)) {
+        const tagMeta = document.createElement('meta');
+        tagMeta.setAttribute('property', 'article:tag');
+        tagMeta.setAttribute('content', kw);
+        document.head.appendChild(tagMeta);
+      }
+    }
     upsertMeta('name', 'twitter:card', socialImage ? 'summary_large_image' : 'summary');
     upsertMeta('name', 'twitter:title', pageTitle);
     upsertMeta('name', 'twitter:description', pageDescription);
@@ -497,6 +506,11 @@ export default function App() {
       const offerAltText = buildOfferAltText(selectedOffer);
       const offerSteps = buildOfferStepItems(selectedOffer);
       const offerFaqs = buildOfferFaqs(selectedOffer, brandName);
+      const offerKeywords = extractOfferKeywords(selectedOffer, 12);
+      const combinedOfferDescription =
+        selectedOffer.details && selectedOffer.details.trim() !== (selectedOffer.desc || '').trim()
+          ? `${selectedOffer.desc} ${selectedOffer.details}`.replace(/\s+/g, ' ').trim()
+          : selectedOffer.desc || selectedOffer.details;
       graph.push({
         '@type': 'BreadcrumbList',
         '@id': `${canonicalUrl}#breadcrumb`,
@@ -515,6 +529,8 @@ export default function App() {
         '@type': 'WebPage',
         '@id': `${canonicalUrl}#webpage`,
         name: pageTitle,
+        headline: selectedOffer.name,
+        ...(selectedOffer.desc ? { alternativeHeadline: selectedOffer.desc } : {}),
         description: pageDescription,
         url: canonicalUrl,
         isPartOf: { '@id': websiteId },
@@ -522,6 +538,11 @@ export default function App() {
         publisher: { '@id': orgId },
         inLanguage: 'en-US',
         keywords: pageKeywords,
+        about: [
+          { '@type': 'Thing', name: selectedOffer.name },
+          { '@type': 'Brand', name: selectedOffer.brand },
+          { '@type': 'Thing', name: selectedOffer.category },
+        ],
         ...(offerImageAbsolute
           ? {
               primaryImageOfPage: {
@@ -539,10 +560,11 @@ export default function App() {
         mainEntity: {
           '@type': 'Offer',
           name: selectedOffer.name,
+          alternateName: offerKeywords.slice(1, 5),
           category: selectedOffer.category,
           price: '0',
           priceCurrency: 'USD',
-          description: selectedOffer.details || selectedOffer.desc,
+          description: combinedOfferDescription,
           availability: selectedOffer.active
             ? 'https://schema.org/InStock'
             : 'https://schema.org/OutOfStock',
@@ -562,7 +584,9 @@ export default function App() {
       graph.push({
         '@type': 'HowTo',
         name: `How to Claim ${selectedOffer.name} (${selectedOffer.amount})`,
-        description: `Step-by-step guide to checking eligibility and participating in the ${selectedOffer.name} promotional offer for US residents 18+.`,
+        description: selectedOffer.desc
+          ? `${selectedOffer.desc} Follow these verified steps to participate in the ${selectedOffer.name} promotional offer for US residents 18+.`
+          : `Step-by-step guide to checking eligibility and participating in the ${selectedOffer.name} promotional offer for US residents 18+.`,
         inLanguage: 'en-US',
         ...(offerImageAbsolute ? { image: offerImageAbsolute } : {}),
         step: offerSteps.map((step, idx) => ({
@@ -849,118 +873,128 @@ export default function App() {
       >
         Skip to main content
       </a>
-      {/* Navigation */}
-      <header className="bg-white sticky top-0 z-50 border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 min-h-14 sm:min-h-20 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-4">
-          <a
-            href="/"
-            onClick={(e) => {
-              e.preventDefault();
-              navigateToPath('/');
-            }}
-            className="flex items-center gap-2.5 sm:gap-3.5 min-w-0"
-          >
-            {siteConfig.logoUrl && !logoImgFailed ? (
-              <img
-                src={siteConfig.logoUrl}
-                alt={`${siteConfig.brandName} Logo`}
-                width={48}
-                height={48}
-                decoding="async"
-                onError={() => setLogoImgFailed(true)}
-                className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl object-cover bg-white shadow-[3px_4px_10px_rgba(15,23,42,0.22)] shrink-0"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[3px_4px_10px_rgba(15,23,42,0.26)] shrink-0">
-                <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
-              </div>
-            )}
-            <div className="min-w-0">
-              <span className="block text-[15px] sm:text-xl md:text-2xl font-black tracking-tight text-brand-blue leading-tight break-words">
-                {renderBrandWordmark()}
-              </span>
-              <span className="hidden sm:block text-[10px] font-semibold text-slate-500 tracking-[0.14em] uppercase leading-tight truncate">
-                {siteConfig.brandTagline}
-              </span>
-            </div>
-          </a>
+      {/* Navigation — Focused standalone landing bar on Single Offer view */}
+      {route.kind === 'offer' && selectedOffer ? (
+        <header className="bg-white/95 backdrop-blur-md sticky top-0 z-50 border-b border-slate-200/90">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-6 lg:gap-8">
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToPath('/');
+              }}
+              className="text-base sm:text-lg font-extrabold tracking-tight text-brand-blue whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
+            >
+              {renderBrandWordmark()}
+            </a>
 
-          <div className="flex items-center gap-6 shrink-0">
-            <nav aria-label="Primary" className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-600">
+            <nav
+              aria-label="Offer page navigation"
+              className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600"
+            >
               <a
-                href="/#offers"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateToPath('/#offers');
-                }}
-                className="hover:text-brand-blue transition-colors whitespace-nowrap"
+                href="#overview"
+                className="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
               >
-                OFFERS
-              </a>
-              {activeCategories.slice(0, 2).map((cat) => {
-                const catPath = `/category/${encodeURIComponent(cat.slug)}`;
-                return (
-                  <a
-                    key={cat.slug}
-                    href={catPath}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      navigateToPath(catPath);
-                    }}
-                    className="hover:text-brand-blue transition-colors whitespace-nowrap uppercase"
-                  >
-                    {cat.label}
-                  </a>
-                );
-              })}
-              <a
-                href="/about"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateToPath('/about');
-                }}
-                className="hover:text-brand-blue transition-colors whitespace-nowrap"
-              >
-                ABOUT
+                Overview
               </a>
               <a
-                href="/contact"
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigateToPath('/contact');
-                }}
-                className="hover:text-brand-blue transition-colors whitespace-nowrap"
+                href="#how-it-works"
+                className="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
               >
-                CONTACT
+                How to Claim
+              </a>
+              <a
+                href="#eligibility"
+                className="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
+              >
+                Eligibility
+              </a>
+              <a
+                href="#faq"
+                className="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
+              >
+                FAQ
               </a>
             </nav>
 
-            <button
-              type="button"
-              onClick={handleHeaderAction}
-              className="px-2.5 sm:px-4 py-2 sm:py-2.5 bg-brand-blue text-white text-[11px] sm:text-xs font-bold rounded-xl hover:bg-brand-red transition-colors inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 shadow-sm"
+            <a
+              href={selectedOffer.url}
+              target="_blank"
+              rel="noopener noreferrer sponsored"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-red text-white text-xs font-semibold rounded-lg hover:bg-[#9E0827] transition-colors whitespace-nowrap shrink-0 max-w-[180px] sm:max-w-none"
             >
-              {isAdmin ? (
-                <>
-                  <Settings2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>CUSTOMIZE</span>
-                </>
-              ) : user ? (
-                <>
-                  <UserIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>ACCOUNT</span>
-                </>
-              ) : (
-                <>
-                  <UserIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>SIGN IN</span>
-                </>
-              )}
-            </button>
+              <span className="truncate">
+                {selectedOffer.buttonText?.trim() || `Claim ${selectedOffer.amount}`}
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </a>
           </div>
-        </div>
-      </header>
+        </header>
+      ) : (
+        <header className="bg-white sticky top-0 z-50 border-b border-slate-200">
+          <div className="max-w-7xl mx-auto px-3 sm:px-4 min-h-14 sm:min-h-20 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-4">
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToPath('/');
+              }}
+              className="flex items-center gap-2.5 sm:gap-3.5 min-w-0"
+            >
+              {siteConfig.logoUrl && !logoImgFailed ? (
+                <img
+                  src={siteConfig.logoUrl}
+                  alt={`${siteConfig.brandName} Logo`}
+                  width={48}
+                  height={48}
+                  decoding="async"
+                  onError={() => setLogoImgFailed(true)}
+                  className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl object-cover bg-white shadow-[3px_4px_10px_rgba(15,23,42,0.22)] shrink-0"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[3px_4px_10px_rgba(15,23,42,0.26)] shrink-0">
+                  <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <span className="block text-[15px] sm:text-xl md:text-2xl font-black tracking-tight text-brand-blue leading-tight break-words">
+                  {renderBrandWordmark()}
+                </span>
+                <span className="hidden sm:block text-[10px] font-semibold text-slate-500 tracking-[0.14em] uppercase leading-tight truncate">
+                  {siteConfig.brandTagline}
+                </span>
+              </div>
+            </a>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={handleHeaderAction}
+                className="px-2.5 sm:px-4 py-2 sm:py-2.5 bg-brand-blue text-white text-[11px] sm:text-xs font-bold rounded-xl hover:bg-brand-red transition-colors inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 shadow-sm"
+              >
+                {isAdmin ? (
+                  <>
+                    <Settings2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    <span>CUSTOMIZE</span>
+                  </>
+                ) : user ? (
+                  <>
+                    <UserIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    <span>ACCOUNT</span>
+                  </>
+                ) : (
+                  <>
+                    <UserIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    <span>SIGN IN</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </header>
+      )}
 
       <main id="main-content" className="flex-1">
         {route.kind === 'offer' || route.kind === 'not-found' ? (
@@ -1008,9 +1042,28 @@ export default function App() {
             >
               <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-brand-blue/5 to-transparent -z-10" />
               <div className="max-w-4xl mx-auto text-center space-y-4">
-                <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-red-100 text-brand-red font-bold text-xs uppercase tracking-widest border border-red-200">
-                  <Star className="w-3 h-3 fill-brand-red" /> {siteConfig.heroEyebrow}
-                </span>
+                {(siteConfig.heroEyebrow.trim() || isAdmin) && (
+                  <div className="inline-flex items-center justify-center gap-1.5 flex-wrap max-w-full">
+                    {siteConfig.heroEyebrow.trim() ? (
+                      <span className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-full bg-red-100 text-brand-red font-bold text-[11px] sm:text-xs uppercase tracking-wider sm:tracking-widest border border-red-200 leading-snug">
+                        <Star className="w-3 h-3 fill-brand-red shrink-0" />
+                        <span>{siteConfig.heroEyebrow}</span>
+                      </span>
+                    ) : null}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => openEditor('hero')}
+                        title="Edit top badge text"
+                        aria-label="Edit top badge text"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:text-brand-blue hover:border-brand-blue transition-colors"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>{siteConfig.heroEyebrow.trim() ? 'Edit' : 'Add badge'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
                 <h1 className="text-4xl md:text-6xl lg:text-7xl font-black text-slate-900 leading-[1.1] tracking-tight">
                   {siteConfig.heroTitleLine1} <br />
                   <span className="animate-shimmer">{siteConfig.heroTitleLine2}</span>
@@ -1063,10 +1116,13 @@ export default function App() {
             <section id="offers" className="max-w-7xl mx-auto px-4 pt-6 pb-14 md:pt-8 md:pb-16">
               <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
                 <div>
-                  <h2 className="text-3xl font-black text-brand-blue flex items-center gap-3">
-                    <Gift className="w-8 h-8 text-brand-red" /> {siteConfig.offersHeading}
+                  <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-brand-blue flex items-center gap-2 sm:gap-3 leading-snug tracking-tight">
+                    <Gift className="w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-brand-red shrink-0" aria-hidden="true" />
+                    <span>{siteConfig.offersHeading}</span>
                   </h2>
-                  <p className="text-slate-600 font-medium mt-2">{siteConfig.offersSubheading}</p>
+                  <p className="text-xs sm:text-sm md:text-base text-slate-600 font-medium mt-1.5">
+                    {siteConfig.offersSubheading}
+                  </p>
                 </div>
                 {isAdmin && (
                   <div className="flex items-center gap-2">
@@ -1577,6 +1633,10 @@ export default function App() {
                 }
                 setRoute({ kind: 'offer', offerKey: nextSlug });
               }
+            }}
+            onPreviewOffer={(offerId) => {
+              setAdminDrawerOpen(false);
+              navigateToOffer(offerId);
             }}
             onClose={() => setAdminDrawerOpen(false)}
           />

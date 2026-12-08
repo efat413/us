@@ -1399,7 +1399,11 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
         imageLoc,
         imageTitle: imageLoc ? `${offer.name} (${offer.amount})` : undefined,
         imageCaption: imageLoc
-          ? `${offer.name} – ${offer.brand} ${offer.amount} verified US offer`
+          ? `${offer.name} – ${
+              offer.desc
+                ? offer.desc.replace(/\s+/g, ' ').trim().slice(0, 150)
+                : `${offer.brand} ${offer.amount} verified US offer`
+            }`
           : undefined,
       };
     });
