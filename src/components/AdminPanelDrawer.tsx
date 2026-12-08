@@ -17,6 +17,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   UserPlus,
   Wand2,
@@ -25,6 +26,8 @@ import {
 import { useCms } from '../contexts/CmsContext';
 import { PRESET_IMAGES } from '../data/defaultContent';
 import { ImageUploadField } from './ImageUploadField';
+import { LandingCopyEditorTab, OfferLandingOverrideCard } from './LandingCopyEditorTab';
+import type { LandingCopySectionKey } from './OfferDetailPage';
 import {
   BLUEPRINT_LIMITS,
   DEFAULT_OFFER_CATEGORY,
@@ -34,19 +37,24 @@ import {
   buildOfferMetaTitle,
   buildOfferSlugMaps,
   extractOfferKeywords,
+  getBannerAspectMeta,
+  resolveLandingCopy,
+  sanitizeOfferLandingOverride,
   slugifyOfferTitle,
   splitLandingHeadline,
   type FaqItem,
   type OfferItem,
+  type OfferLandingOverride,
   type SiteConfig,
 } from '../types/cms';
 
-export type AdminTab = 'offers' | 'hero' | 'sections' | 'faqs' | 'settings';
+export type AdminTab = 'offers' | 'landing' | 'hero' | 'sections' | 'faqs' | 'settings';
 
 interface AdminPanelDrawerProps {
   open: boolean;
   initialTab?: AdminTab;
   initialEditOfferId?: string | null;
+  initialLandingSection?: LandingCopySectionKey | null;
   onOfferSaved?: (offer: OfferItem) => void;
   onPreviewOffer?: (offerId: string) => void;
   onClose: () => void;
@@ -173,6 +181,7 @@ export function AdminPanelDrawer({
   open,
   initialTab = 'offers',
   initialEditOfferId = null,
+  initialLandingSection = null,
   onOfferSaved,
   onPreviewOffer,
   onClose,
@@ -220,6 +229,8 @@ export function AdminPanelDrawer({
   const [offerEditorOpen, setOfferEditorOpen] = useState(false);
   const [faqEditorOpen, setFaqEditorOpen] = useState(false);
   const [offerDraft, setOfferDraft] = useState<OfferItem>(EMPTY_OFFER);
+  const [offerOverrideDraft, setOfferOverrideDraft] = useState<OfferLandingOverride>({});
+  const [offerOverrideDirty, setOfferOverrideDirty] = useState(false);
   const [faqDraft, setFaqDraft] = useState<FaqItem>(EMPTY_FAQ);
 
   // Grant admin form
@@ -248,6 +259,8 @@ export function AdminPanelDrawer({
         const match = offers.find((o) => o.id === initialEditOfferId);
         if (match) {
           setOfferDraft(match);
+          setOfferOverrideDraft(siteConfig.offerLandingOverrides?.[match.id] ?? {});
+          setOfferOverrideDirty(false);
           setOfferEditorOpen(true);
         }
       }
@@ -262,12 +275,14 @@ export function AdminPanelDrawer({
       const match = offers.find((o) => o.id === initialEditOfferId);
       if (match) {
         setOfferDraft(match);
+        setOfferOverrideDraft(siteConfig.offerLandingOverrides?.[match.id] ?? {});
+        setOfferOverrideDirty(false);
         setOfferEditorOpen(true);
       }
     }
     // Only respond to explicit external tab/offer selection changes while open
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialTab, initialEditOfferId]);
+  }, [initialTab, initialEditOfferId, initialLandingSection]);
 
   useEffect(() => {
     setPreviewImgFailed(false);
@@ -410,6 +425,8 @@ export function AdminPanelDrawer({
       lastVerifiedAt: new Date().toISOString().slice(0, 10),
       sortOrder: offers.length + 1,
     });
+    setOfferOverrideDraft({});
+    setOfferOverrideDirty(false);
     setOfferEditorOpen(true);
     setConfirmDeleteOfferId(null);
     mainViewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -418,6 +435,12 @@ export function AdminPanelDrawer({
   const openEditOffer = (offer: OfferItem) => {
     setActiveTab('offers');
     setOfferDraft(offer);
+    setOfferOverrideDraft(
+      configDraft.offerLandingOverrides?.[offer.id] ??
+        siteConfig.offerLandingOverrides?.[offer.id] ??
+        {},
+    );
+    setOfferOverrideDirty(false);
     setOfferEditorOpen(true);
     setConfirmDeleteOfferId(null);
     mainViewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -466,8 +489,24 @@ export function AdminPanelDrawer({
     setStatusBanner(null);
     try {
       const savedOffer = await upsertOffer(offerDraft);
+      if (offerOverrideDirty) {
+        const cleanedOverride = sanitizeOfferLandingOverride(offerOverrideDraft);
+        const nextOverrides = { ...(siteConfig.offerLandingOverrides ?? {}) };
+        if (cleanedOverride) {
+          nextOverrides[savedOffer.id] = cleanedOverride;
+        } else {
+          delete nextOverrides[savedOffer.id];
+        }
+        const savedCfg = await saveSiteConfig({
+          ...siteConfig,
+          offerLandingOverrides: nextOverrides,
+        });
+        setConfigDraft(savedCfg);
+      }
       onOfferSaved?.(savedOffer);
       setOfferDraft({ ...EMPTY_OFFER, sortOrder: offers.length + 1 });
+      setOfferOverrideDraft({});
+      setOfferOverrideDirty(false);
       setOfferEditorOpen(false);
       notify('ok', `"${savedOffer.name}" saved and indexed for search.`);
     } catch (err) {
@@ -600,6 +639,7 @@ export function AdminPanelDrawer({
     {
       group: 'Site & SEO',
       items: [
+        { id: 'landing', label: 'Landing Page', icon: SlidersHorizontal },
         { id: 'hero', label: 'Brand & Hero', icon: LayoutTemplate },
         { id: 'sections', label: 'Trust, SEO & Legal', icon: FileText },
       ],
@@ -615,11 +655,23 @@ export function AdminPanelDrawer({
 
   const sectionSubtitle: Record<AdminTab, string> = {
     offers: 'Create and manage offer landing pages, headlines, descriptions, and SEO.',
+    landing: 'Edit every single-offer landing page label, heading, list, and banner crop/ratio.',
     hero: 'Update your brand identity, favicon, homepage headline, and hero visual.',
     sections: 'Configure Google Search Console, editorial disclosures, contact info, and legal pages.',
     faqs: 'Manage homepage questions published to visitors and FAQPage schema.',
     settings: 'Sync database snapshots and manage team administrator accounts.',
   };
+
+  const activeLandingCopy = resolveLandingCopy(configDraft);
+  const activeBannerMeta = getBannerAspectMeta(activeLandingCopy.bannerAspect);
+  const previewBannerFit = offerOverrideDraft.bannerFit || activeLandingCopy.bannerFit;
+  const previewBannerPos = offerOverrideDraft.bannerPosition || activeLandingCopy.bannerPosition;
+  const previewPosClass =
+    previewBannerPos === 'top'
+      ? 'object-top'
+      : previewBannerPos === 'bottom'
+        ? 'object-bottom'
+        : 'object-center';
 
   const userInitial = (user?.displayName || user?.email || 'A').charAt(0).toUpperCase();
   const originLabel = typeof window !== 'undefined' ? window.location.origin : '';
@@ -1246,8 +1298,11 @@ export function AdminPanelDrawer({
                           Banner image &amp; publishing
                         </h2>
                         <p className="text-xs text-slate-500 mt-0.5">
-                          Upload a 16:9 image (ALT text is auto-generated from your headline) and
-                          set display order.
+                          Recommended size for your current frame ({activeLandingCopy.bannerAspect}):{' '}
+                          <span className="font-mono text-slate-700">
+                            {activeBannerMeta.recommendedPx}
+                          </span>
+                          . ALT text is auto-generated from your headline.
                         </p>
                       </div>
 
@@ -1256,11 +1311,13 @@ export function AdminPanelDrawer({
                         value={offerDraft.image}
                         onChange={(nextUrl) => setOfferDraft({ ...offerDraft, image: nextUrl })}
                         onUpload={uploadMedia}
-                        maxDimension={1200}
+                        maxDimension={1600}
                         presets={PRESET_IMAGES}
                         emptyLabel="Gradient"
                         hidePreview
-                        helperText="Recommended 1200×675 (WebP, AVIF, JPG, PNG)"
+                        targetAspectRatio={activeBannerMeta.ratio}
+                        targetSizeLabel={activeBannerMeta.recommendedPx}
+                        helperText={`Best size: ${activeBannerMeta.recommendedPx} (WebP, AVIF, JPG, PNG)`}
                       />
 
                       <div className="pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-5 items-end">
@@ -1322,6 +1379,19 @@ export function AdminPanelDrawer({
                       </div>
                     </section>
 
+                    {/* 4. Optional Per-Offer Landing Page Text & FAQ Overrides */}
+                    <OfferLandingOverrideCard
+                      override={offerOverrideDraft}
+                      onChange={(next) => {
+                        setOfferOverrideDraft(next);
+                        setOfferOverrideDirty(true);
+                      }}
+                      onOpenGlobalLandingTab={() => {
+                        setOfferEditorOpen(false);
+                        setActiveTab('landing');
+                      }}
+                    />
+
                     {/* Bottom Action Bar */}
                     <div className="flex items-center justify-end gap-2.5 pt-1">
                       <button
@@ -1362,10 +1432,21 @@ export function AdminPanelDrawer({
 
                       {/* Mini Landing Hero Visual */}
                       <div
-                        className="rounded-lg overflow-hidden border border-slate-200 aspect-[16/9] flex items-center justify-center text-white relative"
-                        style={{
-                          background: `linear-gradient(135deg, ${effectiveAccent} 0%, #0F172A 100%)`,
-                        }}
+                        className={`rounded-lg overflow-hidden border border-slate-200 ${
+                          activeLandingCopy.bannerAspect === 'auto'
+                            ? 'bg-slate-50'
+                            : activeBannerMeta.aspectClass
+                        } ${
+                          previewBannerFit === 'contain' ? 'bg-slate-50' : ''
+                        } flex items-center justify-center text-white relative`}
+                        style={
+                          offerDraft.image && !previewImgFailed
+                            ? undefined
+                            : {
+                                background: `linear-gradient(135deg, ${effectiveAccent} 0%, #0F172A 100%)`,
+                                minHeight: '140px',
+                              }
+                        }
                       >
                         {offerDraft.image && !previewImgFailed ? (
                           <img
@@ -1373,7 +1454,13 @@ export function AdminPanelDrawer({
                             alt={offerDraft.name || 'Offer banner preview'}
                             referrerPolicy="no-referrer"
                             onError={() => setPreviewImgFailed(true)}
-                            className="w-full h-full object-cover"
+                            className={
+                              activeLandingCopy.bannerAspect === 'auto'
+                                ? 'w-full h-auto max-h-48 object-contain block'
+                                : previewBannerFit === 'contain'
+                                  ? 'w-full h-full object-contain block'
+                                  : `w-full h-full object-cover ${previewPosClass} block`
+                            }
                           />
                         ) : (
                           <span className="font-mono text-2xl font-extrabold tabular-nums">
@@ -1389,7 +1476,7 @@ export function AdminPanelDrawer({
                           </span>{' '}
                           · {offerDraft.category || DEFAULT_OFFER_CATEGORY}
                         </p>
-                        <div className="text-lg font-extrabold text-slate-950 leading-[1.15] tracking-tight [text-wrap:balance]">
+                        <div className="font-display text-lg font-black text-slate-950 leading-[1.12] tracking-tight [text-wrap:balance]">
                           {liveHeadline.segments.map((seg, i) =>
                             seg.accent ? (
                               <span
@@ -2032,7 +2119,9 @@ export function AdminPanelDrawer({
                       previewShape="wide"
                       presets={PRESET_IMAGES}
                       emptyLabel="No Banner"
-                      helperText="Upload a wide hero banner or choose a preset"
+                      targetAspectRatio={16 / 9}
+                      targetSizeLabel="1600×900 or 1200×675 px (16:9)"
+                      helperText="Recommended 1600×900 or 1200×675 px (16:9 widescreen)"
                     />
                   </section>
 
@@ -2501,6 +2590,23 @@ export function AdminPanelDrawer({
                     </button>
                   </div>
                 </form>
+              )}
+
+              {/* ============================================================
+                  LANDING PAGE TEXT & BANNER FRAMING TAB
+                 ============================================================ */}
+              {activeTab === 'landing' && (
+                <div className="max-w-3xl pb-8">
+                  <LandingCopyEditorTab
+                    landingCopy={configDraft.landingCopy}
+                    onChange={(nextLandingCopy) =>
+                      setConfigDraft({ ...configDraft, landingCopy: nextLandingCopy })
+                    }
+                    onSubmit={handleSaveConfig}
+                    saving={saving}
+                    initialSection={initialLandingSection}
+                  />
+                </div>
               )}
 
               {/* ============================================================

@@ -20,6 +20,8 @@ interface ImageUploadFieldProps {
   emptyLabel?: string;
   presets?: PresetOption[];
   hidePreview?: boolean;
+  targetAspectRatio?: number | null;
+  targetSizeLabel?: string;
 }
 
 const MAX_OPTIMIZED_BYTES = 650 * 1024;
@@ -144,6 +146,8 @@ export function ImageUploadField({
   emptyLabel = 'No Image',
   presets,
   hidePreview = false,
+  targetAspectRatio,
+  targetSizeLabel,
 }: ImageUploadFieldProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -152,10 +156,28 @@ export function ImageUploadField({
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [imgDims, setImgDims] = useState<{ w: number; h: number } | null>(null);
 
   useEffect(() => {
     setPreviewFailed(false);
-  }, [value]);
+    setImgDims(null);
+    if (!value || previewShape !== 'wide') return;
+    let active = true;
+    const probe = new Image();
+    probe.referrerPolicy = 'no-referrer';
+    probe.onload = () => {
+      if (active && probe.naturalWidth && probe.naturalHeight) {
+        setImgDims({ w: probe.naturalWidth, h: probe.naturalHeight });
+      }
+    };
+    probe.onerror = () => {
+      if (active) setImgDims(null);
+    };
+    probe.src = value;
+    return () => {
+      active = false;
+    };
+  }, [previewShape, value]);
 
   const processFile = async (file: File) => {
     setUploadError(null);
@@ -325,6 +347,28 @@ export function ImageUploadField({
           </button>
         </div>
       </div>
+
+      {imgDims && previewShape === 'wide' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-600 px-0.5">
+          <span>
+            Detected: <strong className="text-slate-900">{imgDims.w}×{imgDims.h} px</strong> (
+            {(imgDims.w / imgDims.h).toFixed(2)}:1)
+          </span>
+          {typeof targetAspectRatio === 'number' && targetAspectRatio > 0 ? (
+            Math.abs(imgDims.w / imgDims.h - targetAspectRatio) <= 0.14 ? (
+              <span className="text-emerald-700 font-sans font-semibold">
+                Matches {targetSizeLabel || 'frame'} cleanly
+              </span>
+            ) : (
+              <span className="text-amber-700 font-sans font-medium">
+                May crop slightly — ideal is {targetSizeLabel || '1200×675 px'} (or use No-Crop fit)
+              </span>
+            )
+          ) : targetSizeLabel ? (
+            <span className="text-slate-500 font-sans">Ideal: {targetSizeLabel}</span>
+          ) : null}
+        </div>
+      )}
 
       {uploadError && <p className="text-xs font-medium text-[#BF0A30]">{uploadError}</p>}
 

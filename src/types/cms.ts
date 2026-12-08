@@ -173,6 +173,649 @@ export interface SiteConfig {
   contactLocation: string;
   aboutFullContent: string;
   googleSiteVerification?: string;
+  landingCopy?: LandingPageCopy;
+  offerLandingOverrides?: Record<string, OfferLandingOverride>;
+}
+
+export type BannerAspectRatio = '16/9' | '3/2' | '4/3' | 'auto';
+export type BannerFitMode = 'cover' | 'contain';
+export type BannerFocusPosition = 'center' | 'top' | 'bottom';
+
+export const BANNER_ASPECT_OPTIONS: ReadonlyArray<{
+  value: BannerAspectRatio;
+  label: string;
+  recommendedPx: string;
+  minPx: string;
+  ratio: number | null;
+  aspectClass: string;
+  width: number;
+  height: number;
+  hint: string;
+}> = [
+  {
+    value: '16/9',
+    label: '16:9 Widescreen (Recommended)',
+    recommendedPx: '1200 × 675 px (or 1600 × 900 px)',
+    minPx: '800 × 450 px',
+    ratio: 16 / 9,
+    aspectClass: 'aspect-[16/9]',
+    width: 1200,
+    height: 675,
+    hint: 'Best universal size for homepage cards, single offer hero, and Google/social shares.',
+  },
+  {
+    value: '3/2',
+    label: '3:2 Classic Banner',
+    recommendedPx: '1200 × 800 px (or 1500 × 1000 px)',
+    minPx: '900 × 600 px',
+    ratio: 3 / 2,
+    aspectClass: 'aspect-[3/2]',
+    width: 1200,
+    height: 800,
+    hint: 'Slightly taller landscape frame ideal for promotional graphics with stacked text.',
+  },
+  {
+    value: '4/3',
+    label: '4:3 Editorial Card',
+    recommendedPx: '1200 × 900 px (or 1600 × 1200 px)',
+    minPx: '800 × 600 px',
+    ratio: 4 / 3,
+    aspectClass: 'aspect-[4/3]',
+    width: 1200,
+    height: 900,
+    hint: 'Matches the built-in preset reward images (1200×896) with zero side or top clipping.',
+  },
+  {
+    value: 'auto',
+    label: 'Auto (Original Image Height)',
+    recommendedPx: '1200 px wide (any landscape height)',
+    minPx: '800 px wide',
+    ratio: null,
+    aspectClass: '',
+    width: 1200,
+    height: 675,
+    hint: 'Shows the full uploaded single-offer banner at its exact original aspect ratio without cropping.',
+  },
+];
+
+export interface LandingPageCopy {
+  // Banner framing & display
+  bannerAspect: BannerAspectRatio;
+  bannerFit: BannerFitMode;
+  bannerPosition: BannerFocusPosition;
+  syncCardAspect: boolean;
+  showBannerCaptionBar: boolean;
+  // Single-offer sticky header nav
+  navOverview: string;
+  navHowToClaim: string;
+  navEligibility: string;
+  navFaq: string;
+  // Breadcrumb & utility bar
+  breadcrumbHome: string;
+  backToOffersLabel: string;
+  copyLinkLabel: string;
+  copiedLinkLabel: string;
+  // Hero metadata, metrics & CTA
+  verifiedPrefix: string;
+  draftStatusLabel: string;
+  amountKickerSuffix: string;
+  metricRewardLabel: string;
+  metricCostLabel: string;
+  metricCostValue: string;
+  metricAudienceLabel: string;
+  metricAudienceValue: string;
+  secondaryCtaLabel: string;
+  heroDisclosureText: string;
+  heroDisclosureLinkLabel: string;
+  bannerCaptionFallback: string;
+  bannerDefaultBadgeFallback: string;
+  bannerCheckedPrefix: string;
+  // 4-column quick facts bar
+  factValueLabel: string;
+  factBrandLabel: string;
+  factStatusLabel: string;
+  factStatusActive: string;
+  factStatusDraft: string;
+  factReviewedLabel: string;
+  // Section 01: Overview
+  overviewKicker: string;
+  overviewHeadingTemplate: string;
+  overviewVerifyNote: string;
+  highlightsTitle: string;
+  highlightsLines: string;
+  beforeBeginTitle: string;
+  beforeBeginLines: string;
+  // Section 02: Steps
+  stepsKicker: string;
+  stepsHeadingTemplate: string;
+  stepsSubheading: string;
+  stepsReviewedSuffix: string;
+  stepsCompleteMessage: string;
+  // Section 03: Eligibility
+  eligibilityKicker: string;
+  eligibilityHeading: string;
+  eligibilityDefaultText: string;
+  whoCanJoinTitle: string;
+  whoCanJoinLines: string;
+  conditionsTitle: string;
+  conditionsLines: string;
+  termsSummaryTitle: string;
+  // Section 04: Specs table
+  factsKicker: string;
+  factsHeadingTemplate: string;
+  tableProgramNameLabel: string;
+  tableBrandLabel: string;
+  tableValueLabel: string;
+  tableFeeLabel: string;
+  tableFeeValue: string;
+  tableCategoryLabel: string;
+  tableRegionLabel: string;
+  tableRegionValue: string;
+  tableAgeLabel: string;
+  tableAgeValue: string;
+  tablePortalLabel: string;
+  tablePortalValue: string;
+  tableSourceLabel: string;
+  tableSourceFallback: string;
+  tableCheckedLabel: string;
+  tableReviewedByLabel: string;
+  // Section 05: FAQ
+  faqKicker: string;
+  faqHeading: string;
+  // Editorial verification box
+  editorialBoxTitle: string;
+  editorialReviewedByPrefix: string;
+  editorialSourceLabel: string;
+  editorialIndependentNote: string;
+  relatedTopicsLabel: string;
+  linkEditorialPolicy: string;
+  linkOfferDisclosure: string;
+  linkAdvertisingDisclosure: string;
+  linkBrandDisclaimer: string;
+  linkReportExpired: string;
+  // Desktop sticky sidebar
+  sidebarFeeLabel: string;
+  sidebarResidencyLabel: string;
+  sidebarResidencyValue: string;
+  sidebarAgeLabel: string;
+  sidebarAgeValue: string;
+  sidebarVerifiedLabel: string;
+  sidebarShareLabel: string;
+  sidebarCopiedShortLabel: string;
+  sidebarDisclosurePrefix: string;
+  sidebarDisclosuresLink: string;
+  sidebarReportLink: string;
+  sidebarCategoriesTitle: string;
+  // Closing conversion band
+  closingEyebrowTemplate: string;
+  closingHeadingTemplate: string;
+  closingSubheading: string;
+  closingFootnote: string;
+  // Related offers section
+  relatedHeadingTemplate: string;
+  relatedSubheading: string;
+  relatedViewAllLabel: string;
+  relatedCardActionLabel: string;
+  // Expired / not found states
+  expiredTitle: string;
+  expiredMessage: string;
+  notFoundTitle: string;
+  notFoundMessage: string;
+  browseActiveLabel: string;
+  alternativesHeading: string;
+}
+
+export interface OfferLandingOverride {
+  bannerFit?: BannerFitMode | '';
+  bannerPosition?: BannerFocusPosition | '';
+  amountKicker?: string;
+  metricCostValue?: string;
+  metricAudienceValue?: string;
+  secondaryCtaLabel?: string;
+  heroDisclosureText?: string;
+  overviewHeading?: string;
+  highlightsLines?: string;
+  beforeBeginLines?: string;
+  stepsHeading?: string;
+  stepsSubheading?: string;
+  eligibilityHeading?: string;
+  whoCanJoinLines?: string;
+  conditionsLines?: string;
+  factsHeading?: string;
+  faqHeading?: string;
+  customFaqs?: string;
+  closingEyebrow?: string;
+  closingHeading?: string;
+  closingSubheading?: string;
+  closingCtaLabel?: string;
+  closingFootnote?: string;
+}
+
+export const DEFAULT_LANDING_COPY: LandingPageCopy = {
+  bannerAspect: '16/9',
+  bannerFit: 'cover',
+  bannerPosition: 'center',
+  syncCardAspect: true,
+  showBannerCaptionBar: true,
+  navOverview: 'Overview',
+  navHowToClaim: 'How to Claim',
+  navEligibility: 'Eligibility',
+  navFaq: 'FAQ',
+  breadcrumbHome: 'Home',
+  backToOffersLabel: 'All offers',
+  copyLinkLabel: 'Copy link',
+  copiedLinkLabel: 'Link copied',
+  verifiedPrefix: 'Verified',
+  draftStatusLabel: 'Hidden draft',
+  amountKickerSuffix: 'Reward Opportunity',
+  metricRewardLabel: 'Reward value',
+  metricCostLabel: 'Cost to start',
+  metricCostValue: '$0 Free',
+  metricAudienceLabel: 'Audience',
+  metricAudienceValue: 'US Residents 18+',
+  secondaryCtaLabel: 'See how it works',
+  heroDisclosureText: 'Opens external HTTPS partner portal · Sponsored listing',
+  heroDisclosureLinkLabel: 'Offer disclosure',
+  bannerCaptionFallback: 'Editorially reviewed listing',
+  bannerDefaultBadgeFallback: 'Verified US Offer',
+  bannerCheckedPrefix: 'Checked',
+  factValueLabel: 'Program value',
+  factBrandLabel: 'Featured brand',
+  factStatusLabel: 'Editorial status',
+  factStatusActive: 'Active & Verified',
+  factStatusDraft: 'Archived Draft',
+  factReviewedLabel: 'Last reviewed',
+  overviewKicker: '01. Program overview',
+  overviewHeadingTemplate: 'What to know about {name}',
+  overviewVerifyNote:
+    'Published inside our {category} directory, this listing is checked against our editorial verification standards to confirm active destination access, HTTPS security, and disclosed US participation rules.',
+  highlightsTitle: 'Key program highlights',
+  highlightsLines: [
+    'Stated reward value of {amount}',
+    'No registration fee required on {site}',
+    'Direct link to external HTTPS partner portal',
+  ].join('\n'),
+  beforeBeginTitle: 'Before you begin',
+  beforeBeginLines: [
+    'Active personal email address for sponsor confirmation',
+    'Accurate US residential details (18+ verification)',
+    'Standard browser with VPN or ad-blockers paused',
+  ].join('\n'),
+  stepsKicker: '02. Step-by-step guide',
+  stepsHeadingTemplate: 'How to claim {name}',
+  stepsSubheading:
+    'Review each step below before visiting the sponsor portal. Check off steps as you prepare.',
+  stepsReviewedSuffix: 'reviewed',
+  stepsCompleteMessage:
+    'All steps reviewed. You are ready to open the {brand} promotion portal.',
+  eligibilityKicker: '03. Qualification rules',
+  eligibilityHeading: 'Eligibility requirements & terms',
+  eligibilityDefaultText:
+    'Open to legal residents of the 50 United States and Washington, DC aged 18 or older with a valid email address.',
+  whoCanJoinTitle: 'Who can participate',
+  whoCanJoinLines: [
+    'Legal residents of the 50 United States & DC',
+    'Individuals aged 18 years or older',
+    'New participants for the current promotion cycle',
+    'Users registering with a valid personal email',
+  ].join('\n'),
+  conditionsTitle: 'Important conditions',
+  conditionsLines: [
+    'Typically limited to one claim per household',
+    'Sponsor verification & activity rules apply',
+    'Avoid VPNs or duplicate entries during sign-up',
+    'Fulfillment is managed directly by the sponsor',
+  ].join('\n'),
+  termsSummaryTitle: 'Official terms summary',
+  factsKicker: '04. Quick reference',
+  factsHeadingTemplate: '{brand} {amount} program summary',
+  tableProgramNameLabel: 'Program Name',
+  tableBrandLabel: 'Featured Brand',
+  tableValueLabel: 'Stated Reward Value',
+  tableFeeLabel: 'Participation Fee',
+  tableFeeValue: '$0 to start (sponsor verification steps required)',
+  tableCategoryLabel: 'Category',
+  tableRegionLabel: 'Eligible Region',
+  tableRegionValue: 'United States (50 States & DC)',
+  tableAgeLabel: 'Minimum Age',
+  tableAgeValue: '18 years or older',
+  tablePortalLabel: 'Destination Portal',
+  tablePortalValue: 'External HTTPS Partner Page',
+  tableSourceLabel: 'Verified Source',
+  tableSourceFallback: 'Partner Promotional Portal',
+  tableCheckedLabel: 'Last Editorial Check',
+  tableReviewedByLabel: 'Reviewed By',
+  faqKicker: '05. Common questions',
+  faqHeading: 'Frequently asked questions',
+  editorialBoxTitle: 'Editorial verification & disclosures',
+  editorialReviewedByPrefix: 'Reviewed by',
+  editorialSourceLabel: 'Source:',
+  editorialIndependentNote:
+    '{site} is an independent directory and may receive compensation when visitors participate via outbound links. All trademarks belong to their respective owners.',
+  relatedTopicsLabel: 'Related topics:',
+  linkEditorialPolicy: 'Editorial Policy',
+  linkOfferDisclosure: 'Offer Disclosure',
+  linkAdvertisingDisclosure: 'Advertising Disclosure',
+  linkBrandDisclaimer: 'Brand Disclaimer',
+  linkReportExpired: 'Report expired link',
+  sidebarFeeLabel: 'Entry fee',
+  sidebarResidencyLabel: 'Residency',
+  sidebarResidencyValue: 'United States',
+  sidebarAgeLabel: 'Minimum age',
+  sidebarAgeValue: '18+ years',
+  sidebarVerifiedLabel: 'Last verified',
+  sidebarShareLabel: 'Share',
+  sidebarCopiedShortLabel: 'Copied',
+  sidebarDisclosurePrefix: 'Sponsored external listing',
+  sidebarDisclosuresLink: 'Disclosures',
+  sidebarReportLink: 'Report issue',
+  sidebarCategoriesTitle: 'Browse US categories',
+  closingEyebrowTemplate: '{brand} · {amount} Reward · US Residents 18+',
+  closingHeadingTemplate: 'Ready to check eligibility for {name}?',
+  closingSubheading:
+    'Continue directly to the external HTTPS sponsor page to confirm your email and review official qualification requirements.',
+  closingFootnote: 'Free to open · Sponsored partner link',
+  relatedHeadingTemplate: 'More verified {category} & US offers',
+  relatedSubheading: 'Compare similar reviewed reward programs available to US residents.',
+  relatedViewAllLabel: 'View all offers',
+  relatedCardActionLabel: 'Open offer page',
+  expiredTitle: 'This Offer Has Expired',
+  expiredMessage:
+    'This promotion is no longer active or has been retired by our editorial team. Browse currently verified US offers below.',
+  notFoundTitle: 'Offer Not Found',
+  notFoundMessage:
+    'This reward listing may have moved or no longer exists. Explore currently active verified US offers below.',
+  browseActiveLabel: 'Browse Active Offers',
+  alternativesHeading: 'Current Verified Alternatives',
+};
+
+export function getBannerAspectMeta(aspect?: BannerAspectRatio) {
+  return (
+    BANNER_ASPECT_OPTIONS.find((item) => item.value === aspect) ?? BANNER_ASPECT_OPTIONS[0]
+  );
+}
+
+export function sanitizeLandingCopy(input?: Partial<LandingPageCopy> | null): LandingPageCopy {
+  const src = input && typeof input === 'object' ? input : {};
+  const pickShort = (key: keyof LandingPageCopy, max = 120): string => {
+    const raw = src[key];
+    const fallback = String(DEFAULT_LANDING_COPY[key]);
+    if (typeof raw !== 'string') return fallback;
+    const trimmed = raw.trim();
+    return trimmed ? trimmed.slice(0, max) : fallback;
+  };
+  const pickMultiline = (key: keyof LandingPageCopy, max = 900): string => {
+    const raw = src[key];
+    const fallback = String(DEFAULT_LANDING_COPY[key]);
+    if (typeof raw !== 'string') return fallback;
+    const cleaned = raw
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, max);
+    return cleaned || fallback;
+  };
+  const bannerAspect: BannerAspectRatio =
+    src.bannerAspect === '16/9' ||
+    src.bannerAspect === '3/2' ||
+    src.bannerAspect === '4/3' ||
+    src.bannerAspect === 'auto'
+      ? src.bannerAspect
+      : DEFAULT_LANDING_COPY.bannerAspect;
+  const bannerFit: BannerFitMode =
+    src.bannerFit === 'cover' || src.bannerFit === 'contain'
+      ? src.bannerFit
+      : DEFAULT_LANDING_COPY.bannerFit;
+  const bannerPosition: BannerFocusPosition =
+    src.bannerPosition === 'center' ||
+    src.bannerPosition === 'top' ||
+    src.bannerPosition === 'bottom'
+      ? src.bannerPosition
+      : DEFAULT_LANDING_COPY.bannerPosition;
+
+  return {
+    bannerAspect,
+    bannerFit,
+    bannerPosition,
+    syncCardAspect:
+      typeof src.syncCardAspect === 'boolean'
+        ? src.syncCardAspect
+        : DEFAULT_LANDING_COPY.syncCardAspect,
+    showBannerCaptionBar:
+      typeof src.showBannerCaptionBar === 'boolean'
+        ? src.showBannerCaptionBar
+        : DEFAULT_LANDING_COPY.showBannerCaptionBar,
+    navOverview: pickShort('navOverview', 36),
+    navHowToClaim: pickShort('navHowToClaim', 36),
+    navEligibility: pickShort('navEligibility', 36),
+    navFaq: pickShort('navFaq', 36),
+    breadcrumbHome: pickShort('breadcrumbHome', 36),
+    backToOffersLabel: pickShort('backToOffersLabel', 48),
+    copyLinkLabel: pickShort('copyLinkLabel', 40),
+    copiedLinkLabel: pickShort('copiedLinkLabel', 40),
+    verifiedPrefix: pickShort('verifiedPrefix', 40),
+    draftStatusLabel: pickShort('draftStatusLabel', 40),
+    amountKickerSuffix: pickShort('amountKickerSuffix', 80),
+    metricRewardLabel: pickShort('metricRewardLabel', 48),
+    metricCostLabel: pickShort('metricCostLabel', 48),
+    metricCostValue: pickShort('metricCostValue', 48),
+    metricAudienceLabel: pickShort('metricAudienceLabel', 48),
+    metricAudienceValue: pickShort('metricAudienceValue', 60),
+    secondaryCtaLabel: pickShort('secondaryCtaLabel', 60),
+    heroDisclosureText: pickShort('heroDisclosureText', 180),
+    heroDisclosureLinkLabel: pickShort('heroDisclosureLinkLabel', 60),
+    bannerCaptionFallback: pickShort('bannerCaptionFallback', 80),
+    bannerDefaultBadgeFallback: pickShort('bannerDefaultBadgeFallback', 60),
+    bannerCheckedPrefix: pickShort('bannerCheckedPrefix', 40),
+    factValueLabel: pickShort('factValueLabel', 48),
+    factBrandLabel: pickShort('factBrandLabel', 48),
+    factStatusLabel: pickShort('factStatusLabel', 48),
+    factStatusActive: pickShort('factStatusActive', 48),
+    factStatusDraft: pickShort('factStatusDraft', 48),
+    factReviewedLabel: pickShort('factReviewedLabel', 48),
+    overviewKicker: pickShort('overviewKicker', 60),
+    overviewHeadingTemplate: pickShort('overviewHeadingTemplate', 140),
+    overviewVerifyNote: pickShort('overviewVerifyNote', 420),
+    highlightsTitle: pickShort('highlightsTitle', 80),
+    highlightsLines: pickMultiline('highlightsLines', 800),
+    beforeBeginTitle: pickShort('beforeBeginTitle', 80),
+    beforeBeginLines: pickMultiline('beforeBeginLines', 800),
+    stepsKicker: pickShort('stepsKicker', 60),
+    stepsHeadingTemplate: pickShort('stepsHeadingTemplate', 140),
+    stepsSubheading: pickShort('stepsSubheading', 240),
+    stepsReviewedSuffix: pickShort('stepsReviewedSuffix', 40),
+    stepsCompleteMessage: pickShort('stepsCompleteMessage', 220),
+    eligibilityKicker: pickShort('eligibilityKicker', 60),
+    eligibilityHeading: pickShort('eligibilityHeading', 140),
+    eligibilityDefaultText: pickShort('eligibilityDefaultText', 360),
+    whoCanJoinTitle: pickShort('whoCanJoinTitle', 80),
+    whoCanJoinLines: pickMultiline('whoCanJoinLines', 800),
+    conditionsTitle: pickShort('conditionsTitle', 80),
+    conditionsLines: pickMultiline('conditionsLines', 800),
+    termsSummaryTitle: pickShort('termsSummaryTitle', 80),
+    factsKicker: pickShort('factsKicker', 60),
+    factsHeadingTemplate: pickShort('factsHeadingTemplate', 140),
+    tableProgramNameLabel: pickShort('tableProgramNameLabel', 60),
+    tableBrandLabel: pickShort('tableBrandLabel', 60),
+    tableValueLabel: pickShort('tableValueLabel', 60),
+    tableFeeLabel: pickShort('tableFeeLabel', 60),
+    tableFeeValue: pickShort('tableFeeValue', 140),
+    tableCategoryLabel: pickShort('tableCategoryLabel', 60),
+    tableRegionLabel: pickShort('tableRegionLabel', 60),
+    tableRegionValue: pickShort('tableRegionValue', 100),
+    tableAgeLabel: pickShort('tableAgeLabel', 60),
+    tableAgeValue: pickShort('tableAgeValue', 80),
+    tablePortalLabel: pickShort('tablePortalLabel', 60),
+    tablePortalValue: pickShort('tablePortalValue', 120),
+    tableSourceLabel: pickShort('tableSourceLabel', 60),
+    tableSourceFallback: pickShort('tableSourceFallback', 100),
+    tableCheckedLabel: pickShort('tableCheckedLabel', 60),
+    tableReviewedByLabel: pickShort('tableReviewedByLabel', 60),
+    faqKicker: pickShort('faqKicker', 60),
+    faqHeading: pickShort('faqHeading', 140),
+    editorialBoxTitle: pickShort('editorialBoxTitle', 100),
+    editorialReviewedByPrefix: pickShort('editorialReviewedByPrefix', 48),
+    editorialSourceLabel: pickShort('editorialSourceLabel', 48),
+    editorialIndependentNote: pickShort('editorialIndependentNote', 420),
+    relatedTopicsLabel: pickShort('relatedTopicsLabel', 60),
+    linkEditorialPolicy: pickShort('linkEditorialPolicy', 60),
+    linkOfferDisclosure: pickShort('linkOfferDisclosure', 60),
+    linkAdvertisingDisclosure: pickShort('linkAdvertisingDisclosure', 60),
+    linkBrandDisclaimer: pickShort('linkBrandDisclaimer', 60),
+    linkReportExpired: pickShort('linkReportExpired', 60),
+    sidebarFeeLabel: pickShort('sidebarFeeLabel', 48),
+    sidebarResidencyLabel: pickShort('sidebarResidencyLabel', 48),
+    sidebarResidencyValue: pickShort('sidebarResidencyValue', 60),
+    sidebarAgeLabel: pickShort('sidebarAgeLabel', 48),
+    sidebarAgeValue: pickShort('sidebarAgeValue', 60),
+    sidebarVerifiedLabel: pickShort('sidebarVerifiedLabel', 48),
+    sidebarShareLabel: pickShort('sidebarShareLabel', 36),
+    sidebarCopiedShortLabel: pickShort('sidebarCopiedShortLabel', 36),
+    sidebarDisclosurePrefix: pickShort('sidebarDisclosurePrefix', 80),
+    sidebarDisclosuresLink: pickShort('sidebarDisclosuresLink', 48),
+    sidebarReportLink: pickShort('sidebarReportLink', 48),
+    sidebarCategoriesTitle: pickShort('sidebarCategoriesTitle', 80),
+    closingEyebrowTemplate: pickShort('closingEyebrowTemplate', 140),
+    closingHeadingTemplate: pickShort('closingHeadingTemplate', 160),
+    closingSubheading: pickShort('closingSubheading', 320),
+    closingFootnote: pickShort('closingFootnote', 120),
+    relatedHeadingTemplate: pickShort('relatedHeadingTemplate', 140),
+    relatedSubheading: pickShort('relatedSubheading', 220),
+    relatedViewAllLabel: pickShort('relatedViewAllLabel', 60),
+    relatedCardActionLabel: pickShort('relatedCardActionLabel', 60),
+    expiredTitle: pickShort('expiredTitle', 100),
+    expiredMessage: pickShort('expiredMessage', 320),
+    notFoundTitle: pickShort('notFoundTitle', 100),
+    notFoundMessage: pickShort('notFoundMessage', 320),
+    browseActiveLabel: pickShort('browseActiveLabel', 60),
+    alternativesHeading: pickShort('alternativesHeading', 100),
+  };
+}
+
+export function sanitizeOfferLandingOverride(
+  input?: Partial<OfferLandingOverride> | null,
+): OfferLandingOverride | null {
+  if (!input || typeof input !== 'object') return null;
+  const cleanStr = (val: unknown, max: number): string | undefined => {
+    if (typeof val !== 'string') return undefined;
+    const trimmed = val.trim().slice(0, max);
+    return trimmed || undefined;
+  };
+  const cleanLines = (val: unknown, max: number): string | undefined => {
+    if (typeof val !== 'string') return undefined;
+    const joined = val
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, max);
+    return joined || undefined;
+  };
+
+  const out: OfferLandingOverride = {};
+  if (input.bannerFit === 'cover' || input.bannerFit === 'contain') {
+    out.bannerFit = input.bannerFit;
+  }
+  if (
+    input.bannerPosition === 'center' ||
+    input.bannerPosition === 'top' ||
+    input.bannerPosition === 'bottom'
+  ) {
+    out.bannerPosition = input.bannerPosition;
+  }
+  const fields: Array<[keyof OfferLandingOverride, number, boolean]> = [
+    ['amountKicker', 100, false],
+    ['metricCostValue', 48, false],
+    ['metricAudienceValue', 60, false],
+    ['secondaryCtaLabel', 60, false],
+    ['heroDisclosureText', 180, false],
+    ['overviewHeading', 140, false],
+    ['highlightsLines', 800, true],
+    ['beforeBeginLines', 800, true],
+    ['stepsHeading', 140, false],
+    ['stepsSubheading', 240, false],
+    ['eligibilityHeading', 140, false],
+    ['whoCanJoinLines', 800, true],
+    ['conditionsLines', 800, true],
+    ['factsHeading', 140, false],
+    ['faqHeading', 140, false],
+    ['customFaqs', 3000, true],
+    ['closingEyebrow', 140, false],
+    ['closingHeading', 160, false],
+    ['closingSubheading', 320, false],
+    ['closingCtaLabel', 60, false],
+    ['closingFootnote', 120, false],
+  ];
+  for (const [key, max, multiline] of fields) {
+    const val = multiline ? cleanLines(input[key], max) : cleanStr(input[key], max);
+    if (val) {
+      (out as Record<string, string>)[key] = val;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+export function sanitizeOfferLandingOverrides(
+  input?: Record<string, OfferLandingOverride> | null,
+): Record<string, OfferLandingOverride> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const result: Record<string, OfferLandingOverride> = {};
+  let count = 0;
+  for (const [offerId, raw] of Object.entries(input)) {
+    if (count >= 200) break;
+    if (!BLUEPRINT_LIMITS.idRegex.test(offerId)) continue;
+    const cleaned = sanitizeOfferLandingOverride(raw);
+    if (cleaned) {
+      result[offerId] = cleaned;
+      count += 1;
+    }
+  }
+  return result;
+}
+
+export function resolveLandingCopy(siteConfig?: Pick<SiteConfig, 'landingCopy'> | null): LandingPageCopy {
+  return sanitizeLandingCopy(siteConfig?.landingCopy);
+}
+
+export function formatLandingTemplate(
+  template: string,
+  tokens: {
+    name?: string;
+    brand?: string;
+    amount?: string;
+    category?: string;
+    site?: string;
+    date?: string;
+  },
+): string {
+  return (template || '')
+    .replace(/\{name\}/gi, tokens.name ?? '')
+    .replace(/\{brand\}/gi, tokens.brand ?? '')
+    .replace(/\{amount\}/gi, tokens.amount ?? '')
+    .replace(/\{category\}/gi, tokens.category ?? '')
+    .replace(/\{site\}/gi, tokens.site ?? '')
+    .replace(/\{date\}/gi, tokens.date ?? '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+export function parseCustomOfferFaqs(raw?: string): OfferFaqEntry[] {
+  if (!raw || !raw.trim()) return [];
+  const entries: OfferFaqEntry[] = [];
+  for (const line of raw.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const sepIdx = trimmed.indexOf('|');
+    if (sepIdx <= 2) continue;
+    const question = trimmed.slice(0, sepIdx).trim();
+    const answer = trimmed.slice(sepIdx + 1).trim();
+    if (question.length >= 3 && answer.length >= 3) {
+      entries.push({ question, answer });
+    }
+    if (entries.length >= 12) break;
+  }
+  return entries;
 }
 
 export interface OfferItem {
@@ -342,6 +985,8 @@ export function sanitizeSiteConfig(input: SiteConfig): SiteConfig {
       'Reward Radar US is an independent consumer discovery directory dedicated to helping legal US residents navigate verified gift card promotions, brand giveaways, and official unclaimed property databases.\n\nBefore any offer appears on our directory, our editorial team checks destination URL availability, documents US residency and age rules, outlines required participation steps, and verifies sponsor terms so visitors know exactly what to expect before clicking through.',
     ),
     googleSiteVerification: sanitizeGoogleVerificationCode(input.googleSiteVerification),
+    landingCopy: sanitizeLandingCopy(input.landingCopy),
+    offerLandingOverrides: sanitizeOfferLandingOverrides(input.offerLandingOverrides),
   };
 }
 

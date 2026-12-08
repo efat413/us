@@ -47,7 +47,7 @@ export function CategoryPage({
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-blue/10 text-brand-blue text-xs font-bold uppercase tracking-wider">
           <Tag className="w-3.5 h-3.5" /> US Offer Category
         </div>
-        <h1 className="text-3xl md:text-5xl font-black text-brand-blue">{category.label}</h1>
+        <h1 className="font-display text-3xl md:text-5xl font-black text-brand-blue tracking-tight">{category.label}</h1>
         <p className="text-slate-600 text-base md:text-lg max-w-3xl leading-relaxed">
           {category.description}
         </p>

@@ -14,7 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { AdminTab } from './components/AdminPanelDrawer';
-import { OfferDetailPage } from './components/OfferDetailPage';
+import { OfferDetailPage, type LandingCopySectionKey } from './components/OfferDetailPage';
 import { OfferVisual } from './components/OfferVisual';
 import {
   AboutPage,
@@ -44,6 +44,8 @@ import {
   getActiveCategories,
   getCategoryBySlug,
   getCategorySlug,
+  parseCustomOfferFaqs,
+  resolveLandingCopy,
   sanitizeGoogleVerificationCode,
   slugifyOfferTitle,
   type OfferCategoryInfo,
@@ -149,9 +151,12 @@ export default function App() {
   const [adminDrawerOpen, setAdminDrawerOpen] = useState(false);
   const [adminTab, setAdminTab] = useState<AdminTab>('offers');
   const [editingOfferId, setEditingOfferId] = useState<string | null>(null);
+  const [landingSectionFocus, setLandingSectionFocus] = useState<LandingCopySectionKey | null>(null);
   const [logoImgFailed, setLogoImgFailed] = useState(false);
   const [footerIconFailed, setFooterIconFailed] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+
+  const landingCopy = useMemo(() => resolveLandingCopy(siteConfig), [siteConfig]);
 
   useEffect(() => {
     if (sessionExpiredMessage) {
@@ -505,7 +510,11 @@ export default function App() {
       const offerImageAbsolute = toPublicImageUrl(selectedOffer.image);
       const offerAltText = buildOfferAltText(selectedOffer);
       const offerSteps = buildOfferStepItems(selectedOffer);
-      const offerFaqs = buildOfferFaqs(selectedOffer, brandName);
+      const customOfferFaqs = parseCustomOfferFaqs(
+        siteConfig.offerLandingOverrides?.[selectedOffer.id]?.customFaqs,
+      );
+      const offerFaqs =
+        customOfferFaqs.length > 0 ? customOfferFaqs : buildOfferFaqs(selectedOffer, brandName);
       const offerKeywords = extractOfferKeywords(selectedOffer, 12);
       const combinedOfferDescription =
         selectedOffer.details && selectedOffer.details.trim() !== (selectedOffer.desc || '').trim()
@@ -795,9 +804,14 @@ export default function App() {
     [getOfferPath, offerSlugById],
   );
 
-  const openEditor = (tab: AdminTab, offerId: string | null = null) => {
+  const openEditor = (
+    tab: AdminTab,
+    offerId: string | null = null,
+    landingSection: LandingCopySectionKey | null = null,
+  ) => {
     setAdminTab(tab);
     setEditingOfferId(offerId);
+    setLandingSectionFocus(landingSection);
     setAdminDrawerOpen(true);
   };
 
@@ -883,7 +897,7 @@ export default function App() {
                 e.preventDefault();
                 navigateToPath('/');
               }}
-              className="text-base sm:text-lg font-extrabold tracking-tight text-brand-blue whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
+              className="font-display text-base sm:text-lg font-black tracking-tight text-brand-blue whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
             >
               {renderBrandWordmark()}
             </a>
@@ -896,25 +910,25 @@ export default function App() {
                 href="#overview"
                 className="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
               >
-                Overview
+                {landingCopy.navOverview}
               </a>
               <a
                 href="#how-it-works"
                 className="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
               >
-                How to Claim
+                {landingCopy.navHowToClaim}
               </a>
               <a
                 href="#eligibility"
                 className="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
               >
-                Eligibility
+                {landingCopy.navEligibility}
               </a>
               <a
                 href="#faq"
                 className="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0"
               >
-                FAQ
+                {landingCopy.navFaq}
               </a>
             </nav>
 
@@ -959,7 +973,7 @@ export default function App() {
                 </div>
               )}
               <div className="min-w-0">
-                <span className="block text-[15px] sm:text-xl md:text-2xl font-black tracking-tight text-brand-blue leading-tight break-words">
+                <span className="font-display block text-[15px] sm:text-xl md:text-2xl font-black tracking-tight text-brand-blue leading-tight break-words">
                   {renderBrandWordmark()}
                 </span>
                 <span className="hidden sm:block text-[10px] font-semibold text-slate-500 tracking-[0.14em] uppercase leading-tight truncate">
@@ -1010,6 +1024,7 @@ export default function App() {
             onNavigatePath={navigateToPath}
             onSelectOffer={navigateToOffer}
             onEditOffer={(offerId) => openEditor('offers', offerId)}
+            onEditLandingCopy={(section) => openEditor('landing', null, section ?? 'banner')}
           />
         ) : route.kind === 'category' ? (
           <CategoryPage
@@ -1064,7 +1079,7 @@ export default function App() {
                     )}
                   </div>
                 )}
-                <h1 className="text-4xl md:text-6xl lg:text-7xl font-black text-slate-900 leading-[1.1] tracking-tight">
+                <h1 className="font-display text-4xl md:text-6xl lg:text-[4.5rem] font-black text-slate-950 leading-[1.04] tracking-[-0.028em] [text-wrap:balance]">
                   {siteConfig.heroTitleLine1} <br />
                   <span className="animate-shimmer">{siteConfig.heroTitleLine2}</span>
                 </h1>
@@ -1116,7 +1131,7 @@ export default function App() {
             <section id="offers" className="max-w-7xl mx-auto px-4 pt-6 pb-14 md:pt-8 md:pb-16">
               <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
                 <div>
-                  <h2 className="text-xl sm:text-2xl md:text-3xl font-extrabold text-brand-blue flex items-center gap-2 sm:gap-3 leading-snug tracking-tight">
+                  <h2 className="font-display text-xl sm:text-2xl md:text-3xl font-black text-brand-blue flex items-center gap-2 sm:gap-3 leading-snug tracking-tight">
                     <Gift className="w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-brand-red shrink-0" aria-hidden="true" />
                     <span>{siteConfig.offersHeading}</span>
                   </h2>
@@ -1198,6 +1213,13 @@ export default function App() {
                           category={offer.category}
                           badgeText={offer.badgeText}
                           priority={idx === 0 && !(siteConfig.heroImageUrl && !heroImgFailed)}
+                          aspectRatio={
+                            landingCopy.syncCardAspect ? landingCopy.bannerAspect : '16/9'
+                          }
+                          fitMode={landingCopy.syncCardAspect ? landingCopy.bannerFit : 'cover'}
+                          focusPosition={
+                            landingCopy.syncCardAspect ? landingCopy.bannerPosition : 'center'
+                          }
                         />
                       </a>
                       <div className="p-8 flex-grow flex flex-col justify-between space-y-6">
@@ -1284,7 +1306,7 @@ export default function App() {
             <section id="about" className="bg-brand-blue py-20 text-white overflow-hidden relative">
               <div className="max-w-5xl mx-auto px-4 relative z-10 space-y-10 text-center">
                 <div className="space-y-4">
-                  <h2 className="text-3xl md:text-5xl font-black leading-tight">
+                  <h2 className="font-display text-3xl md:text-5xl font-black leading-tight tracking-tight">
                     {renderAboutHeading()}
                   </h2>
                   <p className="text-white/80 max-w-2xl mx-auto text-base md:text-lg">
@@ -1363,7 +1385,7 @@ export default function App() {
             {/* FAQ Section */}
             <section className="max-w-4xl mx-auto px-4 py-20 cv-auto">
               <div className="flex flex-col items-center mb-12 gap-3">
-                <h2 className="text-3xl font-black text-center text-slate-800">
+                <h2 className="font-display text-3xl font-black text-center text-slate-900 tracking-tight">
                   {siteConfig.faqHeading}
                 </h2>
                 {isAdmin && (
@@ -1418,7 +1440,7 @@ export default function App() {
                     className="h-10 w-10 rounded-xl object-contain shrink-0"
                   />
                 )}
-                <div className="text-2xl font-black tracking-tight">{renderBrandWordmark()}</div>
+                <div className="font-display text-2xl font-black tracking-tight">{renderBrandWordmark()}</div>
                 <h2 className="sr-only">Site Directory &amp; Trust Links</h2>
                 {isAdmin && (
                   <button
@@ -1616,6 +1638,7 @@ export default function App() {
             open={adminDrawerOpen}
             initialTab={adminTab}
             initialEditOfferId={editingOfferId}
+            initialLandingSection={landingSectionFocus}
             onOfferSaved={(savedOffer) => {
               if (route.kind === 'offer' && selectedOffer?.id === savedOffer.id) {
                 const nextOffers = [

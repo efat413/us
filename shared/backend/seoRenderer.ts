@@ -12,10 +12,14 @@ import {
   buildSeoKeywords,
   buildStaticPageTitle,
   extractOfferKeywords,
+  formatLandingTemplate,
   formatMetaDescription,
   getActiveCategories,
+  getBannerAspectMeta,
   getCategoryBySlug,
   getCategorySlug,
+  parseCustomOfferFaqs,
+  resolveLandingCopy,
   sanitizeGoogleVerificationCode,
   slugifyOfferTitle,
   type FaqItem,
@@ -413,13 +417,13 @@ ${buildFooterHtml(siteConfig, activeCategories)}
 
     const mainHtml = `<section class="pt-8 pb-5 px-4 text-center max-w-4xl mx-auto space-y-4">
   ${siteConfig.heroEyebrow.trim() ? `<span class="inline-block px-3.5 sm:px-4 py-1.5 rounded-full bg-red-100 text-brand-red font-bold text-[11px] sm:text-xs uppercase">${escapeHtml(siteConfig.heroEyebrow)}</span>` : ''}
-  <h1 class="text-4xl md:text-6xl font-black text-slate-900">${escapeHtml(siteConfig.heroTitleLine1)} ${escapeHtml(siteConfig.heroTitleLine2)}</h1>
+  <h1 class="font-display text-4xl md:text-6xl font-black text-slate-950 tracking-tight leading-[1.04]">${escapeHtml(siteConfig.heroTitleLine1)} ${escapeHtml(siteConfig.heroTitleLine2)}</h1>
   <p class="text-lg text-slate-600 max-w-2xl mx-auto">${escapeHtml(siteConfig.heroSubtitle)}</p>
 </section>
 <section id="offers" class="max-w-7xl mx-auto px-4 pt-6 pb-12 space-y-8">
   <div class="flex flex-wrap items-center justify-between gap-4">
     <div>
-      <h2 class="text-xl sm:text-2xl md:text-3xl font-extrabold text-brand-blue leading-snug tracking-tight">${escapeHtml(siteConfig.offersHeading)}</h2>
+      <h2 class="font-display text-xl sm:text-2xl md:text-3xl font-black text-brand-blue leading-snug tracking-tight">${escapeHtml(siteConfig.offersHeading)}</h2>
       <p class="text-slate-600 text-xs sm:text-sm md:text-base mt-1.5">${escapeHtml(siteConfig.offersSubheading)}</p>
     </div>
     ${
@@ -792,8 +796,22 @@ ${
         (o) => o.id !== activeOffer.id && getCategorySlug(o.category) !== categorySlug,
       );
       const related = [...sameCategory, ...otherOffers].slice(0, 3);
+      const landingCopy = resolveLandingCopy(siteConfig);
+      const offerOverride = siteConfig.offerLandingOverrides?.[activeOffer.id];
+      const bannerMeta = getBannerAspectMeta(landingCopy.bannerAspect);
+      const effectiveFit = offerOverride?.bannerFit || landingCopy.bannerFit;
+      const ssrTokens = {
+        name: activeOffer.name,
+        brand: activeOffer.brand,
+        amount: activeOffer.amount,
+        category: categoryLabel,
+        site: brandName,
+        date: activeOffer.lastVerifiedAt || '',
+      };
+      const fmt = (tpl: string) => formatLandingTemplate(tpl, ssrTokens);
       const stepItems = buildOfferStepItems(activeOffer);
-      const offerFaqs = buildOfferFaqs(activeOffer, brandName);
+      const customFaqs = parseCustomOfferFaqs(offerOverride?.customFaqs);
+      const offerFaqs = customFaqs.length > 0 ? customFaqs : buildOfferFaqs(activeOffer, brandName);
       const offerKeywords = extractOfferKeywords(activeOffer, 12);
       const keywordString = buildOfferKeywordString(activeOffer, brandName);
       const combinedOfferDescription =
@@ -903,21 +921,38 @@ ${
         },
       ];
 
+      const ssrBannerImgClass =
+        landingCopy.bannerAspect === 'auto'
+          ? 'w-full h-auto max-h-[540px] object-contain mx-auto block rounded-2xl border border-slate-200 bg-slate-50'
+          : effectiveFit === 'contain'
+            ? `w-full ${bannerMeta.aspectClass} object-contain bg-slate-50 rounded-2xl border border-slate-200 block`
+            : `w-full ${bannerMeta.aspectClass} object-cover rounded-2xl border border-slate-200 block`;
+      const ssrOverviewHeading = fmt(
+        offerOverride?.overviewHeading || landingCopy.overviewHeadingTemplate,
+      );
+      const ssrStepsHeading = fmt(offerOverride?.stepsHeading || landingCopy.stepsHeadingTemplate);
+      const ssrEligibilityHeading = fmt(
+        offerOverride?.eligibilityHeading || landingCopy.eligibilityHeading,
+      );
+      const ssrFactsHeading = fmt(offerOverride?.factsHeading || landingCopy.factsHeadingTemplate);
+      const ssrFaqHeading = fmt(offerOverride?.faqHeading || landingCopy.faqHeading);
+      const ssrRelatedHeading = fmt(landingCopy.relatedHeadingTemplate);
+
       const mainHtml = `<article class="max-w-6xl mx-auto px-4 py-10 space-y-12">
   <nav aria-label="Breadcrumb" class="text-xs font-medium text-slate-500">
-    <a href="/" class="hover:text-brand-blue">Home</a> /
+    <a href="/" class="hover:text-brand-blue">${escapeHtml(landingCopy.breadcrumbHome)}</a> /
     <a href="/category/${encodeURIComponent(categorySlug)}" class="hover:text-brand-blue">${escapeHtml(categoryLabel)}</a> /
     <span class="text-slate-900 font-semibold">${escapeHtml(activeOffer.name)}</span>
   </nav>
-  <section class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+  <section class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
     <div class="lg:col-span-6 space-y-5 flex flex-col justify-center">
-      <p class="text-xs font-medium text-slate-500">${escapeHtml(categoryLabel)} · By ${escapeHtml(activeOffer.brand)} · US Residents 18+</p>
-      <h1 class="text-3xl md:text-5xl font-extrabold text-slate-900 tracking-tight">${escapeHtml(activeOffer.name)}</h1>
+      <p class="text-xs font-medium text-slate-500">${escapeHtml(activeOffer.brand)} · ${escapeHtml(categoryLabel)} · ${escapeHtml(offerOverride?.metricAudienceValue || landingCopy.metricAudienceValue)}</p>
+      <h1 class="font-display text-3xl md:text-5xl font-black text-slate-950 tracking-tight leading-[1.03]">${escapeHtml(activeOffer.name)}</h1>
       <p class="text-base md:text-lg text-slate-600 leading-relaxed">${escapeHtml(activeOffer.desc || activeOffer.details)}</p>
       <div class="flex flex-wrap items-center gap-6 pt-2 text-sm">
-        <div><span class="text-xs text-slate-500 block">Reward Value</span><strong class="text-2xl font-extrabold text-brand-red">${escapeHtml(activeOffer.amount)}</strong></div>
-        <div><span class="text-xs text-slate-500 block">Entry Fee</span><strong class="text-lg font-bold text-slate-900">$0 Free</strong></div>
-        ${activeOffer.lastVerifiedAt ? `<div><span class="text-xs text-slate-500 block">Last Verified</span><strong class="text-sm font-semibold text-slate-900">${escapeHtml(activeOffer.lastVerifiedAt)}</strong></div>` : ''}
+        <div><span class="text-xs text-slate-500 block">${escapeHtml(landingCopy.metricRewardLabel)}</span><strong class="text-2xl font-extrabold text-brand-red">${escapeHtml(activeOffer.amount)}</strong></div>
+        <div><span class="text-xs text-slate-500 block">${escapeHtml(landingCopy.metricCostLabel)}</span><strong class="text-lg font-bold text-slate-900">${escapeHtml(offerOverride?.metricCostValue || landingCopy.metricCostValue)}</strong></div>
+        ${activeOffer.lastVerifiedAt ? `<div><span class="text-xs text-slate-500 block">${escapeHtml(landingCopy.factReviewedLabel)}</span><strong class="text-sm font-semibold text-slate-900">${escapeHtml(activeOffer.lastVerifiedAt)}</strong></div>` : ''}
       </div>
       <div class="pt-2">
         <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="inline-flex items-center justify-center py-4 px-7 bg-brand-red text-white rounded-xl font-bold text-base">${escapeHtml(activeOffer.buttonText?.trim() || `Claim ${activeOffer.amount} Offer`)}</a>
@@ -926,17 +961,17 @@ ${
     <div class="lg:col-span-6">
       ${
         activeOffer.image
-          ? `<img src="${escapeHtml(activeOffer.image)}" alt="${escapeHtml(offerAltText)}" width="1200" height="675" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" class="w-full h-full aspect-[16/9] object-cover rounded-2xl border border-slate-200" />`
+          ? `<img src="${escapeHtml(activeOffer.image)}" alt="${escapeHtml(offerAltText)}" width="${bannerMeta.width}" height="${bannerMeta.height}" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" class="${ssrBannerImgClass}" />`
           : ''
       }
     </div>
   </section>
   <section id="overview" class="space-y-4">
-    <h2 class="text-2xl font-bold text-slate-900">About the ${escapeHtml(activeOffer.name)} Offer</h2>
+    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrOverviewHeading)}</h2>
     <p class="text-slate-700 leading-relaxed">${escapeHtml(activeOffer.details || activeOffer.desc)}</p>
   </section>
   <section id="how-it-works" class="space-y-4">
-    <h2 class="text-2xl font-bold text-slate-900">How to Claim ${escapeHtml(activeOffer.name)}</h2>
+    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrStepsHeading)}</h2>
     <ol class="space-y-4">
       ${stepItems
         .map(
@@ -949,26 +984,26 @@ ${
     </ol>
   </section>
   <section id="eligibility" class="space-y-3">
-    <h2 class="text-2xl font-bold text-slate-900">Eligibility Requirements &amp; Terms</h2>
-    <p class="text-slate-700 text-sm leading-relaxed">${escapeHtml(activeOffer.eligibility || 'Open to legal residents of the United States aged 18 or older.')}</p>
-    ${activeOffer.terms ? `<p class="text-slate-600 text-sm leading-relaxed"><strong>Official Terms Summary:</strong> ${escapeHtml(activeOffer.terms)}</p>` : ''}
+    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrEligibilityHeading)}</h2>
+    <p class="text-slate-700 text-sm leading-relaxed">${escapeHtml(activeOffer.eligibility || fmt(landingCopy.eligibilityDefaultText))}</p>
+    ${activeOffer.terms ? `<p class="text-slate-600 text-sm leading-relaxed"><strong>${escapeHtml(landingCopy.termsSummaryTitle)}:</strong> ${escapeHtml(activeOffer.terms)}</p>` : ''}
   </section>
   <section id="offer-facts" class="space-y-3">
-    <h2 class="text-2xl font-bold text-slate-900">${escapeHtml(activeOffer.brand)} ${escapeHtml(activeOffer.amount)} Program Summary</h2>
+    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrFactsHeading)}</h2>
     <table class="w-full bg-white border border-slate-200 rounded-xl text-sm">
       <tbody>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Offer Name</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.name)}</td></tr>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Brand</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.brand)}</td></tr>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Reward Value</th><td class="p-3 text-slate-900 font-bold">${escapeHtml(activeOffer.amount)}</td></tr>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Category</th><td class="p-3"><a href="/category/${encodeURIComponent(categorySlug)}" class="text-brand-blue underline">${escapeHtml(categoryLabel)}</a></td></tr>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Eligible Region</th><td class="p-3 text-slate-900">United States (18+)</td></tr>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Verified Source</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.verifiedSource || 'Partner Promotion Portal')}</td></tr>
-        ${activeOffer.lastVerifiedAt ? `<tr><th class="text-left p-3 font-semibold text-slate-600">Last Verified</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.lastVerifiedAt)}</td></tr>` : ''}
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableProgramNameLabel)}</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.name)}</td></tr>
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableBrandLabel)}</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.brand)}</td></tr>
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableValueLabel)}</th><td class="p-3 text-slate-900 font-bold">${escapeHtml(activeOffer.amount)}</td></tr>
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableCategoryLabel)}</th><td class="p-3"><a href="/category/${encodeURIComponent(categorySlug)}" class="text-brand-blue underline">${escapeHtml(categoryLabel)}</a></td></tr>
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableRegionLabel)}</th><td class="p-3 text-slate-900">${escapeHtml(fmt(landingCopy.tableRegionValue))}</td></tr>
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableSourceLabel)}</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.verifiedSource || landingCopy.tableSourceFallback)}</td></tr>
+        ${activeOffer.lastVerifiedAt ? `<tr><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableCheckedLabel)}</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.lastVerifiedAt)}</td></tr>` : ''}
       </tbody>
     </table>
   </section>
   <section id="faq" class="space-y-4">
-    <h2 class="text-2xl font-bold text-slate-900">Frequently Asked Questions About ${escapeHtml(activeOffer.name)}</h2>
+    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrFaqHeading)}</h2>
     ${offerFaqs
       .map(
         (faq) => `<details class="bg-white border border-slate-200 rounded-xl p-5">
@@ -979,13 +1014,13 @@ ${
       .join('\n    ')}
   </section>
   <section class="text-xs text-slate-500 space-y-2 border-t border-slate-200 pt-6">
-    <p>Reviewed by ${escapeHtml(siteConfig.editorialName || `${brandName} Editorial Team`)}. <a href="/about" class="text-brand-blue underline">Editorial Policy</a> · <a href="/disclosures" class="text-brand-blue underline">Offer &amp; Advertising Disclosures</a> · <a href="/contact" class="text-brand-blue underline">Report an Issue</a></p>
-    ${offerKeywords.length > 0 ? `<p><strong>Related topics:</strong> ${offerKeywords.slice(0, 8).map((kw) => escapeHtml(kw)).join(' · ')}</p>` : ''}
+    <p>${escapeHtml(landingCopy.editorialReviewedByPrefix)} ${escapeHtml(siteConfig.editorialName || `${brandName} Editorial Team`)}. <a href="/about" class="text-brand-blue underline">${escapeHtml(landingCopy.linkEditorialPolicy)}</a> · <a href="/disclosures" class="text-brand-blue underline">${escapeHtml(landingCopy.linkOfferDisclosure)}</a> · <a href="/contact" class="text-brand-blue underline">${escapeHtml(landingCopy.linkReportExpired)}</a></p>
+    ${offerKeywords.length > 0 ? `<p><strong>${escapeHtml(landingCopy.relatedTopicsLabel)}</strong> ${offerKeywords.slice(0, 8).map((kw) => escapeHtml(kw)).join(' · ')}</p>` : ''}
   </section>
   ${
     related.length > 0
       ? `<section id="related-offers" class="space-y-6 pt-4">
-    <h2 class="text-2xl font-bold text-slate-900">More Verified ${escapeHtml(categoryLabel)} &amp; US Offers</h2>
+    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrRelatedHeading)}</h2>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
       ${related.map((item) => renderOfferCardHtml(item, getOfferPath(item.id))).join('\n')}
     </div>
