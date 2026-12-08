@@ -2,5 +2,5 @@
   "name": "Reward Radar US",
   "description": "Verified rewards platform for finding unclaimed funds and premium US giveaways.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

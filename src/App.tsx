@@ -28,7 +28,6 @@ import {
   RESERVED_ROOT_SEGMENTS,
   buildHomeMetaDescription,
   buildHomeMetaTitle,
-  buildOfferKeywordsExtra,
   buildOfferMetaDescription,
   buildOfferMetaTitle,
   buildOfferSlugMaps,
@@ -59,25 +58,14 @@ type AppRoute =
   | { kind: 'offer'; offerKey: string }
   | { kind: 'not-found' };
 
-interface ParsedAppRoute {
-  route: AppRoute;
-  isPreviewPath: boolean;
-}
-
-function parseAppRoute(rawPathname: string): ParsedAppRoute {
-  let pathname = rawPathname.length > 1 ? rawPathname.replace(/\/+$/, '') : rawPathname || '/';
-  let isPreviewPath = false;
-  if (pathname === '/preview' || pathname.startsWith('/preview/')) {
-    isPreviewPath = true;
-    pathname = pathname.slice('/preview'.length) || '/';
-  }
-
-  if (pathname === '/' || pathname === '') return { route: { kind: 'home' }, isPreviewPath };
-  if (pathname === '/about') return { route: { kind: 'about' }, isPreviewPath };
-  if (pathname === '/contact') return { route: { kind: 'contact' }, isPreviewPath };
-  if (pathname === '/privacy-policy') return { route: { kind: 'privacy' }, isPreviewPath };
-  if (pathname === '/terms') return { route: { kind: 'terms' }, isPreviewPath };
-  if (pathname === '/disclosures') return { route: { kind: 'disclosures' }, isPreviewPath };
+function parseAppRoute(rawPathname: string): AppRoute {
+  const pathname = rawPathname.length > 1 ? rawPathname.replace(/\/+$/, '') : rawPathname || '/';
+  if (pathname === '/' || pathname === '') return { kind: 'home' };
+  if (pathname === '/about') return { kind: 'about' };
+  if (pathname === '/contact') return { kind: 'contact' };
+  if (pathname === '/privacy-policy') return { kind: 'privacy' };
+  if (pathname === '/terms') return { kind: 'terms' };
+  if (pathname === '/disclosures') return { kind: 'disclosures' };
 
   const catMatch = pathname.match(/^\/category\/([^/]+)$/);
   if (catMatch) {
@@ -88,7 +76,7 @@ function parseAppRoute(rawPathname: string): ParsedAppRoute {
       // Keep raw
     }
     const category = getCategoryBySlug(rawSlug);
-    return { route: category ? { kind: 'category', category } : { kind: 'not-found' }, isPreviewPath };
+    return category ? { kind: 'category', category } : { kind: 'not-found' };
   }
 
   const legacyMatch = pathname.match(/^\/offers\/([^/]+)$/);
@@ -99,7 +87,7 @@ function parseAppRoute(rawPathname: string): ParsedAppRoute {
     } catch {
       // Keep raw
     }
-    return { route: { kind: 'offer', offerKey: key }, isPreviewPath };
+    return { kind: 'offer', offerKey: key };
   }
 
   const rootMatch = pathname.match(/^\/([^/]+)$/);
@@ -117,11 +105,11 @@ function parseAppRoute(rawPathname: string): ParsedAppRoute {
       !segment.startsWith('@') &&
       !segment.includes('.')
     ) {
-      return { route: { kind: 'offer', offerKey: segment }, isPreviewPath };
+      return { kind: 'offer', offerKey: segment };
     }
   }
 
-  return { route: { kind: 'not-found' }, isPreviewPath };
+  return { kind: 'not-found' };
 }
 
 function getShortDescription(text: string, wordLimit = 14): { preview: string; truncated: boolean } {
@@ -146,13 +134,7 @@ export default function App() {
     sessionExpiredMessage,
   } = useCms();
 
-  const [parsedRoute, setParsedRoute] = useState<ParsedAppRoute>(() =>
-    parseAppRoute(window.location.pathname),
-  );
-  const route = parsedRoute.route;
-  const isPreviewRoute = parsedRoute.isPreviewPath;
-  const isPreviewEnvRuntime =
-    isPreviewRoute || Boolean(typeof window !== 'undefined' && window.__INITIAL_CMS_DATA__?.previewMode);
+  const [route, setRoute] = useState<AppRoute>(() => parseAppRoute(window.location.pathname));
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [resetTokenFromUrl, setResetTokenFromUrl] = useState<string | null>(null);
   const [adminDrawerOpen, setAdminDrawerOpen] = useState(false);
@@ -171,7 +153,7 @@ export default function App() {
 
   useEffect(() => {
     const handlePopState = () => {
-      setParsedRoute(parseAppRoute(window.location.pathname));
+      setRoute(parseAppRoute(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -206,17 +188,16 @@ export default function App() {
 
   const getOfferPath = useCallback(
     (offerId: string): string => {
-      const prefix = isPreviewRoute ? '/preview' : '';
       const slug = offerSlugById.get(offerId);
       if (slug) {
-        return `${prefix}/${encodeURIComponent(slug)}`;
+        return `/${encodeURIComponent(slug)}`;
       }
       const found = offers.find((o) => o.id === offerId);
       const fallbackSlug =
         (found ? slugifyOfferTitle(found.slug || found.name) : '') || offerId;
-      return `${prefix}/${encodeURIComponent(fallbackSlug)}`;
+      return `/${encodeURIComponent(fallbackSlug)}`;
     },
-    [isPreviewRoute, offerSlugById, offers],
+    [offerSlugById, offers],
   );
 
   const visibleOffers = useMemo(
@@ -303,7 +284,10 @@ export default function App() {
         canonicalPath = getOfferPath(selectedOffer.id);
         pageTitle = buildOfferMetaTitle(selectedOffer, brandName);
         pageDescription = buildOfferMetaDescription(selectedOffer);
-        pageKeywords = buildSeoKeywords(buildOfferKeywordsExtra(selectedOffer), brandName);
+        pageKeywords = buildSeoKeywords(
+          [selectedOffer.name, selectedOffer.brand, selectedOffer.category],
+          brandName,
+        );
         ogType = 'article';
       } else {
         canonicalPath = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -405,17 +389,15 @@ export default function App() {
     };
 
     const socialImage =
-      toPublicImageUrl(selectedOffer?.featuredImage || selectedOffer?.image || '') ||
+      toPublicImageUrl(selectedOffer?.image || '') ||
       toPublicImageUrl(siteConfig.heroImageUrl) ||
       toPublicImageUrl(siteConfig.logoUrl) ||
       toPublicImageUrl(siteConfig.faviconUrl) ||
       `${origin}/favicon-512x512.png`;
 
-    const robotsValue = isPreviewEnvRuntime
-      ? 'noindex, nofollow'
-      : isNoIndex
-        ? 'noindex, follow'
-        : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+    const robotsValue = isNoIndex
+      ? 'noindex, follow'
+      : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
     upsertMeta('name', 'robots', robotsValue);
     upsertMeta('name', 'googlebot', robotsValue);
@@ -481,7 +463,6 @@ export default function App() {
           { '@type': 'ListItem', position: 3, name: selectedOffer.name, item: canonicalUrl },
         ],
       });
-      const lastVerified = selectedOffer.lastVerifiedDate || selectedOffer.lastVerifiedAt;
       graph.push({
         '@type': 'WebPage',
         name: pageTitle,
@@ -489,16 +470,17 @@ export default function App() {
         url: canonicalUrl,
         inLanguage: 'en-US',
         keywords: pageKeywords,
-        ...(lastVerified ? { dateModified: lastVerified } : {}),
+        ...(selectedOffer.lastVerifiedAt ? { dateModified: selectedOffer.lastVerifiedAt } : {}),
         mainEntity: {
           '@type': 'Offer',
-          name: selectedOffer.h1Heading?.trim() || selectedOffer.name,
+          name: selectedOffer.name,
           category: selectedOffer.category,
-          description:
-            selectedOffer.detailedContent ||
-            selectedOffer.offerDetails ||
-            selectedOffer.details ||
-            selectedOffer.desc,
+          price: '0',
+          priceCurrency: 'USD',
+          description: selectedOffer.details || selectedOffer.desc,
+          availability: selectedOffer.active
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
           areaServed: 'US',
           eligibleRegion: {
             '@type': 'Country',
@@ -511,19 +493,6 @@ export default function App() {
           },
         },
       });
-      if (selectedOffer.faqs && selectedOffer.faqs.length > 0) {
-        graph.push({
-          '@type': 'FAQPage',
-          mainEntity: selectedOffer.faqs.map((faq) => ({
-            '@type': 'Question',
-            name: faq.question,
-            acceptedAnswer: {
-              '@type': 'Answer',
-              text: faq.answer,
-            },
-          })),
-        });
-      }
     } else if (route.kind === 'category') {
       const catOffers = visibleOffers.filter(
         (o) => getCategorySlug(o.category) === route.category.slug,
@@ -596,7 +565,6 @@ export default function App() {
     getOfferPath,
     hasLoadedContent,
     isExpiredOffer,
-    isPreviewEnvRuntime,
     route,
     selectedOffer,
     siteConfig,
@@ -681,16 +649,12 @@ export default function App() {
   const navigateToPath = useCallback((target: string) => {
     const [pathPart, hashPart] = target.split('#');
     const cleanPath = pathPart || '/';
-    const prefixedPath =
-      isPreviewRoute && !cleanPath.startsWith('/preview')
-        ? `/preview${cleanPath === '/' ? '' : cleanPath}`
-        : cleanPath;
-    const fullTarget = hashPart ? `${prefixedPath}#${hashPart}` : prefixedPath;
+    const fullTarget = hashPart ? `${cleanPath}#${hashPart}` : cleanPath;
 
     if (`${window.location.pathname}${window.location.hash}` !== fullTarget) {
       window.history.pushState({}, '', fullTarget);
     }
-    setParsedRoute(parseAppRoute(prefixedPath));
+    setRoute(parseAppRoute(cleanPath));
 
     if (hashPart) {
       setTimeout(() => {
@@ -702,7 +666,7 @@ export default function App() {
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [isPreviewRoute]);
+  }, []);
 
   const navigateToOffer = useCallback(
     (offerId: string) => {
@@ -710,13 +674,10 @@ export default function App() {
       if (window.location.pathname !== targetPath) {
         window.history.pushState({}, '', targetPath);
       }
-      setParsedRoute({
-        route: { kind: 'offer', offerKey: offerSlugById.get(offerId) ?? offerId },
-        isPreviewPath: isPreviewRoute,
-      });
+      setRoute({ kind: 'offer', offerKey: offerSlugById.get(offerId) ?? offerId });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [getOfferPath, isPreviewRoute, offerSlugById],
+    [getOfferPath, offerSlugById],
   );
 
   const openEditor = (tab: AdminTab, offerId: string | null = null) => {
@@ -1075,8 +1036,7 @@ export default function App() {
                         className="block focus:outline-none"
                       >
                         <OfferVisual
-                          image={offer.featuredImage || offer.image}
-                          imageAlt={offer.imageAlt}
+                          image={offer.image}
                           brand={offer.brand}
                           amount={offer.amount}
                           color={offer.color}
@@ -1135,7 +1095,7 @@ export default function App() {
                               }}
                               className="text-brand-blue hover:underline"
                             >
-                              Offer Details →
+                              Eligibility &amp; Details →
                             </a>
                           </div>
                           <div className="flex items-center gap-2">
@@ -1317,37 +1277,6 @@ export default function App() {
               <p className="text-slate-400 text-sm max-w-md leading-relaxed">
                 {siteConfig.footerDisclaimer}
               </p>
-              <div className="pt-3 border-t border-slate-800/80 space-y-1.5 text-xs text-slate-400 max-w-lg leading-relaxed">
-                <p>
-                  <span className="font-bold text-slate-300">Terms: </span>
-                  {selectedOffer?.terms?.trim() ||
-                    'All promotional offers are subject to official partner, sponsor, and card issuer rules. Reward Radar US is independent and not affiliated with featured brands.'}
-                </p>
-                <p>
-                  <span className="font-bold text-slate-300">Verified Source: </span>
-                  {selectedOffer
-                    ? selectedOffer.verificationSource?.trim() ||
-                      selectedOffer.verifiedSource?.trim() ||
-                      'Partner Promotional Portal'
-                    : 'Partner Promotional & Official Registry Programs'}
-                </p>
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-400">
-                  <span>
-                    Reviewed by {siteConfig.editorialName || 'Reward Radar US Editorial Team'}
-                  </span>
-                  <span className="text-slate-700" aria-hidden="true">•</span>
-                  <a
-                    href="/about"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      navigateToPath('/about');
-                    }}
-                    className="text-slate-300 hover:text-white underline decoration-slate-700 font-semibold"
-                  >
-                    Verification Standards
-                  </a>
-                </p>
-              </div>
             </div>
 
             <div className="space-y-4">
@@ -1405,18 +1334,6 @@ export default function App() {
                     className="hover:text-white underline decoration-slate-700"
                   >
                     About &amp; Editorial Policy
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/about"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      navigateToPath('/about');
-                    }}
-                    className="hover:text-white underline decoration-slate-700"
-                  >
-                    Verification Standards
                   </a>
                 </li>
                 <li>
@@ -1546,11 +1463,11 @@ export default function App() {
                   nextSlugMap.get(savedOffer.id) ||
                   slugifyOfferTitle(savedOffer.slug || savedOffer.name) ||
                   savedOffer.id;
-                const nextPath = `${isPreviewRoute ? '/preview' : ''}/${encodeURIComponent(nextSlug)}`;
+                const nextPath = `/${encodeURIComponent(nextSlug)}`;
                 if (window.location.pathname !== nextPath) {
                   window.history.replaceState({}, '', nextPath);
                 }
-                setParsedRoute({ route: { kind: 'offer', offerKey: nextSlug }, isPreviewPath: isPreviewRoute });
+                setRoute({ kind: 'offer', offerKey: nextSlug });
               }
             }}
             onClose={() => setAdminDrawerOpen(false)}

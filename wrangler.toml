@@ -14,24 +14,4 @@ run_worker_first = true
 [[d1_databases]]
 binding = "DB"
 database_name = "rewardradarus"
-database_id = "36817c80-b1ee-4bb7-8216-a8ddeecb601f"
 migrations_dir = "migrations"
-
-# --- Preview (draft) database -------------------------------------------
-# Admin edits (site settings, offers, media) are saved to a SEPARATE preview
-# D1 database first, then "Publish" copies them into production.
-# Create it once:  npx wrangler d1 create rewardradarus-preview
-# Then uncomment this block and paste the new id. It must differ from the
-# production id above. (Alternative without a binding: set the secrets
-# CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN (D1:Edit) and
-# CLOUDFLARE_PREVIEW_D1_DATABASE_ID in Cloudflare.)
-#
-# [[d1_databases]]
-# binding = "PREVIEW_DB"
-# database_name = "rewardradarus-preview"
-# database_id = "PASTE_PREVIEW_DATABASE_ID_HERE"
-# migrations_dir = "migrations"
-
-[observability]
-enabled = true
-

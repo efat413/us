@@ -42,24 +42,14 @@ export const BLUEPRINT_LIMITS = {
   offerBadgeMax: 40,
   offerButtonTextMax: 50,
   offerSlugMax: 120,
-  offerSeoTitleMax: 75,
   offerCategoryMax: 60,
   offerMetaDescMax: 180,
-  offerPrimaryKeywordMax: 80,
-  offerSecondaryKeywordsMax: 320,
-  offerH1HeadingMax: 140,
-  offerSeoIntroMax: 600,
-  offerDetailedContentMax: 4000,
-  offerDetailsMax: 2000,
+  offerDetailsMax: 1600,
   offerEligibilityMax: 500,
   offerHowItWorksMax: 1000,
   offerTermsMax: 1000,
-  offerFaqMaxItems: 8,
-  offerFaqQuestionMax: 200,
-  offerFaqAnswerMax: 800,
   offerSourceMax: 160,
   offerVerifiedAtMax: 40,
-  offerImageAltMax: 180,
   winnerNameMax: 80,
   winnerLocationMax: 80,
   winnerItemMax: 100,
@@ -183,30 +173,6 @@ export interface SiteConfig {
   aboutFullContent: string;
 }
 
-export type OfferWorkflowStatus = 'draft' | 'published' | 'unpublished';
-
-export interface OfferFaqItem {
-  question: string;
-  answer: string;
-}
-
-export interface OfferSeoSuggestion {
-  slug: string;
-  seoTitle: string;
-  metaDescription: string;
-  primaryKeyword: string;
-  secondaryKeywords: string;
-  h1Heading: string;
-  seoIntro: string;
-  offerDetails: string;
-  detailedContent: string;
-  eligibility: string;
-  howItWorks: string;
-  terms: string;
-  faqs: OfferFaqItem[];
-  imageAlt: string;
-}
-
 export interface OfferItem {
   id: string;
   name: string;
@@ -220,35 +186,16 @@ export interface OfferItem {
   badgeText: string;
   buttonText: string;
   slug: string;
-  seoTitle?: string;
   category: string;
   metaDescription: string;
-  primaryKeyword?: string;
-  secondaryKeywords?: string;
-  h1Heading?: string;
-  seoIntro?: string;
-  detailedContent?: string;
-  offerDetails?: string;
   details: string;
   eligibility: string;
   howItWorks: string;
   terms: string;
-  faqs?: OfferFaqItem[];
   verifiedSource: string;
-  verificationSource?: string;
   lastVerifiedAt: string;
-  lastVerifiedDate?: string;
-  featuredImage?: string;
-  imageAlt?: string;
   active: boolean;
   sortOrder: number;
-  replacementSlug?: string;
-  workflowStatus?: OfferWorkflowStatus;
-  publishedAt?: string;
-  publishedBy?: string;
-  publishedInProd?: boolean;
-  prodActive?: boolean;
-  hasUnpublishedChanges?: boolean;
 }
 
 export type WinnerStatus = 'Verified' | 'Dispatched' | 'Pending';
@@ -387,31 +334,6 @@ export function sanitizeSiteConfig(input: SiteConfig): SiteConfig {
   };
 }
 
-export function sanitizeOfferFaqs(raw: unknown): OfferFaqItem[] {
-  let list: unknown = raw;
-  if (typeof raw === 'string') {
-    const trimmed = raw.trim();
-    if (!trimmed) return [];
-    try {
-      list = JSON.parse(trimmed);
-    } catch {
-      return [];
-    }
-  }
-  if (!Array.isArray(list)) return [];
-  const out: OfferFaqItem[] = [];
-  for (const item of list) {
-    if (!item || typeof item !== 'object') continue;
-    const obj = item as Partial<OfferFaqItem>;
-    const question = String(obj.question ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerFaqQuestionMax);
-    const answer = String(obj.answer ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerFaqAnswerMax);
-    if (!question || !answer) continue;
-    out.push({ question, answer });
-    if (out.length >= BLUEPRINT_LIMITS.offerFaqMaxItems) break;
-  }
-  return out;
-}
-
 export function sanitizeOffer(input: Omit<OfferItem, 'id'>): Omit<OfferItem, 'id'> {
   const rawUrl = (input.url ?? '').trim();
   const safeUrl = BLUEPRINT_LIMITS.urlRegex.test(rawUrl)
@@ -425,64 +347,28 @@ export function sanitizeOffer(input: Omit<OfferItem, 'id'>): Omit<OfferItem, 'id
     ? Math.max(0, Math.min(10000, Math.round(input.sortOrder)))
     : 100;
 
-  const resolvedImage = sanitizeMediaUrl(input.image || input.featuredImage, BLUEPRINT_LIMITS.imageUrlMax);
-  const resolvedFeaturedImage = sanitizeMediaUrl(
-    input.featuredImage || input.image,
-    BLUEPRINT_LIMITS.imageUrlMax,
-  );
-  const resolvedDetailedContent = (input.detailedContent ?? input.details ?? '')
-    .trim()
-    .slice(0, BLUEPRINT_LIMITS.offerDetailedContentMax);
-  const resolvedDetails = (input.details ?? input.detailedContent ?? '')
-    .trim()
-    .slice(0, BLUEPRINT_LIMITS.offerDetailsMax);
-  const resolvedOfferDetails = (input.offerDetails ?? '')
-    .trim()
-    .slice(0, BLUEPRINT_LIMITS.offerDetailsMax);
-  const resolvedVerificationSource = (input.verificationSource ?? input.verifiedSource ?? '')
-    .trim()
-    .slice(0, BLUEPRINT_LIMITS.offerSourceMax);
-  const resolvedLastVerifiedDate = (input.lastVerifiedDate ?? input.lastVerifiedAt ?? '')
-    .trim()
-    .slice(0, BLUEPRINT_LIMITS.offerVerifiedAtMax);
-
   return {
     name: clampStr(input.name, BLUEPRINT_LIMITS.offerNameMax, 'New Reward Offer'),
     brand: clampStr(input.brand, BLUEPRINT_LIMITS.offerBrandMax, 'Partner Brand'),
     url: BLUEPRINT_LIMITS.urlRegex.test(safeUrl) ? safeUrl : 'https://example.com',
     amount: clampStr(input.amount, BLUEPRINT_LIMITS.offerAmountMax, '$100'),
     color: safeColor,
-    image: resolvedImage,
+    image: sanitizeMediaUrl(input.image, BLUEPRINT_LIMITS.imageUrlMax),
     desc: clampStr(input.desc, BLUEPRINT_LIMITS.offerDescMax, 'Reward offer details.'),
     claimed: clampStr(input.claimed, BLUEPRINT_LIMITS.offerClaimedMax, ''),
     badgeText: (input.badgeText ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerBadgeMax),
     buttonText: (input.buttonText ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerButtonTextMax),
     slug: slugifyOfferTitle(input.slug ?? '').slice(0, BLUEPRINT_LIMITS.offerSlugMax),
-    seoTitle: (input.seoTitle ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerSeoTitleMax),
     category: clampStr(input.category, BLUEPRINT_LIMITS.offerCategoryMax, DEFAULT_OFFER_CATEGORY),
     metaDescription: (input.metaDescription ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerMetaDescMax),
-    primaryKeyword: (input.primaryKeyword ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerPrimaryKeywordMax),
-    secondaryKeywords: (input.secondaryKeywords ?? '')
-      .trim()
-      .slice(0, BLUEPRINT_LIMITS.offerSecondaryKeywordsMax),
-    h1Heading: (input.h1Heading ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerH1HeadingMax),
-    seoIntro: (input.seoIntro ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerSeoIntroMax),
-    detailedContent: resolvedDetailedContent,
-    offerDetails: resolvedOfferDetails,
-    details: resolvedDetails || resolvedDetailedContent.slice(0, BLUEPRINT_LIMITS.offerDetailsMax),
+    details: (input.details ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerDetailsMax),
     eligibility: (input.eligibility ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerEligibilityMax),
     howItWorks: (input.howItWorks ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerHowItWorksMax),
     terms: (input.terms ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerTermsMax),
-    faqs: sanitizeOfferFaqs(input.faqs),
-    verifiedSource: resolvedVerificationSource,
-    verificationSource: resolvedVerificationSource,
-    lastVerifiedAt: resolvedLastVerifiedDate,
-    lastVerifiedDate: resolvedLastVerifiedDate,
-    featuredImage: resolvedFeaturedImage,
-    imageAlt: (input.imageAlt ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerImageAltMax),
+    verifiedSource: (input.verifiedSource ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerSourceMax),
+    lastVerifiedAt: (input.lastVerifiedAt ?? '').trim().slice(0, BLUEPRINT_LIMITS.offerVerifiedAtMax),
     active: Boolean(input.active),
     sortOrder,
-    replacementSlug: slugifyOfferTitle(input.replacementSlug ?? '').slice(0, BLUEPRINT_LIMITS.offerSlugMax),
   };
 }
 
@@ -531,7 +417,6 @@ export function sanitizeFaq(input: Omit<FaqItem, 'id'>): Omit<FaqItem, 'id'> {
 
 export const RESERVED_ROOT_SEGMENTS = new Set([
   'api',
-  'preview',
   'offers',
   'assets',
   'src',
@@ -656,14 +541,7 @@ export function buildHomeMetaDescription(siteConfig: Pick<SiteConfig, 'brandName
   );
 }
 
-export function buildOfferMetaTitle(
-  offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'seoTitle'>,
-  brandName: string,
-): string {
-  const customSeoTitle = (offer.seoTitle ?? '').trim();
-  if (customSeoTitle) {
-    return customSeoTitle.slice(0, BLUEPRINT_LIMITS.offerSeoTitleMax);
-  }
+export function buildOfferMetaTitle(offer: Pick<OfferItem, 'name' | 'brand' | 'amount'>, brandName: string): string {
   const site = (brandName || 'Reward Radar US').trim();
   const withUsOffer = `${offer.name} (${offer.amount}) – US Offer | ${site}`;
   if (withUsOffer.length <= 62) return withUsOffer;
@@ -674,26 +552,7 @@ export function buildOfferMetaTitle(
   return `${offer.name.slice(0, 42).trim()} | ${site}`.slice(0, 62);
 }
 
-export function buildOfferKeywordsExtra(
-  offer: Pick<OfferItem, 'name' | 'brand' | 'category' | 'primaryKeyword' | 'secondaryKeywords'>,
-  categoryLabel?: string,
-): string[] {
-  const secondary = (offer.secondaryKeywords ?? '')
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
-  return [
-    offer.primaryKeyword ?? '',
-    ...secondary,
-    offer.name,
-    offer.brand,
-    categoryLabel || offer.category,
-  ].filter(Boolean);
-}
-
-export function buildOfferMetaDescription(
-  offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'desc' | 'metaDescription' | 'eligibility'>,
-): string {
+export function buildOfferMetaDescription(offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'desc' | 'metaDescription' | 'eligibility'>): string {
   if (offer.metaDescription && offer.metaDescription.trim().length >= 120) {
     return formatMetaDescription(offer.metaDescription);
   }
