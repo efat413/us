@@ -50,6 +50,31 @@ function isHtmlPageRoute(pathname: string): boolean {
   return true;
 }
 
+const HEADER_NAME_REGEX = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function sanitizeHeaderValue(value: unknown): string {
+  return String(value ?? '')
+    .replace(/[\r\n\0\x01-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/[^\x00-\xff]/g, '')
+    .trim();
+}
+
+function cloneSafeHeaders(source?: Headers | null): Headers {
+  const next = new Headers();
+  if (!source) return next;
+  source.forEach((value, key) => {
+    const cleanKey = key.trim();
+    const cleanVal = sanitizeHeaderValue(value);
+    if (!HEADER_NAME_REGEX.test(cleanKey) || !cleanVal) return;
+    try {
+      next.append(cleanKey, cleanVal);
+    } catch {
+      // Ignore malformed upstream header entries
+    }
+  });
+  return next;
+}
+
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
@@ -102,26 +127,36 @@ export default {
       try {
         const seo = await resolveSeoPage(url, env, { previewMode: isPreview });
         if (seo.redirectLocation) {
-          const redirectRes = Response.redirect(seo.redirectLocation, seo.status || 301);
-          if (!isPreview) return redirectRes;
-          const headers = new Headers(redirectRes.headers);
-          headers.set('X-Robots-Tag', NOINDEX_HEADER_VALUE);
-          return new Response(null, { status: redirectRes.status, headers });
+          const safeLocation = sanitizeHeaderValue(
+            new URL(seo.redirectLocation, url.origin).toString(),
+          );
+          const redirectHeaders = new Headers({ Location: safeLocation });
+          if (isPreview) {
+            redirectHeaders.set('X-Robots-Tag', NOINDEX_HEADER_VALUE);
+          }
+          return new Response(null, {
+            status: seo.status || 301,
+            headers: redirectHeaders,
+          });
         }
         const indexRequest = new Request(new URL('/index.html', url.origin).toString(), {
           method: 'GET',
-          headers: request.headers,
+          headers: { Accept: 'text/html' },
         });
         const templateRes = await env.ASSETS.fetch(indexRequest);
         if (templateRes.ok) {
           const templateHtml = await templateRes.text();
           const finalHtml = injectSeoIntoTemplate(templateHtml, seo);
-          const headers = new Headers(templateRes.headers);
+          const headers = cloneSafeHeaders(templateRes.headers);
           headers.set('Content-Type', 'text/html; charset=utf-8');
           headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
           headers.set('Pragma', 'no-cache');
           if (isPreview || seo.robots.toLowerCase().includes('noindex')) {
-            headers.set('X-Robots-Tag', isPreview ? NOINDEX_HEADER_VALUE : seo.robots);
+            headers.set(
+              'X-Robots-Tag',
+              sanitizeHeaderValue(isPreview ? NOINDEX_HEADER_VALUE : seo.robots) ||
+                NOINDEX_HEADER_VALUE,
+            );
           }
           return new Response(method === 'HEAD' ? null : finalHtml, {
             status: seo.status,
@@ -153,7 +188,7 @@ export default {
     };
 
     if (contentType.includes('text/html')) {
-      const headers = attachNoIndex(new Headers(assetRes.headers));
+      const headers = attachNoIndex(cloneSafeHeaders(assetRes.headers));
       headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
       headers.set('Pragma', 'no-cache');
       return new Response(assetRes.body, {
@@ -163,7 +198,7 @@ export default {
       });
     }
     if (url.pathname.startsWith('/assets/')) {
-      const headers = attachNoIndex(new Headers(assetRes.headers));
+      const headers = attachNoIndex(cloneSafeHeaders(assetRes.headers));
       headers.set('Cache-Control', 'public, max-age=31536000, immutable');
       return new Response(assetRes.body, {
         status: assetRes.status,
@@ -172,7 +207,7 @@ export default {
       });
     }
     if (/\.(?:ico|png|svg|webmanifest)$/i.test(url.pathname)) {
-      const headers = attachNoIndex(new Headers(assetRes.headers));
+      const headers = attachNoIndex(cloneSafeHeaders(assetRes.headers));
       headers.set('Cache-Control', 'public, max-age=86400');
       return new Response(assetRes.body, {
         status: assetRes.status,
@@ -181,7 +216,7 @@ export default {
       });
     }
     if (isPreview) {
-      const headers = attachNoIndex(new Headers(assetRes.headers));
+      const headers = attachNoIndex(cloneSafeHeaders(assetRes.headers));
       return new Response(assetRes.body, {
         status: assetRes.status,
         statusText: assetRes.statusText,

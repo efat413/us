@@ -170,21 +170,71 @@ function readInitialCmsPayload(): InitialCmsPayload | null {
 
 const CmsContext = createContext<CmsContextValue | null>(null);
 
+const HEADER_NAME_REGEX = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function sanitizeClientHeaderValue(value: unknown): string {
+  return String(value ?? '')
+    .replace(/[\r\n\0\x01-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/[^\x00-\xff]/g, '')
+    .trim();
+}
+
+function buildSafeRequestHeaders(
+  rawHeaders?: HeadersInit,
+  hasBody?: boolean,
+  token?: string | null,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const assignEntry = (rawKey: string, rawVal: unknown) => {
+    const cleanKey = rawKey.trim();
+    if (!HEADER_NAME_REGEX.test(cleanKey)) return;
+    if (rawVal === undefined || rawVal === null) return;
+    const cleanVal = sanitizeClientHeaderValue(rawVal);
+    if (!cleanVal) return;
+    out[cleanKey] = cleanVal;
+  };
+
+  if (rawHeaders instanceof Headers) {
+    rawHeaders.forEach((v, k) => assignEntry(k, v));
+  } else if (Array.isArray(rawHeaders)) {
+    for (const entry of rawHeaders) {
+      if (Array.isArray(entry) && entry.length >= 2) {
+        assignEntry(String(entry[0]), entry[1]);
+      }
+    }
+  } else if (rawHeaders && typeof rawHeaders === 'object') {
+    for (const [k, v] of Object.entries(rawHeaders)) {
+      assignEntry(k, v);
+    }
+  }
+
+  out['Cache-Control'] = 'no-cache';
+  out.Pragma = 'no-cache';
+
+  const hasContentType = Object.keys(out).some((k) => k.toLowerCase() === 'content-type');
+  if (hasBody && !hasContentType) {
+    out['Content-Type'] = 'application/json';
+  }
+
+  if (token) {
+    const cleanToken = sanitizeClientHeaderValue(token)
+      .replace(/^bearer\s+/i, '')
+      .replace(/\s+/g, '');
+    if (cleanToken) {
+      out.Authorization = `Bearer ${cleanToken}`;
+    }
+  }
+
+  return out;
+}
+
 async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
   token?: string | null,
   onUnauthorized?: () => void,
 ): Promise<T> {
-  const headers = new Headers(options.headers);
-  headers.set('Cache-Control', 'no-cache');
-  headers.set('Pragma', 'no-cache');
-  if (options.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
+  const headers = buildSafeRequestHeaders(options.headers, Boolean(options.body), token);
 
   const response = await fetch(path, {
     ...options,

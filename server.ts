@@ -62,21 +62,96 @@ const HOP_BY_HOP_HEADERS = new Set([
   'upgrade',
 ]);
 
+const HEADER_NAME_REGEX = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function sanitizeHeaderValue(value: unknown): string {
+  return String(value ?? '')
+    .replace(/[\r\n\0\x01-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/[^\x00-\xff]/g, '')
+    .trim();
+}
+
+function sanitizeSecretToken(raw: unknown): string {
+  return sanitizeHeaderValue(raw)
+    .replace(/^bearer\s+/i, '')
+    .replace(/\s+/g, '');
+}
+
 function toWebHeaders(expressHeaders: ExpressRequest['headers']): Headers {
   const headers = new Headers();
   for (const [key, value] of Object.entries(expressHeaders)) {
-    if (HOP_BY_HOP_HEADERS.has(key.toLowerCase())) continue;
+    const cleanKey = key.trim();
+    if (!cleanKey || cleanKey.startsWith(':') || !HEADER_NAME_REGEX.test(cleanKey)) continue;
+    if (HOP_BY_HOP_HEADERS.has(cleanKey.toLowerCase())) continue;
     try {
       if (typeof value === 'string') {
-        headers.set(key, value);
+        const cleanVal = sanitizeHeaderValue(value);
+        if (cleanVal) headers.set(cleanKey, cleanVal);
       } else if (Array.isArray(value)) {
-        for (const item of value) headers.append(key, item);
+        for (const item of value) {
+          const cleanVal = sanitizeHeaderValue(item);
+          if (cleanVal) headers.append(cleanKey, cleanVal);
+        }
       }
     } catch {
       // Ignore malformed proxy headers
     }
   }
   return headers;
+}
+
+async function sendWebResponse(
+  webResponse: Response,
+  res: ExpressResponse,
+  method = 'GET',
+): Promise<void> {
+  res.status(webResponse.status);
+  const setCookies =
+    typeof (webResponse.headers as { getSetCookie?: () => string[] }).getSetCookie === 'function'
+      ? (webResponse.headers as { getSetCookie: () => string[] }).getSetCookie()
+      : [];
+
+  webResponse.headers.forEach((value, key) => {
+    const lower = key.toLowerCase();
+    if (lower === 'set-cookie' || lower === 'content-length' || HOP_BY_HOP_HEADERS.has(lower)) {
+      return;
+    }
+    const cleanVal = sanitizeHeaderValue(value);
+    if (!cleanVal) return;
+    try {
+      res.setHeader(key, cleanVal);
+    } catch {
+      // Ignore invalid header values
+    }
+  });
+
+  if (setCookies.length > 0) {
+    const cleanCookies = setCookies.map((c) => sanitizeHeaderValue(c)).filter(Boolean);
+    if (cleanCookies.length > 0) {
+      try {
+        res.setHeader('Set-Cookie', cleanCookies);
+      } catch {
+        // Ignore invalid cookie header
+      }
+    }
+  } else {
+    const rawCookie = webResponse.headers.get('set-cookie');
+    const cleanCookie = rawCookie ? sanitizeHeaderValue(rawCookie) : '';
+    if (cleanCookie) {
+      try {
+        res.setHeader('Set-Cookie', cleanCookie);
+      } catch {
+        // Ignore invalid cookie header
+      }
+    }
+  }
+
+  if (method === 'HEAD') {
+    res.end();
+    return;
+  }
+  const buf = Buffer.from(await webResponse.arrayBuffer());
+  res.send(buf);
 }
 
 function resolveRequestProtocol(req: ExpressRequest): 'http' | 'https' {
@@ -206,7 +281,10 @@ function createRemoteCloudflareD1Adapter(
   apiToken: string,
   databaseId: string,
 ): D1DatabaseLike {
-  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/d1/database/${encodeURIComponent(databaseId)}/query`;
+  const cleanAccountId = sanitizeHeaderValue(accountId).replace(/\s+/g, '');
+  const cleanDatabaseId = sanitizeHeaderValue(databaseId).replace(/\s+/g, '');
+  const cleanApiToken = sanitizeSecretToken(apiToken);
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cleanAccountId)}/d1/database/${encodeURIComponent(cleanDatabaseId)}/query`;
 
   const executeSql = async <T = Record<string, unknown>>(
     sql: string,
@@ -215,7 +293,7 @@ function createRemoteCloudflareD1Adapter(
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${apiToken}`,
+        Authorization: `Bearer ${cleanApiToken}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ sql, params }),
@@ -280,10 +358,10 @@ function createD1Databases(): {
   previewDb?: D1DatabaseLike;
   mode: 'cloudflare-d1' | 'local-sqlite';
 } {
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
-  const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
-  const databaseId = process.env.CLOUDFLARE_D1_DATABASE_ID?.trim();
-  const previewDatabaseId = process.env.CLOUDFLARE_PREVIEW_D1_DATABASE_ID?.trim();
+  const accountId = sanitizeHeaderValue(process.env.CLOUDFLARE_ACCOUNT_ID).replace(/\s+/g, '');
+  const apiToken = sanitizeSecretToken(process.env.CLOUDFLARE_API_TOKEN);
+  const databaseId = sanitizeHeaderValue(process.env.CLOUDFLARE_D1_DATABASE_ID).replace(/\s+/g, '');
+  const previewDatabaseId = sanitizeHeaderValue(process.env.CLOUDFLARE_PREVIEW_D1_DATABASE_ID).replace(/\s+/g, '');
 
   if (accountId && apiToken && databaseId) {
     const db = createRemoteCloudflareD1Adapter(accountId, apiToken, databaseId);
@@ -355,12 +433,7 @@ async function startServer() {
       });
 
       const apiResponse = await handleApiRequest(webRequest, envBindings);
-      res.status(apiResponse.status);
-      apiResponse.headers.forEach((value, key) => {
-        res.setHeader(key, value);
-      });
-      const buf = Buffer.from(await apiResponse.arrayBuffer());
-      res.send(buf);
+      await sendWebResponse(apiResponse, res, method);
     } catch (err) {
       console.error('API request error:', err);
       res.status(500).json({
@@ -402,12 +475,7 @@ async function startServer() {
           next();
           return;
         }
-        res.status(seoResponse.status);
-        seoResponse.headers.forEach((value, key) => {
-          res.setHeader(key, value);
-        });
-        const buf = Buffer.from(await seoResponse.arrayBuffer());
-        res.send(buf);
+        await sendWebResponse(seoResponse, res, req.method.toUpperCase());
       } catch (err) {
         console.error('SEO route error:', err);
         next();
@@ -449,7 +517,10 @@ async function startServer() {
       if (isPreview) {
         res.setHeader('X-Robots-Tag', NOINDEX_HEADER_VALUE);
       }
-      res.redirect(seo.status || 301, seo.redirectLocation);
+      const safeRedirect = sanitizeHeaderValue(
+        new URL(seo.redirectLocation, targetUrl.origin).toString(),
+      );
+      res.redirect(seo.status || 301, safeRedirect);
       return;
     }
 
@@ -464,7 +535,8 @@ async function startServer() {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
     if (isPreview || seo.robots.toLowerCase().includes('noindex')) {
-      res.setHeader('X-Robots-Tag', isPreview ? NOINDEX_HEADER_VALUE : seo.robots);
+      const cleanRobots = sanitizeHeaderValue(seo.robots) || NOINDEX_HEADER_VALUE;
+      res.setHeader('X-Robots-Tag', isPreview ? NOINDEX_HEADER_VALUE : cleanRobots);
     }
     res.end(method === 'HEAD' ? undefined : finalHtml);
   };

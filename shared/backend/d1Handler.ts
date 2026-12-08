@@ -123,12 +123,52 @@ export function isPreviewRoutePath(pathname: string): boolean {
   return clean === '/preview' || clean.startsWith('/preview/');
 }
 
+const HEADER_NAME_REGEX = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function sanitizeHeaderValue(value: unknown): string {
+  return String(value ?? '')
+    .replace(/[\r\n\0\x01-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/[^\x00-\xff]/g, '')
+    .trim();
+}
+
+function sanitizeSecretToken(raw: unknown): string {
+  return sanitizeHeaderValue(raw)
+    .replace(/^bearer\s+/i, '')
+    .replace(/\s+/g, '');
+}
+
+function sanitizeMimeType(raw: unknown, fallback = 'application/octet-stream'): string {
+  const cleaned = sanitizeHeaderValue(raw);
+  if (!cleaned) return fallback;
+  return cleaned;
+}
+
+function sanitizeHeadersRecord(
+  extraHeaders?: Record<string, string | undefined>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!extraHeaders) return out;
+  for (const [key, value] of Object.entries(extraHeaders)) {
+    if (value === undefined || value === null) continue;
+    const cleanKey = key.trim();
+    if (!HEADER_NAME_REGEX.test(cleanKey)) continue;
+    const cleanVal = sanitizeHeaderValue(value);
+    if (!cleanVal) continue;
+    out[cleanKey] = cleanVal;
+  }
+  return out;
+}
+
 function createRemoteCloudflareD1Adapter(
   accountId: string,
   apiToken: string,
   databaseId: string,
 ): D1DatabaseLike {
-  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/d1/database/${encodeURIComponent(databaseId)}/query`;
+  const cleanAccountId = sanitizeHeaderValue(accountId).replace(/\s+/g, '');
+  const cleanDatabaseId = sanitizeHeaderValue(databaseId).replace(/\s+/g, '');
+  const cleanApiToken = sanitizeSecretToken(apiToken);
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cleanAccountId)}/d1/database/${encodeURIComponent(cleanDatabaseId)}/query`;
 
   const executeSql = async <T = Record<string, unknown>>(
     sql: string,
@@ -137,7 +177,7 @@ function createRemoteCloudflareD1Adapter(
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${apiToken}`,
+        Authorization: `Bearer ${cleanApiToken}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ sql, params }),
@@ -201,10 +241,10 @@ const remoteD1AdapterCache = new Map<string, D1DatabaseLike>();
 
 function withResolvedDatabase(rawEnv?: EnvBindings): EnvBindings {
   const env = rawEnv || {};
-  const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim();
-  const apiToken = env.CLOUDFLARE_API_TOKEN?.trim();
-  const prodDatabaseId = env.CLOUDFLARE_D1_DATABASE_ID?.trim();
-  const previewDatabaseId = env.CLOUDFLARE_PREVIEW_D1_DATABASE_ID?.trim();
+  const accountId = sanitizeHeaderValue(env.CLOUDFLARE_ACCOUNT_ID).replace(/\s+/g, '');
+  const apiToken = sanitizeSecretToken(env.CLOUDFLARE_API_TOKEN);
+  const prodDatabaseId = sanitizeHeaderValue(env.CLOUDFLARE_D1_DATABASE_ID).replace(/\s+/g, '');
+  const previewDatabaseId = sanitizeHeaderValue(env.CLOUDFLARE_PREVIEW_D1_DATABASE_ID).replace(/\s+/g, '');
 
   let resolvedDb = isD1DatabaseLike(env.DB) ? env.DB : undefined;
   let resolvedPreviewDb = isD1DatabaseLike(env.PREVIEW_DB) ? env.PREVIEW_DB : undefined;
@@ -475,14 +515,14 @@ function getConfiguredAdminEmail(env: EnvBindings): string {
 function jsonResponse(
   data: unknown,
   status = 200,
-  extraHeaders?: Record<string, string>,
+  extraHeaders?: Record<string, string | undefined>,
 ): Response {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store, no-cache, must-revalidate',
     Pragma: 'no-cache',
     Expires: '0',
-    ...extraHeaders,
+    ...sanitizeHeadersRecord(extraHeaders),
   };
   return new Response(JSON.stringify(data), {
     status,
@@ -631,10 +671,11 @@ async function sendResetEmailViaResend(params: {
 
   const text = `Hi ${params.displayName || 'there'},\n\nYour Reward Radar US password reset code is: ${params.code}\n\nOr open this link to reset your password (valid for 15 minutes):\n${params.resetUrl}\n\nIf you did not request this, you can safely ignore this email.`;
 
+  const cleanResendKey = sanitizeSecretToken(params.apiKey);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${params.apiKey}`,
+      Authorization: `Bearer ${cleanResendKey}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
@@ -1055,7 +1096,25 @@ export const PREVIEW_SESSION_COOKIE = 'rr_preview_session';
 export const NOINDEX_HEADER_VALUE = 'noindex, nofollow';
 
 export function withNoIndexHeader(headers?: HeadersInit): Headers {
-  const next = new Headers(headers);
+  const next = new Headers();
+  if (headers) {
+    try {
+      const source = new Headers(headers);
+      source.forEach((value, key) => {
+        const cleanKey = key.trim();
+        const cleanVal = sanitizeHeaderValue(value);
+        if (HEADER_NAME_REGEX.test(cleanKey) && cleanVal) {
+          try {
+            next.set(cleanKey, cleanVal);
+          } catch {
+            // Ignore invalid header entries
+          }
+        }
+      });
+    } catch {
+      // Ignore malformed HeadersInit
+    }
+  }
   next.set('X-Robots-Tag', NOINDEX_HEADER_VALUE);
   return next;
 }
@@ -3102,7 +3161,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
         return new Response(bodyBuf, {
           status: 200,
           headers: {
-            'Content-Type': r2Obj.httpMetadata?.contentType || 'application/octet-stream',
+            'Content-Type': sanitizeMimeType(r2Obj.httpMetadata?.contentType),
             'Cache-Control': 'private, no-store, no-cache, must-revalidate',
             'X-Robots-Tag': NOINDEX_HEADER_VALUE,
             'X-Content-Type-Options': 'nosniff',
@@ -3127,7 +3186,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
       return new Response(bytes.slice().buffer, {
         status: 200,
         headers: {
-          'Content-Type': mediaRow.mime_type,
+          'Content-Type': sanitizeMimeType(mediaRow.mime_type),
           'Cache-Control': 'private, no-store, no-cache, must-revalidate',
           'X-Robots-Tag': NOINDEX_HEADER_VALUE,
           'X-Content-Type-Options': 'nosniff',
@@ -3161,7 +3220,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
           return new Response(await obj.arrayBuffer(), {
             status: 200,
             headers: {
-              'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
+              'Content-Type': sanitizeMimeType(obj.httpMetadata?.contentType),
               'Cache-Control': 'private, no-store',
               'X-Robots-Tag': NOINDEX_HEADER_VALUE,
               'X-Content-Type-Options': 'nosniff',
@@ -3180,7 +3239,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
       return new Response(bytes.slice().buffer, {
         status: 200,
         headers: {
-          'Content-Type': previewRow.mime_type,
+          'Content-Type': sanitizeMimeType(previewRow.mime_type),
           'Cache-Control': 'private, no-store',
           'X-Robots-Tag': NOINDEX_HEADER_VALUE,
           'X-Content-Type-Options': 'nosniff',
@@ -3195,7 +3254,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
         return new Response(await prodObj.arrayBuffer(), {
           status: 200,
           headers: {
-            'Content-Type': prodObj.httpMetadata?.contentType || 'application/octet-stream',
+            'Content-Type': sanitizeMimeType(prodObj.httpMetadata?.contentType),
             'Cache-Control': 'public, max-age=31536000, immutable',
             'X-Content-Type-Options': 'nosniff',
           },
@@ -3222,7 +3281,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
       return new Response(bodyBuffer, {
         status: 200,
         headers: {
-          'Content-Type': mediaRow.mime_type,
+          'Content-Type': sanitizeMimeType(mediaRow.mime_type),
           'Cache-Control': 'public, max-age=31536000, immutable',
           'X-Content-Type-Options': 'nosniff',
         },
@@ -3413,7 +3472,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
 
     // Gemini SEO Suggestion Generator (Draft-only, strictly grounded, never auto-published)
     if (method === 'POST' && path === '/api/admin/offers/seo-suggest') {
-      const apiKey = env.GEMINI_API_KEY?.trim();
+      const apiKey = sanitizeSecretToken(env.GEMINI_API_KEY);
       if (!apiKey) {
         return errorResponse(
           'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY to enable Auto-Generate SEO.',
