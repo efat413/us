@@ -1644,10 +1644,10 @@ export function AdminPanelDrawer({
                           setConfigDraft({ ...configDraft, faviconUrl: nextUrl })
                         }
                         onUpload={uploadMedia}
-                        maxDimension={128}
+                        maxDimension={192}
                         preserveTransparency
                         previewShape="favicon"
-                        helperText="Browser tab icon (ICO, PNG — 32×32)"
+                        helperText="Browser tab icon (PNG, ICO, SVG — 192×192 or 48×48)"
                       />
                     </div>
 

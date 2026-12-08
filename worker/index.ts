@@ -88,6 +88,24 @@ export default {
         headers,
       });
     }
+    if (url.pathname.startsWith('/assets/')) {
+      const headers = new Headers(assetRes.headers);
+      headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers,
+      });
+    }
+    if (/\.(?:ico|png|svg|webmanifest)$/i.test(url.pathname)) {
+      const headers = new Headers(assetRes.headers);
+      headers.set('Cache-Control', 'public, max-age=86400');
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers,
+      });
+    }
     return assetRes;
   },
 };

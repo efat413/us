@@ -140,6 +140,8 @@ function createRemoteCloudflareD1Adapter(
   };
 }
 
+const remoteD1AdapterCache = new Map<string, D1DatabaseLike>();
+
 function withResolvedDatabase(rawEnv?: EnvBindings): EnvBindings {
   const env = rawEnv || {};
   if (isD1DatabaseLike(env.DB)) {
@@ -160,9 +162,15 @@ function withResolvedDatabase(rawEnv?: EnvBindings): EnvBindings {
   const apiToken = env.CLOUDFLARE_API_TOKEN?.trim();
   const databaseId = env.CLOUDFLARE_D1_DATABASE_ID?.trim();
   if (accountId && apiToken && databaseId) {
+    const cacheKey = `${accountId}:${databaseId}:${apiToken}`;
+    let adapter = remoteD1AdapterCache.get(cacheKey);
+    if (!adapter) {
+      adapter = createRemoteCloudflareD1Adapter(accountId, apiToken, databaseId);
+      remoteD1AdapterCache.set(cacheKey, adapter);
+    }
     return {
       ...env,
-      DB: createRemoteCloudflareD1Adapter(accountId, apiToken, databaseId),
+      DB: adapter,
       DB_MODE: 'cloudflare-d1',
     };
   }
@@ -256,6 +264,7 @@ const PBKDF2_ITERATIONS = 100000;
 let fallbackSecretHex: string | null = null;
 const persistedSecretByDb = new WeakMap<object, string>();
 const initializedDbs = new WeakSet<object>();
+const initializingDbs = new WeakMap<object, Promise<void>>();
 
 async function getAuthSecret(env: EnvBindings): Promise<string> {
   const configured = env.AUTH_SECRET?.trim();
@@ -846,6 +855,22 @@ async function seedDefaultRowsIfEmpty(db: D1DatabaseLike): Promise<void> {
 }
 
 async function ensureInitialized(db: D1DatabaseLike): Promise<void> {
+  if (initializedDbs.has(db)) {
+    return;
+  }
+  const inFlight = initializingDbs.get(db);
+  if (inFlight) {
+    return inFlight;
+  }
+
+  const runInit = runEnsureInitialized(db).finally(() => {
+    initializingDbs.delete(db);
+  });
+  initializingDbs.set(db, runInit);
+  return runInit;
+}
+
+async function runEnsureInitialized(db: D1DatabaseLike): Promise<void> {
   if (initializedDbs.has(db)) {
     return;
   }

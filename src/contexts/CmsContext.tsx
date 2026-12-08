@@ -278,13 +278,17 @@ export function CmsProvider({ children }: { children: ReactNode }) {
           }
         }
       };
-      await Promise.all([checkAuth(), loadSiteContent(null)]);
+      if (initialPayload) {
+        await checkAuth();
+      } else {
+        await Promise.all([checkAuth(), loadSiteContent(null)]);
+      }
     };
     void init();
     return () => {
       active = false;
     };
-  }, [loadSiteContent]);
+  }, [initialPayload, loadSiteContent]);
 
   const refreshAll = useCallback(async () => {
     await loadSiteContent(authToken);
@@ -458,6 +462,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ ...sanitized, id: winner.id }),
         },
         authToken,
+        handleUnauthorized,
       );
 
       setWinners((prev) => {
@@ -465,7 +470,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         return [...filtered, res.winner].sort((a, b) => a.sortOrder - b.sortOrder);
       });
     },
-    [authToken],
+    [authToken, handleUnauthorized],
   );
 
   const deleteWinner = useCallback(
@@ -474,10 +479,11 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         `/api/admin/winners/${encodeURIComponent(id)}`,
         { method: 'DELETE' },
         authToken,
+        handleUnauthorized,
       );
       setWinners((prev) => prev.filter((item) => item.id !== id));
     },
-    [authToken],
+    [authToken, handleUnauthorized],
   );
 
   const upsertReview = useCallback(
@@ -501,6 +507,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
             body: JSON.stringify({ ...sanitized, id: review.id }),
           },
           authToken,
+          handleUnauthorized,
         );
 
         setReviews((prev) => {
@@ -517,12 +524,13 @@ export function CmsProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify(sanitized),
         },
         authToken,
+        handleUnauthorized,
       );
       if (res.review.approved) {
         setReviews((prev) => [res.review, ...prev]);
       }
     },
-    [authToken, isAdmin, user?.id],
+    [authToken, handleUnauthorized, isAdmin, user?.id],
   );
 
   const deleteReview = useCallback(
@@ -531,10 +539,11 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         `/api/admin/reviews/${encodeURIComponent(id)}`,
         { method: 'DELETE' },
         authToken,
+        handleUnauthorized,
       );
       setReviews((prev) => prev.filter((item) => item.id !== id));
     },
-    [authToken],
+    [authToken, handleUnauthorized],
   );
 
   const upsertFaq = useCallback(
@@ -551,6 +560,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ ...sanitized, id: faq.id }),
         },
         authToken,
+        handleUnauthorized,
       );
 
       setFaqs((prev) => {
@@ -558,7 +568,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         return [...filtered, res.faq].sort((a, b) => a.sortOrder - b.sortOrder);
       });
     },
-    [authToken],
+    [authToken, handleUnauthorized],
   );
 
   const deleteFaq = useCallback(
@@ -567,10 +577,11 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         `/api/admin/faqs/${encodeURIComponent(id)}`,
         { method: 'DELETE' },
         authToken,
+        handleUnauthorized,
       );
       setFaqs((prev) => prev.filter((item) => item.id !== id));
     },
-    [authToken],
+    [authToken, handleUnauthorized],
   );
 
   const seedDefaultsToDatabase = useCallback(async () => {
@@ -591,9 +602,10 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         ),
       },
       authToken,
+      handleUnauthorized,
     );
     await loadSiteContent(authToken);
-  }, [authToken, faqs, hasLoadedContent, loadSiteContent, offers, reviews, siteConfig, winners]);
+  }, [authToken, faqs, handleUnauthorized, hasLoadedContent, loadSiteContent, offers, reviews, siteConfig, winners]);
 
   const grantAdminRole = useCallback(
     async (email: string) => {
@@ -604,9 +616,10 @@ export function CmsProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({ email: email.trim() }),
         },
         authToken,
+        handleUnauthorized,
       );
     },
-    [authToken],
+    [authToken, handleUnauthorized],
   );
 
   const uploadMedia = useCallback(

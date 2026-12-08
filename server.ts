@@ -334,6 +334,10 @@ async function startServer() {
           if (filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
             res.setHeader('Pragma', 'no-cache');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/\.(?:ico|png|svg|webmanifest)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
           }
         },
       }),

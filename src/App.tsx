@@ -548,6 +548,36 @@ export default function App() {
   useEffect(() => {
     if (!hasLoadedContent) return;
     const customFavicon = siteConfig.faviconUrl.trim();
+    const existingCustomLinks = document.head.querySelectorAll('link[data-custom-favicon="true"]');
+
+    if (!customFavicon) {
+      if (existingCustomLinks.length === 0) {
+        return;
+      }
+      document.head
+        .querySelectorAll('link[rel="icon"], link[rel="alternate icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')
+        .forEach((el) => el.remove());
+
+      const manifestEl = document.head.querySelector('link[rel="manifest"]');
+      const insertDefaultLink = (attrs: { rel: string; href: string; type?: string; sizes?: string }) => {
+        const link = document.createElement('link');
+        link.rel = attrs.rel;
+        if (attrs.type) link.type = attrs.type;
+        if (attrs.sizes) link.setAttribute('sizes', attrs.sizes);
+        link.href = attrs.href;
+        if (manifestEl && manifestEl.parentNode === document.head) {
+          document.head.insertBefore(link, manifestEl);
+        } else {
+          document.head.appendChild(link);
+        }
+      };
+
+      insertDefaultLink({ rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml', sizes: 'any' });
+      insertDefaultLink({ rel: 'icon', href: '/favicon-48x48.png', type: 'image/png', sizes: '48x48' });
+      insertDefaultLink({ rel: 'icon', href: '/favicon.ico', sizes: '16x16 32x32 48x48' });
+      insertDefaultLink({ rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' });
+      return;
+    }
 
     document.head
       .querySelectorAll('link[rel="icon"], link[rel="alternate icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')
@@ -559,6 +589,7 @@ export default function App() {
       link.rel = attrs.rel;
       if (attrs.type) link.type = attrs.type;
       if (attrs.sizes) link.setAttribute('sizes', attrs.sizes);
+      link.setAttribute('data-custom-favicon', 'true');
       link.href = attrs.href;
       if (manifestEl && manifestEl.parentNode === document.head) {
         document.head.insertBefore(link, manifestEl);
@@ -567,31 +598,25 @@ export default function App() {
       }
     };
 
-    if (customFavicon) {
-      const lower = customFavicon.toLowerCase();
-      let inferredType: string | undefined;
-      if (lower.startsWith('data:image/')) {
-        const match = lower.match(/^data:(image\/[a-z0-9.+-]+);/i);
-        inferredType = match?.[1];
-      } else if (/\.svg(\?|#|$)/i.test(lower)) {
-        inferredType = 'image/svg+xml';
-      } else if (/\.png(\?|#|$)/i.test(lower)) {
-        inferredType = 'image/png';
-      } else if (/\.ico(\?|#|$)/i.test(lower)) {
-        inferredType = 'image/x-icon';
-      } else if (/\.webp(\?|#|$)/i.test(lower)) {
-        inferredType = 'image/webp';
-      } else if (/\.jpe?g(\?|#|$)/i.test(lower)) {
-        inferredType = 'image/jpeg';
-      }
-      insertIconLink({ rel: 'icon', href: customFavicon, type: inferredType, sizes: 'any' });
-      insertIconLink({ rel: 'shortcut icon', href: customFavicon, type: inferredType });
-      insertIconLink({ rel: 'apple-touch-icon', href: customFavicon, sizes: '180x180' });
-    } else {
-      insertIconLink({ rel: 'icon', href: '/favicon.ico', sizes: '32x32' });
-      insertIconLink({ rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml', sizes: 'any' });
-      insertIconLink({ rel: 'apple-touch-icon', href: '/favicon.svg', sizes: '180x180' });
+    const lower = customFavicon.toLowerCase();
+    let inferredType: string | undefined;
+    if (lower.startsWith('data:image/')) {
+      const match = lower.match(/^data:(image\/[a-z0-9.+-]+);/i);
+      inferredType = match?.[1];
+    } else if (/\.svg(\?|#|$)/i.test(lower)) {
+      inferredType = 'image/svg+xml';
+    } else if (/\.png(\?|#|$)/i.test(lower)) {
+      inferredType = 'image/png';
+    } else if (/\.ico(\?|#|$)/i.test(lower)) {
+      inferredType = 'image/x-icon';
+    } else if (/\.webp(\?|#|$)/i.test(lower)) {
+      inferredType = 'image/webp';
+    } else if (/\.jpe?g(\?|#|$)/i.test(lower)) {
+      inferredType = 'image/jpeg';
     }
+    insertIconLink({ rel: 'icon', href: customFavicon, type: inferredType, sizes: 'any' });
+    insertIconLink({ rel: 'shortcut icon', href: customFavicon, type: inferredType });
+    insertIconLink({ rel: 'apple-touch-icon', href: customFavicon, sizes: '180x180' });
   }, [hasLoadedContent, siteConfig.faviconUrl]);
 
   const navigateToPath = useCallback((target: string) => {
