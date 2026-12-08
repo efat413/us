@@ -11,6 +11,7 @@ interface PagesEnv {
   RESEND_API_KEY?: string;
   RESEND_FROM_EMAIL?: string;
   APP_URL?: string;
+  GOOGLE_SITE_VERIFICATION?: string;
 }
 
 interface PagesFunctionContext {

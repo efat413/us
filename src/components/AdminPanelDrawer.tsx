@@ -1998,6 +1998,68 @@ export function AdminPanelDrawer({
                     </div>
                   </section>
 
+                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-4">
+                    <div className="pb-3 border-b border-slate-100">
+                      <h2 className="text-sm font-bold text-[#002868]">
+                        Technical SEO &amp; Google Search Console
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-1">
+                        Verify ownership in Google Search Console and submit your dynamic XML sitemap.
+                      </p>
+                    </div>
+                    <div className="space-y-4">
+                      <div>
+                        <label className={LABEL_CLASS}>
+                          Google Search Console Verification Code (HTML tag)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={220}
+                          placeholder='Paste token or full <meta name="google-site-verification" content="..." /> tag'
+                          value={configDraft.googleSiteVerification ?? ''}
+                          onChange={(e) =>
+                            setConfigDraft({
+                              ...configDraft,
+                              googleSiteVerification: e.target.value,
+                            })
+                          }
+                          className={INPUT_CLASS}
+                        />
+                        <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+                          In Search Console choose <strong>URL prefix → HTML tag</strong> and paste either the verification token or full meta tag above, then save. You can also set <code className="font-mono text-[10px] bg-slate-100 px-1 py-0.5 rounded">GOOGLE_SITE_VERIFICATION</code> as an environment variable.
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
+                          <div className="font-semibold text-slate-700 mb-0.5">XML Sitemap URL</div>
+                          <a
+                            href="/sitemap.xml"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-mono text-[11px] text-[#002868] underline break-all"
+                          >
+                            {typeof window !== 'undefined'
+                              ? `${window.location.origin}/sitemap.xml`
+                              : '/sitemap.xml'}
+                          </a>
+                        </div>
+                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
+                          <div className="font-semibold text-slate-700 mb-0.5">Robots.txt URL</div>
+                          <a
+                            href="/robots.txt"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-mono text-[11px] text-[#002868] underline break-all"
+                          >
+                            {typeof window !== 'undefined'
+                              ? `${window.location.origin}/robots.txt`
+                              : '/robots.txt'}
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
                   <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-5">
                     <div className="pb-3 border-b border-slate-100">
                       <h2 className="text-sm font-bold text-[#002868]">

@@ -217,7 +217,19 @@ async function startServer() {
     RESEND_API_KEY: process.env.RESEND_API_KEY,
     RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL,
     APP_URL: process.env.APP_URL,
+    GOOGLE_SITE_VERIFICATION: process.env.GOOGLE_SITE_VERIFICATION,
   };
+
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    const proto = req.headers['x-forwarded-proto'];
+    if (proto === 'https' || req.secure) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
 
   app.all('/api/*', express.raw({ type: '*/*', limit: '2mb' }), async (req: ExpressRequest, res: ExpressResponse) => {
     try {

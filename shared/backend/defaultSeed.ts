@@ -57,6 +57,7 @@ export const DEFAULT_SEED_SITE_CONFIG: SiteConfig = {
   contactLocation: 'United States (Online Editorial & Compliance Desk)',
   aboutFullContent:
     'Reward Radar US is an independent consumer discovery directory created to help legal US residents explore promotional gift cards, cash reward programs, and official unclaimed property resources safely.\n\nUnlike automated aggregators, our editorial desk reviews each listing before publication to confirm active destination URLs, document 18+ US eligibility rules, outline required verification steps, and cite the verified source or official program category.\n\nWe do not fabricate user reviews, fake payout counters, or unverified winner claims. Every listing clearly states its partner terms so visitors can evaluate each opportunity transparently.',
+  googleSiteVerification: '',
 };
 
 export const DEFAULT_SEED_OFFERS: OfferItem[] = [

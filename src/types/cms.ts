@@ -33,6 +33,7 @@ export const BLUEPRINT_LIMITS = {
   contactEmailMax: 120,
   contactLocationMax: 120,
   aboutFullContentMax: 3000,
+  googleSiteVerificationMax: 120,
   offerNameMax: 120,
   offerBrandMax: 80,
   offerAmountMax: 40,
@@ -171,6 +172,7 @@ export interface SiteConfig {
   contactEmail: string;
   contactLocation: string;
   aboutFullContent: string;
+  googleSiteVerification?: string;
 }
 
 export interface OfferItem {
@@ -252,6 +254,14 @@ export function sanitizeLinkUrl(val: string | undefined | null, max = BLUEPRINT_
   return '';
 }
 
+export function sanitizeGoogleVerificationCode(val: string | undefined | null): string {
+  const raw = (val ?? '').trim();
+  if (!raw) return '';
+  const metaMatch = raw.match(/content\s*=\s*["']([^"']+)["']/i);
+  const extracted = (metaMatch ? metaMatch[1] : raw).trim();
+  return extracted.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, BLUEPRINT_LIMITS.googleSiteVerificationMax);
+}
+
 export function sanitizeSiteConfig(input: SiteConfig): SiteConfig {
   const announcements = (input.bannerAnnouncements || [])
     .map((item) => item.trim().slice(0, BLUEPRINT_LIMITS.bannerAnnouncementMaxLen))
@@ -331,6 +341,7 @@ export function sanitizeSiteConfig(input: SiteConfig): SiteConfig {
       BLUEPRINT_LIMITS.aboutFullContentMax,
       'Reward Radar US is an independent consumer discovery directory dedicated to helping legal US residents navigate verified gift card promotions, brand giveaways, and official unclaimed property databases.\n\nBefore any offer appears on our directory, our editorial team checks destination URL availability, documents US residency and age rules, outlines required participation steps, and verifies sponsor terms so visitors know exactly what to expect before clicking through.',
     ),
+    googleSiteVerification: sanitizeGoogleVerificationCode(input.googleSiteVerification),
   };
 }
 
@@ -521,12 +532,14 @@ export function buildSeoKeywords(extra: string[] = [], brandName = 'Reward Radar
 
 export function buildHomeMetaTitle(siteConfig: Pick<SiteConfig, 'brandName' | 'brandTagline'>): string {
   const brand = (siteConfig.brandName || 'Reward Radar US').trim();
-  const primary = `${brand} – US Online Offers & Free Rewards`;
-  if (primary.length <= 60) return primary;
+  const primary = `${brand} – Verified US Online Offers & Free Rewards`;
+  if (primary.length >= 50 && primary.length <= 60) return primary;
+  const fallback = `${brand} – US Online Offers & Free Rewards`;
+  if (fallback.length <= 60) return fallback;
   const tagline = (siteConfig.brandTagline || 'US Online Offers & Rewards').trim();
   const candidate = `${brand} – ${tagline}`;
   if (candidate.length <= 60) return candidate;
-  return `${brand} – US Online Offers`.slice(0, 60);
+  return `${brand} – US Online Offers`.slice(0, 60).trim();
 }
 
 export function buildHomeMetaDescription(siteConfig: Pick<SiteConfig, 'brandName' | 'heroSubtitle'>): string {
@@ -537,30 +550,210 @@ export function buildHomeMetaDescription(siteConfig: Pick<SiteConfig, 'brandName
   }
   return formatMetaDescription(
     `Discover verified US online offers, free promotional offers, and online rewards USA on ${brand}.`,
-    'Compare latest US promotional deals and online sign up offers.',
+    'Compare latest US promotional deals and sign up offers.',
   );
 }
 
-export function buildOfferMetaTitle(offer: Pick<OfferItem, 'name' | 'brand' | 'amount'>, brandName: string): string {
+export function buildCategoryMetaTitle(categoryLabel: string, brandName: string): string {
   const site = (brandName || 'Reward Radar US').trim();
-  const withUsOffer = `${offer.name} (${offer.amount}) – US Offer | ${site}`;
-  if (withUsOffer.length <= 62) return withUsOffer;
-  const full = `${offer.name} (${offer.amount}) | ${site}`;
-  if (full.length <= 62) return full;
-  const compact = `${offer.name} | ${site}`;
-  if (compact.length <= 62) return compact;
-  return `${offer.name.slice(0, 42).trim()} | ${site}`.slice(0, 62);
+  const label = categoryLabel.trim();
+  const rich = `${label} – Verified US Online Offers | ${site}`;
+  if (rich.length <= 60) return rich;
+  const mid = `${label} – US Online Offers | ${site}`;
+  if (mid.length <= 60) return mid;
+  const deals = `${label} – US Offers | ${site}`;
+  if (deals.length <= 60) return deals;
+  const compact = `${label} | ${site}`;
+  if (compact.length <= 60) return compact;
+  return `${label.slice(0, Math.max(20, 57 - site.length)).trim()} | ${site}`.slice(0, 60).trim();
 }
 
-export function buildOfferMetaDescription(offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'desc' | 'metaDescription' | 'eligibility'>): string {
+export function buildStaticPageTitle(
+  page: 'about' | 'contact' | 'privacy' | 'terms' | 'disclosures',
+  brandName: string,
+  customLabel?: string,
+): string {
+  const site = (brandName || 'Reward Radar US').trim();
+  const candidates: Record<typeof page, string[]> = {
+    about: [
+      `About & Editorial Verification Policy | ${site}`,
+      `About & Editorial Policy | ${site}`,
+      `About ${site}`,
+    ],
+    contact: [
+      `Contact Editorial & Support Desk | ${site}`,
+      `Contact Support Desk | ${site}`,
+      `Contact ${site}`,
+    ],
+    privacy: [
+      `${customLabel || 'Privacy Policy'} & Data Protection | ${site}`,
+      `${customLabel || 'Privacy Policy'} | ${site}`,
+    ],
+    terms: [
+      `${customLabel || 'Terms of Service'} & US Eligibility | ${site}`,
+      `${customLabel || 'Terms of Service'} | ${site}`,
+    ],
+    disclosures: [
+      `Offer Disclosures & Brand Notice | ${site}`,
+      `Disclosures & Disclaimers | ${site}`,
+    ],
+  };
+  for (const option of candidates[page]) {
+    if (option.length <= 60) return option;
+  }
+  return candidates[page][candidates[page].length - 1].slice(0, 60).trim();
+}
+
+export function buildOfferMetaTitle(
+  offer: Pick<OfferItem, 'name' | 'brand' | 'amount'>,
+  brandName: string,
+): string {
+  const site = (brandName || 'Reward Radar US').trim();
+  const nameHasAmount =
+    offer.amount &&
+    offer.name.toLowerCase().includes(offer.amount.toLowerCase().trim());
+  const candidates = nameHasAmount
+    ? [
+        `${offer.name} – Verified US Offer | ${site}`,
+        `${offer.name} – Claim Guide & Terms | ${site}`,
+        `${offer.name} – US Offer | ${site}`,
+        `${offer.name} | ${site}`,
+      ]
+    : [
+        `${offer.name} (${offer.amount}) – US Offer | ${site}`,
+        `${offer.name} (${offer.amount}) | ${site}`,
+        `${offer.name} – US Offer | ${site}`,
+        `${offer.name} | ${site}`,
+      ];
+
+  const ideal = candidates.find((c) => c.length >= 50 && c.length <= 60);
+  if (ideal) return ideal;
+  const fitting = candidates.find((c) => c.length <= 60);
+  if (fitting) return fitting;
+  const maxNameLen = Math.max(18, 57 - site.length);
+  return `${offer.name.slice(0, maxNameLen).trim()} | ${site}`.slice(0, 60).trim();
+}
+
+export function buildOfferMetaDescription(
+  offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'desc' | 'metaDescription' | 'eligibility'>,
+): string {
   if (offer.metaDescription && offer.metaDescription.trim().length >= 120) {
-    return formatMetaDescription(offer.metaDescription);
+    return formatMetaDescription(
+      offer.metaDescription,
+      'Review steps and US 18+ eligibility on Reward Radar US.',
+    );
   }
   const base =
     offer.metaDescription?.trim() ||
-    `${offer.name} (${offer.amount}) by ${offer.brand} — verified US online offer. ${offer.desc}`;
+    `Claim guide for ${offer.name} (${offer.amount}) by ${offer.brand}. ${offer.desc}`;
   return formatMetaDescription(
     base,
-    offer.eligibility || 'Compare free promotional offer steps and US 18+ sign up eligibility on Reward Radar US.',
+    offer.eligibility || 'Check US 18+ eligibility, completion steps, and verified terms on Reward Radar US.',
   );
+}
+
+export function buildOfferAltText(
+  offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'category'>,
+): string {
+  return `${offer.name} – ${offer.brand} ${offer.amount} verified US ${offer.category.toLowerCase()} offer`;
+}
+
+export interface OfferStepItem {
+  number: string;
+  title: string;
+  description: string;
+}
+
+export function buildOfferStepItems(
+  offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'howItWorks'>,
+): OfferStepItem[] {
+  const rawSteps = (offer.howItWorks || '')
+    .split('\n')
+    .map((line) => line.replace(/^\s*(?:step\s*)?\d+[\].):\-–—]*\s*/i, '').trim())
+    .filter(Boolean);
+
+  const lines =
+    rawSteps.length > 0
+      ? rawSteps
+      : [
+          `Open the official ${offer.brand} promotional portal using the secure claim button on this page and confirm your email address.`,
+          `Review the sponsor participation guide and complete the required verification steps or partner offer tiers.`,
+          `Submit your confirmation details through the promotion portal so the sponsor can verify eligibility for the ${offer.amount} reward.`,
+        ];
+
+  const defaultTitles = [
+    'Open Official Promotion Portal',
+    'Complete Required Verification Steps',
+    'Confirm Eligibility & Delivery',
+    'Track Reward Status',
+    'Final Review & Claim',
+  ];
+
+  return lines.map((line, idx) => {
+    const colonIdx = line.indexOf(':');
+    let title = defaultTitles[idx] || `Complete Step ${idx + 1}`;
+    let description = line;
+    if (colonIdx > 4 && colonIdx <= 48) {
+      const candidateTitle = line.slice(0, colonIdx).trim();
+      const candidateDesc = line.slice(colonIdx + 1).trim();
+      if (candidateDesc.length >= 12) {
+        title = candidateTitle;
+        description = candidateDesc;
+      }
+    }
+    return {
+      number: String(idx + 1).padStart(2, '0'),
+      title,
+      description,
+    };
+  });
+}
+
+export interface OfferFaqEntry {
+  question: string;
+  answer: string;
+}
+
+export function buildOfferFaqs(
+  offer: Pick<
+    OfferItem,
+    'name' | 'brand' | 'amount' | 'eligibility' | 'terms' | 'verifiedSource' | 'lastVerifiedAt' | 'howItWorks'
+  >,
+  brandName = 'Reward Radar US',
+): OfferFaqEntry[] {
+  const site = (brandName || 'Reward Radar US').trim();
+  const steps = buildOfferStepItems(offer);
+  const stepSummary = steps.map((s, i) => `${i + 1}) ${s.description}`).join(' ');
+  const eligibilityText =
+    offer.eligibility?.trim() ||
+    'Legal residents of the 50 United States and Washington, DC who are 18 years or older with a valid email address.';
+  const verifiedText = offer.lastVerifiedAt
+    ? `This listing was last reviewed by our editorial desk on ${offer.lastVerifiedAt} using ${offer.verifiedSource || 'the partner promotional portal'}.`
+    : `This listing is reviewed by the ${site} editorial desk using ${offer.verifiedSource || 'the partner promotional portal'} to check active destination links and disclosed terms.`;
+  const termsNote = offer.terms?.trim()
+    ? ` Official summary: ${offer.terms.trim()}`
+    : ' Final approval and fulfillment are governed by the sponsor’s terms and verification checks.';
+
+  return [
+    {
+      question: `How do I claim the ${offer.name} (${offer.amount}) offer?`,
+      answer: `To participate in the ${offer.name} promotion, follow these steps: ${stepSummary}`,
+    },
+    {
+      question: `Who is eligible for the ${offer.name} promotion?`,
+      answer: `${eligibilityText}${termsNote}`,
+    },
+    {
+      question: `Does it cost anything to browse or start ${offer.name} on ${site}?`,
+      answer: `Checking eligibility and opening listings on ${site} is completely free ($0). Individual third-party sponsors may require completing partner deals, trials, or verification milestones before approving a ${offer.amount} reward—always review the partner’s official rules before participating.`,
+    },
+    {
+      question: `When was the ${offer.name} link last verified?`,
+      answer: `${verifiedText} If a destination page becomes unavailable or terms change, visitors can alert our team anytime via the Contact page.`,
+    },
+    {
+      question: `Is ${site} officially affiliated with ${offer.brand}?`,
+      answer: `No. ${site} is an independent US promotional offers directory and is not sponsored by, endorsed by, or affiliated with ${offer.brand} unless explicitly stated. All trademarks belong to their respective owners.`,
+    },
+  ];
 }

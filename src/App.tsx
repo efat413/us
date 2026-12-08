@@ -26,16 +26,22 @@ import {
 import { useCms } from './contexts/CmsContext';
 import {
   RESERVED_ROOT_SEGMENTS,
+  buildCategoryMetaTitle,
   buildHomeMetaDescription,
   buildHomeMetaTitle,
+  buildOfferAltText,
+  buildOfferFaqs,
   buildOfferMetaDescription,
   buildOfferMetaTitle,
   buildOfferSlugMaps,
+  buildOfferStepItems,
   buildSeoKeywords,
+  buildStaticPageTitle,
   formatMetaDescription,
   getActiveCategories,
   getCategoryBySlug,
   getCategorySlug,
+  sanitizeGoogleVerificationCode,
   slugifyOfferTitle,
   type OfferCategoryInfo,
 } from './types/cms';
@@ -304,11 +310,10 @@ export default function App() {
         (o) => o.active && getCategorySlug(o.category) === route.category.slug,
       );
       canonicalPath = `/category/${encodeURIComponent(route.category.slug)}`;
-      const catTitleFull = `${route.category.label} – US Online Offers | ${brandName}`;
-      pageTitle = catTitleFull.length <= 62 ? catTitleFull : `${route.category.label} | ${brandName}`;
+      pageTitle = buildCategoryMetaTitle(route.category.label, brandName);
       pageDescription = formatMetaDescription(
         route.category.description,
-        `Explore verified ${route.category.label.toLowerCase()} listings on ${brandName}.`,
+        `Compare ${catActiveOffers.length} verified ${route.category.label.toLowerCase()} listings on ${brandName}.`,
       );
       pageKeywords = buildSeoKeywords([route.category.label], brandName);
       if (catActiveOffers.length === 0) {
@@ -316,33 +321,38 @@ export default function App() {
       }
     } else if (route.kind === 'about') {
       canonicalPath = '/about';
-      pageTitle = `About & Editorial Verification Policy | ${brandName}`;
+      pageTitle = buildStaticPageTitle('about', brandName);
       pageDescription = formatMetaDescription(
         `Learn how ${brandName} manually verifies US reward offers, reviews partner terms, and cites official sources before publishing.`,
+        'Read our independent editorial review standards.',
       );
     } else if (route.kind === 'contact') {
       canonicalPath = '/contact';
-      pageTitle = `Contact Editorial & Support Desk | ${brandName}`;
+      pageTitle = buildStaticPageTitle('contact', brandName);
       pageDescription = formatMetaDescription(
         `Contact ${brandName} to report expired offers, request listing corrections, or reach our US editorial verification desk.`,
+        'Fast response for consumer inquiries and link updates.',
       );
     } else if (route.kind === 'privacy') {
       canonicalPath = '/privacy-policy';
-      pageTitle = `${siteConfig.privacyPolicyLabel || 'Privacy Policy'} | ${brandName}`;
+      pageTitle = buildStaticPageTitle('privacy', brandName, siteConfig.privacyPolicyLabel || 'Privacy Policy');
       pageDescription = formatMetaDescription(
         `Read the ${brandName} Privacy Policy detailing HTTPS security, data practices, and third-party external partner links.`,
+        'Review how we protect US visitors browsing online offers.',
       );
     } else if (route.kind === 'terms') {
       canonicalPath = '/terms';
-      pageTitle = `${siteConfig.termsOfServiceLabel || 'Terms of Service'} | ${brandName}`;
+      pageTitle = buildStaticPageTitle('terms', brandName, siteConfig.termsOfServiceLabel || 'Terms of Service');
       pageDescription = formatMetaDescription(
         `Review ${brandName} Terms of Service covering US 18+ eligibility disclosures, partner program disclaimers, and directory usage.`,
+        'Important rules for third-party promotional rewards.',
       );
     } else if (route.kind === 'disclosures') {
       canonicalPath = '/disclosures';
-      pageTitle = `Disclosures & Brand Disclaimers | ${brandName}`;
+      pageTitle = buildStaticPageTitle('disclosures', brandName);
       pageDescription = formatMetaDescription(
         `Read ${brandName} Offer Disclosure, Advertising Disclosure, and independent Brand Disclaimer notices for all US promotional listings.`,
+        'Transparent FTC-aligned promotional notices.',
       );
     } else if (route.kind === 'not-found') {
       canonicalPath = window.location.pathname || '/';
@@ -378,6 +388,24 @@ export default function App() {
     }
     canonicalLink.href = canonicalUrl;
 
+    document.head
+      .querySelectorAll('link[rel="alternate"][hreflang]')
+      .forEach((el) => el.remove());
+    if (!isNoIndex) {
+      for (const lang of ['en-us', 'x-default']) {
+        const alt = document.createElement('link');
+        alt.rel = 'alternate';
+        alt.hreflang = lang;
+        alt.href = canonicalUrl;
+        document.head.appendChild(alt);
+      }
+    }
+
+    const gscToken = sanitizeGoogleVerificationCode(siteConfig.googleSiteVerification);
+    if (gscToken) {
+      upsertMeta('name', 'google-site-verification', gscToken);
+    }
+
     const toPublicImageUrl = (rawUrl: string): string => {
       const trimmed = rawUrl.trim();
       if (!trimmed || trimmed.startsWith('data:')) return '';
@@ -394,6 +422,9 @@ export default function App() {
       toPublicImageUrl(siteConfig.logoUrl) ||
       toPublicImageUrl(siteConfig.faviconUrl) ||
       `${origin}/favicon-512x512.png`;
+    const socialImageAlt = selectedOffer
+      ? buildOfferAltText(selectedOffer)
+      : `${brandName} verified US online offers and rewards`;
 
     const robotsValue = isNoIndex
       ? 'noindex, follow'
@@ -410,19 +441,29 @@ export default function App() {
     upsertMeta('property', 'og:description', pageDescription);
     upsertMeta('property', 'og:url', canonicalUrl);
     upsertMeta('property', 'og:image', socialImage);
+    upsertMeta('property', 'og:image:alt', socialImage ? socialImageAlt : '');
+    const modifiedIso =
+      selectedOffer?.lastVerifiedAt && /^\d{4}-\d{2}-\d{2}/.test(selectedOffer.lastVerifiedAt)
+        ? selectedOffer.lastVerifiedAt.slice(0, 10)
+        : '';
+    upsertMeta('property', 'article:modified_time', modifiedIso);
     upsertMeta('name', 'twitter:card', socialImage ? 'summary_large_image' : 'summary');
     upsertMeta('name', 'twitter:title', pageTitle);
     upsertMeta('name', 'twitter:description', pageDescription);
     upsertMeta('name', 'twitter:image', socialImage);
+    upsertMeta('name', 'twitter:image:alt', socialImage ? socialImageAlt : '');
 
     const logoAbsolute = toPublicImageUrl(siteConfig.logoUrl || siteConfig.faviconUrl);
+    const orgId = `${origin}/#organization`;
+    const websiteId = `${origin}/#website`;
     const orgNode: Record<string, unknown> = {
       '@type': 'Organization',
+      '@id': orgId,
       name: brandName,
       alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
       url: `${origin}/`,
       areaServed: 'US',
-      ...(logoAbsolute ? { logo: logoAbsolute } : {}),
+      ...(logoAbsolute ? { logo: { '@type': 'ImageObject', url: logoAbsolute } } : {}),
       ...(siteConfig.contactEmail
         ? {
             contactPoint: {
@@ -438,9 +479,11 @@ export default function App() {
     const graph: Array<Record<string, unknown>> = [
       {
         '@type': 'WebSite',
+        '@id': websiteId,
         name: brandName,
         alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
         url: `${origin}/`,
+        publisher: { '@id': orgId },
         keywords: buildSeoKeywords([], brandName),
         description: buildHomeMetaDescription(siteConfig),
         inLanguage: 'en-US',
@@ -450,8 +493,13 @@ export default function App() {
 
     if (route.kind === 'offer' && selectedOffer) {
       const catSlug = getCategorySlug(selectedOffer.category);
+      const offerImageAbsolute = toPublicImageUrl(selectedOffer.image);
+      const offerAltText = buildOfferAltText(selectedOffer);
+      const offerSteps = buildOfferStepItems(selectedOffer);
+      const offerFaqs = buildOfferFaqs(selectedOffer, brandName);
       graph.push({
         '@type': 'BreadcrumbList',
+        '@id': `${canonicalUrl}#breadcrumb`,
         itemListElement: [
           { '@type': 'ListItem', position: 1, name: brandName, item: `${origin}/` },
           {
@@ -465,12 +513,29 @@ export default function App() {
       });
       graph.push({
         '@type': 'WebPage',
+        '@id': `${canonicalUrl}#webpage`,
         name: pageTitle,
         description: pageDescription,
         url: canonicalUrl,
+        isPartOf: { '@id': websiteId },
+        breadcrumb: { '@id': `${canonicalUrl}#breadcrumb` },
+        publisher: { '@id': orgId },
         inLanguage: 'en-US',
         keywords: pageKeywords,
-        ...(selectedOffer.lastVerifiedAt ? { dateModified: selectedOffer.lastVerifiedAt } : {}),
+        ...(offerImageAbsolute
+          ? {
+              primaryImageOfPage: {
+                '@type': 'ImageObject',
+                url: offerImageAbsolute,
+                caption: offerAltText,
+              },
+            }
+          : {}),
+        ...(modifiedIso ? { dateModified: modifiedIso } : {}),
+        reviewedBy: {
+          '@type': 'Organization',
+          name: siteConfig.editorialName || `${brandName} Editorial Team`,
+        },
         mainEntity: {
           '@type': 'Offer',
           name: selectedOffer.name,
@@ -486,12 +551,38 @@ export default function App() {
             '@type': 'Country',
             name: 'US',
           },
+          ...(offerImageAbsolute ? { image: offerImageAbsolute } : {}),
           url: canonicalUrl,
           offeredBy: {
             '@type': 'Organization',
             name: selectedOffer.brand,
           },
         },
+      });
+      graph.push({
+        '@type': 'HowTo',
+        name: `How to Claim ${selectedOffer.name} (${selectedOffer.amount})`,
+        description: `Step-by-step guide to checking eligibility and participating in the ${selectedOffer.name} promotional offer for US residents 18+.`,
+        inLanguage: 'en-US',
+        ...(offerImageAbsolute ? { image: offerImageAbsolute } : {}),
+        step: offerSteps.map((step, idx) => ({
+          '@type': 'HowToStep',
+          position: idx + 1,
+          name: step.title,
+          text: step.description,
+          url: `${canonicalUrl}#step-${idx + 1}`,
+        })),
+      });
+      graph.push({
+        '@type': 'FAQPage',
+        mainEntity: offerFaqs.map((faq) => ({
+          '@type': 'Question',
+          name: faq.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: faq.answer,
+          },
+        })),
       });
     } else if (route.kind === 'category') {
       const catOffers = visibleOffers.filter(
@@ -752,9 +843,15 @@ export default function App() {
 
   return (
     <div className="bg-[#F3F4F6] text-slate-900 selection:bg-red-100 overflow-x-hidden pt-0 min-h-screen flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:bg-brand-blue focus:text-white focus:rounded-lg focus:text-xs focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {/* Navigation */}
-      <header className="bg-white sticky top-0 z-50 shadow-sm border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 min-h-20 py-2 flex items-center justify-between gap-2 sm:gap-4">
+      <header className="bg-white sticky top-0 z-50 border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 min-h-14 sm:min-h-20 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-4">
           <a
             href="/"
             onClick={(e) => {
@@ -783,7 +880,7 @@ export default function App() {
               <span className="block text-[15px] sm:text-xl md:text-2xl font-black tracking-tight text-brand-blue leading-tight break-words">
                 {renderBrandWordmark()}
               </span>
-              <span className="block text-[9px] sm:text-[10px] font-bold text-slate-500 tracking-[0.14em] sm:tracking-[0.2em] uppercase leading-tight break-words">
+              <span className="hidden sm:block text-[10px] font-semibold text-slate-500 tracking-[0.14em] uppercase leading-tight truncate">
                 {siteConfig.brandTagline}
               </span>
             </div>
@@ -870,6 +967,7 @@ export default function App() {
           <OfferDetailPage
             offer={route.kind === 'offer' ? selectedOffer : null}
             relatedOffers={relatedOffers}
+            categories={activeCategories}
             siteConfig={siteConfig}
             loading={loadingData}
             isAdmin={isAdmin}
@@ -1041,8 +1139,9 @@ export default function App() {
                           amount={offer.amount}
                           color={offer.color}
                           name={offer.name}
+                          category={offer.category}
                           badgeText={offer.badgeText}
-                          priority={idx < 3}
+                          priority={idx === 0 && !(siteConfig.heroImageUrl && !heroImgFailed)}
                         />
                       </a>
                       <div className="p-8 flex-grow flex flex-col justify-between space-y-6">
@@ -1102,7 +1201,7 @@ export default function App() {
                             <a
                               href={offer.url}
                               target="_blank"
-                              rel="noopener noreferrer"
+                              rel="noopener noreferrer sponsored"
                               className="flex-1 flex items-center justify-center gap-2 py-4 bg-brand-blue text-white rounded-2xl font-black tracking-wide shadow-lg hover:bg-brand-red transition-all"
                             >
                               {offer.buttonText?.trim() || 'CLAIM REWARD'} <ArrowRight className="w-5 h-5" />
@@ -1206,7 +1305,7 @@ export default function App() {
             </section>
 
             {/* FAQ Section */}
-            <section className="max-w-4xl mx-auto px-4 py-20">
+            <section className="max-w-4xl mx-auto px-4 py-20 cv-auto">
               <div className="flex flex-col items-center mb-12 gap-3">
                 <h2 className="text-3xl font-black text-center text-slate-800">
                   {siteConfig.faqHeading}
@@ -1228,9 +1327,9 @@ export default function App() {
                     className="group bg-white rounded-2xl border border-slate-200 overflow-hidden cursor-pointer"
                   >
                     <summary className="flex items-center justify-between p-6 font-bold text-slate-800 focus:outline-none list-none">
-                      <span className="text-base font-bold text-slate-800">{faq.question}</span>
+                      <h3 className="text-base font-bold text-slate-800 m-0">{faq.question}</h3>
                       <span className="group-open:rotate-180 transition-transform duration-300 shrink-0 ml-4">
-                        <ChevronDown className="w-5 h-5" />
+                        <ChevronDown className="w-5 h-5" aria-hidden="true" />
                       </span>
                     </summary>
                     <div className="px-6 pb-6 text-slate-600 text-sm leading-relaxed">
@@ -1263,7 +1362,8 @@ export default function App() {
                     className="h-10 w-10 rounded-xl object-contain shrink-0"
                   />
                 )}
-                <h2 className="text-2xl font-black tracking-tight">{renderBrandWordmark()}</h2>
+                <div className="text-2xl font-black tracking-tight">{renderBrandWordmark()}</div>
+                <h2 className="sr-only">Site Directory &amp; Trust Links</h2>
                 {isAdmin && (
                   <button
                     type="button"
@@ -1406,6 +1506,14 @@ export default function App() {
                     className="hover:text-white underline decoration-slate-700"
                   >
                     Brand Disclaimer
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/sitemap.xml"
+                    className="hover:text-white underline decoration-slate-700"
+                  >
+                    XML Sitemap
                   </a>
                 </li>
                 <li>

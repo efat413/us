@@ -17,6 +17,7 @@ interface WorkerEnv {
   RESEND_API_KEY?: string;
   RESEND_FROM_EMAIL?: string;
   APP_URL?: string;
+  GOOGLE_SITE_VERIFICATION?: string;
 }
 
 function isHtmlPageRoute(pathname: string): boolean {
@@ -66,6 +67,11 @@ export default {
           headers.set('Content-Type', 'text/html; charset=utf-8');
           headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
           headers.set('Pragma', 'no-cache');
+          headers.set('X-Content-Type-Options', 'nosniff');
+          headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+          if (url.protocol === 'https:') {
+            headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+          }
           return new Response(method === 'HEAD' ? null : finalHtml, {
             status: seo.status,
             headers,

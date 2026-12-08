@@ -58,6 +58,7 @@ export interface EnvBindings {
   RESEND_API_KEY?: string;
   RESEND_FROM_EMAIL?: string;
   APP_URL?: string;
+  GOOGLE_SITE_VERIFICATION?: string;
 }
 
 function isD1DatabaseLike(candidate: unknown): candidate is D1DatabaseLike {
@@ -1197,15 +1198,29 @@ function escapeXml(str: string): string {
 }
 
 export function resolveCanonicalOrigin(requestUrl: URL, env: EnvBindings): string {
+  const normalizeOrigin = (rawUrl: URL): string => {
+    const host = rawUrl.hostname.toLowerCase();
+    const isLocal =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host.endsWith('.local');
+    if (!isLocal && rawUrl.protocol === 'http:') {
+      return `https://${rawUrl.host}`;
+    }
+    return rawUrl.origin;
+  };
+
   const configured = env.APP_URL?.trim();
   if (configured) {
     try {
-      return new URL(configured).origin;
+      return normalizeOrigin(new URL(configured));
     } catch {
       // Fallback to incoming request origin
     }
   }
-  return requestUrl.origin;
+  return normalizeOrigin(requestUrl);
 }
 
 export async function loadPublicSeoState(rawEnv: EnvBindings): Promise<{
@@ -1284,6 +1299,7 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
     const body = [
       'User-agent: *',
       'Allow: /',
+      'Allow: /api/media/',
       'Disallow: /api/',
       '',
       `Sitemap: ${origin}/sitemap.xml`,
@@ -1294,12 +1310,29 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
       headers: {
         'Content-Type': 'text/plain; charset=utf-8',
         'Cache-Control': 'public, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
       },
     });
   }
 
+  const toPublicImage = (raw?: string): string | undefined => {
+    const trimmed = (raw ?? '').trim();
+    if (!trimmed || trimmed.startsWith('data:')) return undefined;
+    try {
+      return new URL(trimmed, origin).toString();
+    } catch {
+      return undefined;
+    }
+  };
+
   let homeLastMod = '';
-  let offerEntries: Array<{ loc: string; lastmod?: string }> = [];
+  let offerEntries: Array<{
+    loc: string;
+    lastmod?: string;
+    imageLoc?: string;
+    imageTitle?: string;
+    imageCaption?: string;
+  }> = [];
   let activeCategories = getActiveCategories(DEFAULT_SEED_OFFERS.filter((o) => o.active));
 
   if (env?.DB) {
@@ -1310,8 +1343,18 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
           .bind('main')
           .first<{ updated_at?: string }>(),
         env.DB.prepare(
-          'SELECT id, name, slug, category, updated_at FROM offers WHERE active = 1 ORDER BY sort_order ASC',
-        ).all<{ id: string; name: string; slug?: string; category?: string; updated_at?: string }>(),
+          'SELECT id, name, brand, amount, slug, category, image, last_verified_at, updated_at FROM offers WHERE active = 1 ORDER BY sort_order ASC',
+        ).all<{
+          id: string;
+          name: string;
+          brand?: string;
+          amount?: string;
+          slug?: string;
+          category?: string;
+          image?: string;
+          last_verified_at?: string;
+          updated_at?: string;
+        }>(),
       ]);
 
       if (configRow?.updated_at) {
@@ -1325,9 +1368,17 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
       const { offerSlugById } = buildOfferSlugMaps(activeOffers);
       offerEntries = activeOffers.map((offer) => {
         const slug = offerSlugById.get(offer.id) || offer.id;
+        const rawMod = offer.updated_at?.slice(0, 10) || offer.last_verified_at?.slice(0, 10);
+        const lastmod = rawMod && /^\d{4}-\d{2}-\d{2}$/.test(rawMod) ? rawMod : undefined;
+        const imageLoc = toPublicImage(offer.image);
         return {
           loc: `${origin}/${encodeURIComponent(slug)}`,
-          lastmod: offer.updated_at ? offer.updated_at.slice(0, 10) : undefined,
+          lastmod,
+          imageLoc,
+          imageTitle: imageLoc ? `${offer.name}${offer.amount ? ` (${offer.amount})` : ''}` : undefined,
+          imageCaption: imageLoc
+            ? `${offer.name} – ${offer.brand || 'Verified Partner'} ${offer.amount || ''} US promotional offer`.replace(/\s+/g, ' ').trim()
+            : undefined,
         };
       });
     } catch (err) {
@@ -1337,10 +1388,21 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
     const activeSeeds = DEFAULT_SEED_OFFERS.filter((o) => o.active);
     activeCategories = getActiveCategories(activeSeeds);
     const { offerSlugById } = buildOfferSlugMaps(activeSeeds);
-    offerEntries = activeSeeds.map((offer) => ({
-      loc: `${origin}/${encodeURIComponent(offerSlugById.get(offer.id) || offer.id)}`,
-      lastmod: offer.lastVerifiedAt || undefined,
-    }));
+    offerEntries = activeSeeds.map((offer) => {
+      const imageLoc = toPublicImage(offer.image);
+      return {
+        loc: `${origin}/${encodeURIComponent(offerSlugById.get(offer.id) || offer.id)}`,
+        lastmod:
+          offer.lastVerifiedAt && /^\d{4}-\d{2}-\d{2}$/.test(offer.lastVerifiedAt)
+            ? offer.lastVerifiedAt
+            : undefined,
+        imageLoc,
+        imageTitle: imageLoc ? `${offer.name} (${offer.amount})` : undefined,
+        imageCaption: imageLoc
+          ? `${offer.name} – ${offer.brand} ${offer.amount} verified US offer`
+          : undefined,
+      };
+    });
   }
 
   const staticEntries: Array<{ loc: string; changefreq: string; priority: string; lastmod?: string }> = [
@@ -1378,6 +1440,17 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
         entry.lastmod ? `    <lastmod>${escapeXml(entry.lastmod)}</lastmod>` : '',
         '    <changefreq>weekly</changefreq>',
         '    <priority>0.9</priority>',
+        entry.imageLoc
+          ? [
+              '    <image:image>',
+              `      <image:loc>${escapeXml(entry.imageLoc)}</image:loc>`,
+              entry.imageTitle ? `      <image:title>${escapeXml(entry.imageTitle)}</image:title>` : '',
+              entry.imageCaption ? `      <image:caption>${escapeXml(entry.imageCaption)}</image:caption>` : '',
+              '    </image:image>',
+            ]
+              .filter(Boolean)
+              .join('\n')
+          : '',
         '  </url>',
       ]
         .filter(Boolean)
@@ -1387,7 +1460,7 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
 
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
     ...xmlUrls,
     '</urlset>',
     '',
@@ -1398,6 +1471,7 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
       'Cache-Control': 'public, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }

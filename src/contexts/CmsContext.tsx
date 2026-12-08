@@ -119,6 +119,7 @@ const EMPTY_SITE_CONFIG: SiteConfig = {
   contactEmail: '',
   contactLocation: '',
   aboutFullContent: '',
+  googleSiteVerification: '',
 };
 
 interface InitialCmsPayload {

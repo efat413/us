@@ -125,8 +125,9 @@ export function CategoryPage({
                     amount={offer.amount}
                     color={offer.color}
                     name={offer.name}
+                    category={offer.category}
                     badgeText={offer.badgeText}
-                    priority={idx < 3}
+                    priority={idx === 0}
                   />
                 </a>
                 <div className="p-7 flex-1 flex flex-col justify-between space-y-5">
@@ -162,10 +163,10 @@ export function CategoryPage({
                     <a
                       href={offer.url}
                       target="_blank"
-                      rel="noopener noreferrer"
+                      rel="noopener noreferrer sponsored"
                       className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-brand-blue text-white rounded-xl text-xs font-black hover:bg-brand-red transition-colors"
                     >
-                      {offer.buttonText?.trim() || 'CLAIM REWARD'} <ArrowRight className="w-3.5 h-3.5" />
+                      {offer.buttonText?.trim() || 'CLAIM REWARD'} <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </a>
                   </div>
                 </div>
@@ -174,6 +175,60 @@ export function CategoryPage({
           })}
         </div>
       )}
+
+      <aside className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 space-y-4">
+        <h2 className="text-xl font-bold text-slate-900">
+          How We Review {category.label} Listings
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm text-slate-600 leading-relaxed">
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-slate-900">Manual Link &amp; HTTPS Verification</h3>
+            <p>
+              Every listing in {category.label} is checked for active destination availability, HTTPS
+              encryption, and clear US 18+ eligibility requirements before appearing in this directory.
+            </p>
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-slate-900">Transparent Sponsor Disclosures</h3>
+            <p>
+              Read our{' '}
+              <a
+                href="/about"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigatePath('/about');
+                }}
+                className="text-brand-blue font-semibold hover:underline"
+              >
+                Editorial Policy
+              </a>{' '}
+              and{' '}
+              <a
+                href="/disclosures"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigatePath('/disclosures');
+                }}
+                className="text-brand-blue font-semibold hover:underline"
+              >
+                Offer &amp; Advertising Disclosures
+              </a>
+              , or{' '}
+              <a
+                href="/contact"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigatePath('/contact');
+                }}
+                className="text-brand-blue font-semibold hover:underline"
+              >
+                report an expired link
+              </a>
+              .
+            </p>
+          </div>
+        </div>
+      </aside>
     </section>
   );
 }
@@ -287,7 +342,7 @@ export function ContactPage({ siteConfig, onNavigatePath }: TrustPageProps) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
             <h2 className="text-xs font-black uppercase tracking-wider text-brand-blue flex items-center gap-1.5">
-              <Mail className="w-4 h-4" /> Editorial Email
+              <Mail className="w-4 h-4" aria-hidden="true" /> Editorial Email
             </h2>
             <a
               href={`mailto:${siteConfig.contactEmail}`}
@@ -298,9 +353,33 @@ export function ContactPage({ siteConfig, onNavigatePath }: TrustPageProps) {
           </div>
           <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
             <h2 className="text-xs font-black uppercase tracking-wider text-brand-blue flex items-center gap-1.5">
-              <MapPin className="w-4 h-4" /> Desk Coverage
+              <MapPin className="w-4 h-4" aria-hidden="true" /> Desk Coverage
             </h2>
             <p className="text-sm font-semibold text-slate-800">{siteConfig.contactLocation}</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 text-xs text-slate-600 leading-relaxed">
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-slate-900">Report an Expired Offer</h3>
+            <p>Include the offer URL and what you observed so our desk can review or archive the listing promptly.</p>
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-slate-900">Editorial &amp; Trademark Inquiries</h3>
+            <p>
+              For listing corrections or compliance questions, also see our{' '}
+              <a
+                href="/disclosures"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigatePath('/disclosures');
+                }}
+                className="text-brand-blue font-semibold hover:underline"
+              >
+                Disclosures &amp; Brand Disclaimers
+              </a>
+              .
+            </p>
           </div>
         </div>
 
@@ -364,6 +443,9 @@ export function LegalPage({ mode, siteConfig, onNavigatePath }: LegalPageProps) 
 
       <div className="bg-white rounded-[2rem] p-8 md:p-10 border border-slate-200/80 shadow-sm space-y-6">
         <h1 className="text-3xl md:text-5xl font-black text-brand-blue">{title}</h1>
+        <h2 className="text-lg font-bold text-slate-900">
+          {mode === 'privacy' ? 'Overview & Data Protection' : 'Directory Usage & US Eligibility'}
+        </h2>
         <div className="text-slate-700 text-base leading-relaxed whitespace-pre-line">{content}</div>
         <div className="pt-4 border-t border-slate-100 flex flex-wrap gap-4 text-xs font-bold">
           <a

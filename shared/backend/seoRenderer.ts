@@ -1,14 +1,20 @@
 import {
+  buildCategoryMetaTitle,
   buildHomeMetaDescription,
   buildHomeMetaTitle,
+  buildOfferAltText,
+  buildOfferFaqs,
   buildOfferMetaDescription,
   buildOfferMetaTitle,
   buildOfferSlugMaps,
+  buildOfferStepItems,
   buildSeoKeywords,
+  buildStaticPageTitle,
   formatMetaDescription,
   getActiveCategories,
   getCategoryBySlug,
   getCategorySlug,
+  sanitizeGoogleVerificationCode,
   slugifyOfferTitle,
   type FaqItem,
   type OfferCategoryInfo,
@@ -42,6 +48,10 @@ export interface SeoResolution {
   robots: string;
   ogType: 'website' | 'article';
   socialImage: string;
+  socialImageAlt: string;
+  preloadImage?: string;
+  modifiedTime?: string;
+  googleSiteVerification?: string;
   jsonLd: Record<string, unknown>;
   bodyHtml: string;
   initialData: {
@@ -175,7 +185,7 @@ function renderOfferCardHtml(offer: OfferItem, offerPath: string): string {
   return `<article class="bg-white rounded-3xl overflow-hidden shadow-sm border border-slate-200 flex flex-col">
   ${
     offer.image
-      ? `<a href="${escapeHtml(offerPath)}"><img src="${escapeHtml(offer.image)}" alt="${escapeHtml(`${offer.name} – ${offer.brand} ${offer.amount} verified US reward`)}" width="800" height="450" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover" /></a>`
+      ? `<a href="${escapeHtml(offerPath)}"><img src="${escapeHtml(offer.image)}" alt="${escapeHtml(buildOfferAltText(offer))}" width="800" height="450" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover" /></a>`
       : ''
   }
   <div class="p-6 flex-1 flex flex-col justify-between gap-4">
@@ -191,7 +201,7 @@ function renderOfferCardHtml(offer: OfferItem, offerPath: string): string {
     </div>
     <div class="flex items-center gap-3 pt-2 border-t border-slate-100">
       <a href="${escapeHtml(offerPath)}" class="text-xs font-bold text-brand-blue hover:underline">View Eligibility &amp; Steps</a>
-      <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener noreferrer" class="ml-auto px-4 py-2 bg-brand-blue text-white rounded-xl text-xs font-bold">${escapeHtml(offer.buttonText?.trim() || 'CLAIM REWARD')}</a>
+      <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="ml-auto px-4 py-2 bg-brand-blue text-white rounded-xl text-xs font-bold">${escapeHtml(offer.buttonText?.trim() || 'CLAIM REWARD')}</a>
     </div>
   </div>
 </article>`;
@@ -216,6 +226,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
       robots: 'noindex, follow',
       ogType: 'website',
       socialImage: '',
+      socialImageAlt: '',
       jsonLd: {},
       bodyHtml: '',
       initialData: {
@@ -257,6 +268,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
         robots: 'noindex, follow',
         ogType: 'article',
         socialImage: '',
+        socialImageAlt: '',
         jsonLd: {},
         bodyHtml: '',
         initialData: { siteConfig, offers: activeOffers, faqs, isDatabaseSeeded },
@@ -266,14 +278,20 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
   }
 
   const brandName = siteConfig.brandName || 'Reward Radar US';
+  const googleSiteVerification = sanitizeGoogleVerificationCode(
+    siteConfig.googleSiteVerification || env.GOOGLE_SITE_VERIFICATION,
+  );
   const logoAbsolute = toPublicImageUrl(siteConfig.logoUrl || siteConfig.faviconUrl, origin);
+  const orgId = `${origin}/#organization`;
+  const websiteId = `${origin}/#website`;
   const baseOrgNode: Record<string, unknown> = {
     '@type': 'Organization',
+    '@id': orgId,
     name: brandName,
     alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
     url: `${origin}/`,
     areaServed: 'US',
-    ...(logoAbsolute ? { logo: logoAbsolute } : {}),
+    ...(logoAbsolute ? { logo: { '@type': 'ImageObject', url: logoAbsolute } } : {}),
     ...(siteConfig.contactEmail
       ? {
           contactPoint: {
@@ -288,9 +306,11 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
 
   const baseWebSiteNode: Record<string, unknown> = {
     '@type': 'WebSite',
+    '@id': websiteId,
     name: brandName,
     alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
     url: `${origin}/`,
+    publisher: { '@id': orgId },
     inLanguage: 'en-US',
     keywords: buildSeoKeywords([], brandName),
     description: buildHomeMetaDescription(siteConfig),
@@ -306,6 +326,9 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     robots?: string;
     ogType?: 'website' | 'article';
     socialImage?: string;
+    socialImageAlt?: string;
+    preloadImage?: string;
+    modifiedTime?: string;
     extraGraph?: Array<Record<string, unknown>>;
     mainHtml: string;
   }): SeoResolution => {
@@ -315,6 +338,8 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
       toPublicImageUrl(siteConfig.heroImageUrl, origin) ||
       logoAbsolute ||
       `${origin}/favicon-512x512.png`;
+    const socialImageAlt =
+      params.socialImageAlt || `${brandName} verified US online offers and rewards`;
 
     const jsonLd: Record<string, unknown> = {
       '@context': 'https://schema.org',
@@ -340,6 +365,10 @@ ${buildFooterHtml(siteConfig, activeCategories)}
         'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
       ogType: params.ogType || 'website',
       socialImage,
+      socialImageAlt,
+      preloadImage: params.preloadImage,
+      modifiedTime: params.modifiedTime,
+      googleSiteVerification: googleSiteVerification || undefined,
       jsonLd,
       bodyHtml,
       initialData: {
@@ -461,8 +490,7 @@ ${
         (o) => getCategorySlug(o.category) === categoryInfo.slug,
       );
       const canonicalPath = `/category/${encodeURIComponent(categoryInfo.slug)}`;
-      const catTitleFull = `${categoryInfo.label} – US Online Offers | ${brandName}`;
-      const title = catTitleFull.length <= 62 ? catTitleFull : `${categoryInfo.label} | ${brandName}`;
+      const title = buildCategoryMetaTitle(categoryInfo.label, brandName);
       const description = formatMetaDescription(
         categoryInfo.description,
         `Compare ${catOffers.length} verified ${categoryInfo.label.toLowerCase()} listings on ${brandName}.`,
@@ -496,8 +524,11 @@ ${
     <h1 class="text-4xl font-black text-brand-blue">${escapeHtml(categoryInfo.label)}</h1>
     <p class="text-slate-600 max-w-2xl">${escapeHtml(categoryInfo.description)}</p>
   </div>
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-    ${catOffers.map((offer) => renderOfferCardHtml(offer, getOfferPath(offer.id))).join('\n')}
+  <div class="space-y-4">
+    <h2 class="text-xl font-bold text-slate-900">Verified ${escapeHtml(categoryInfo.label)} Listings (${catOffers.length})</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      ${catOffers.map((offer) => renderOfferCardHtml(offer, getOfferPath(offer.id))).join('\n')}
+    </div>
   </div>
 </section>`;
 
@@ -516,9 +547,10 @@ ${
 
   // Route: ABOUT (/about)
   if (rawPathname === '/about') {
-    const title = `About & Editorial Verification Policy | ${brandName}`;
+    const title = buildStaticPageTitle('about', brandName);
     const description = formatMetaDescription(
       `Learn how ${brandName} manually verifies US reward offers, reviews partner terms, and cites official sources before publishing.`,
+      'Read our independent editorial review standards.',
     );
     const mainHtml = `<article class="max-w-4xl mx-auto px-4 py-12 space-y-8">
   <nav aria-label="Breadcrumb" class="text-xs font-semibold text-slate-500">
@@ -561,9 +593,10 @@ ${
 
   // Route: CONTACT (/contact)
   if (rawPathname === '/contact') {
-    const title = `Contact Editorial & Support Desk | ${brandName}`;
+    const title = buildStaticPageTitle('contact', brandName);
     const description = formatMetaDescription(
       `Contact ${brandName} to report expired offers, request listing corrections, or reach our US editorial verification desk.`,
+      'Fast response for consumer inquiries and link updates.',
     );
     const mainHtml = `<section class="max-w-4xl mx-auto px-4 py-12 space-y-8">
   <nav aria-label="Breadcrumb" class="text-xs font-semibold text-slate-500">
@@ -606,9 +639,10 @@ ${
   // Route: PRIVACY POLICY (/privacy-policy)
   if (rawPathname === '/privacy-policy') {
     const label = siteConfig.privacyPolicyLabel || 'Privacy Policy';
-    const title = `${label} | ${brandName}`;
+    const title = buildStaticPageTitle('privacy', brandName, label);
     const description = formatMetaDescription(
       `Read the ${brandName} Privacy Policy detailing HTTPS security, data practices, and third-party external partner links.`,
+      'Review how we protect US visitors browsing online offers.',
     );
     const mainHtml = `<article class="max-w-4xl mx-auto px-4 py-12 space-y-6">
   <nav aria-label="Breadcrumb" class="text-xs font-semibold text-slate-500">
@@ -640,9 +674,10 @@ ${
   // Route: TERMS OF SERVICE (/terms)
   if (rawPathname === '/terms') {
     const label = siteConfig.termsOfServiceLabel || 'Terms of Service';
-    const title = `${label} | ${brandName}`;
+    const title = buildStaticPageTitle('terms', brandName, label);
     const description = formatMetaDescription(
       `Review ${brandName} Terms of Service covering US 18+ eligibility disclosures, partner program disclaimers, and directory usage.`,
+      'Important rules for third-party promotional rewards.',
     );
     const mainHtml = `<article class="max-w-4xl mx-auto px-4 py-12 space-y-6">
   <nav aria-label="Breadcrumb" class="text-xs font-semibold text-slate-500">
@@ -673,9 +708,10 @@ ${
 
   // Route: DISCLOSURES (/disclosures)
   if (rawPathname === '/disclosures') {
-    const title = `Disclosures & Brand Disclaimers | ${brandName}`;
+    const title = buildStaticPageTitle('disclosures', brandName);
     const description = formatMetaDescription(
       `Read ${brandName} Offer Disclosure, Advertising Disclosure, and independent Brand Disclaimer notices for all US promotional listings.`,
+      'Transparent FTC-aligned promotional notices.',
     );
     const mainHtml = `<article class="max-w-4xl mx-auto px-4 py-12 space-y-6">
   <nav aria-label="Breadcrumb" class="text-xs font-semibold text-slate-500">
@@ -728,12 +764,34 @@ ${
     const activeOffer = findMatchingOffer(segment, activeOffers);
     if (activeOffer) {
       const canonicalPath = getOfferPath(activeOffer.id);
+      if (rawPathname !== canonicalPath) {
+        const search = requestUrl.search || '';
+        return {
+          status: 301,
+          redirectLocation: `${origin}${canonicalPath}${search}`,
+          kind: 'offer',
+          canonicalPathname: canonicalPath,
+          canonicalUrl: `${origin}${canonicalPath}`,
+          title: '',
+          description: '',
+          robots: 'noindex, follow',
+          ogType: 'article',
+          socialImage: '',
+          socialImageAlt: '',
+          jsonLd: {},
+          bodyHtml: '',
+          initialData: { siteConfig, offers: activeOffers, faqs, isDatabaseSeeded },
+        };
+      }
+
       const canonicalUrl = `${origin}${canonicalPath}`;
       const categorySlug = getCategorySlug(activeOffer.category);
       const categoryInfo = getCategoryBySlug(categorySlug);
       const categoryLabel = categoryInfo?.label || activeOffer.category;
       const title = buildOfferMetaTitle(activeOffer, brandName);
       const description = buildOfferMetaDescription(activeOffer);
+      const offerImageAbsolute = toPublicImageUrl(activeOffer.image, origin);
+      const offerAltText = buildOfferAltText(activeOffer);
       const sameCategory = activeOffers.filter(
         (o) => o.id !== activeOffer.id && getCategorySlug(o.category) === categorySlug,
       );
@@ -741,14 +799,17 @@ ${
         (o) => o.id !== activeOffer.id && getCategorySlug(o.category) !== categorySlug,
       );
       const related = [...sameCategory, ...otherOffers].slice(0, 3);
-      const steps = activeOffer.howItWorks
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const stepItems = buildOfferStepItems(activeOffer);
+      const offerFaqs = buildOfferFaqs(activeOffer, brandName);
+      const modifiedIso =
+        activeOffer.lastVerifiedAt && /^\d{4}-\d{2}-\d{2}/.test(activeOffer.lastVerifiedAt)
+          ? activeOffer.lastVerifiedAt.slice(0, 10)
+          : undefined;
 
       const extraGraph: Array<Record<string, unknown>> = [
         {
           '@type': 'BreadcrumbList',
+          '@id': `${canonicalUrl}#breadcrumb`,
           itemListElement: [
             { '@type': 'ListItem', position: 1, name: brandName, item: `${origin}/` },
             {
@@ -762,12 +823,29 @@ ${
         },
         {
           '@type': 'WebPage',
+          '@id': `${canonicalUrl}#webpage`,
           name: title,
           description,
           url: canonicalUrl,
+          isPartOf: { '@id': websiteId },
+          breadcrumb: { '@id': `${canonicalUrl}#breadcrumb` },
+          publisher: { '@id': orgId },
           inLanguage: 'en-US',
           keywords: buildSeoKeywords([activeOffer.name, activeOffer.brand, categoryLabel], brandName),
-          ...(activeOffer.lastVerifiedAt ? { dateModified: activeOffer.lastVerifiedAt } : {}),
+          ...(offerImageAbsolute
+            ? {
+                primaryImageOfPage: {
+                  '@type': 'ImageObject',
+                  url: offerImageAbsolute,
+                  caption: offerAltText,
+                },
+              }
+            : {}),
+          ...(modifiedIso ? { dateModified: modifiedIso } : {}),
+          reviewedBy: {
+            '@type': 'Organization',
+            name: siteConfig.editorialName || `${brandName} Editorial Team`,
+          },
           mainEntity: {
             '@type': 'Offer',
             name: activeOffer.name,
@@ -781,6 +859,7 @@ ${
               '@type': 'Country',
               name: 'US',
             },
+            ...(offerImageAbsolute ? { image: offerImageAbsolute } : {}),
             url: canonicalUrl,
             offeredBy: {
               '@type': 'Organization',
@@ -788,61 +867,115 @@ ${
             },
           },
         },
+        {
+          '@type': 'HowTo',
+          name: `How to Claim ${activeOffer.name} (${activeOffer.amount})`,
+          description: `Step-by-step guide to checking eligibility and participating in the ${activeOffer.name} promotional offer for US residents 18+.`,
+          inLanguage: 'en-US',
+          ...(offerImageAbsolute ? { image: offerImageAbsolute } : {}),
+          step: stepItems.map((step, idx) => ({
+            '@type': 'HowToStep',
+            position: idx + 1,
+            name: step.title,
+            text: step.description,
+            url: `${canonicalUrl}#step-${idx + 1}`,
+          })),
+        },
+        {
+          '@type': 'FAQPage',
+          mainEntity: offerFaqs.map((faq) => ({
+            '@type': 'Question',
+            name: faq.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: faq.answer,
+            },
+          })),
+        },
       ];
 
-      const mainHtml = `<article class="max-w-6xl mx-auto px-4 py-10 space-y-10">
-  <nav aria-label="Breadcrumb" class="text-xs font-semibold text-slate-500">
+      const mainHtml = `<article class="max-w-6xl mx-auto px-4 py-10 space-y-12">
+  <nav aria-label="Breadcrumb" class="text-xs font-medium text-slate-500">
     <a href="/" class="hover:text-brand-blue">Home</a> /
     <a href="/category/${encodeURIComponent(categorySlug)}" class="hover:text-brand-blue">${escapeHtml(categoryLabel)}</a> /
-    <span class="text-slate-800">${escapeHtml(activeOffer.name)}</span>
+    <span class="text-slate-900 font-semibold">${escapeHtml(activeOffer.name)}</span>
   </nav>
-  <div class="max-w-4xl mx-auto space-y-8">
-    ${
-      activeOffer.image
-        ? `<img src="${escapeHtml(activeOffer.image)}" alt="${escapeHtml(`${activeOffer.name} – ${activeOffer.brand} ${activeOffer.amount} verified US reward`)}" width="1200" height="675" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover rounded-3xl border border-slate-200" />`
-        : ''
-    }
-    <div class="bg-white rounded-3xl p-8 border border-slate-200 space-y-6">
-      <h1 class="text-3xl md:text-4xl font-black text-slate-900">${escapeHtml(activeOffer.name)}</h1>
-      <p class="text-slate-700 leading-relaxed">${escapeHtml(activeOffer.desc || activeOffer.details)}</p>
+  <section class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+    <div class="lg:col-span-6 space-y-5 flex flex-col justify-center">
+      <p class="text-xs font-medium text-slate-500">${escapeHtml(categoryLabel)} · By ${escapeHtml(activeOffer.brand)} · US Residents 18+</p>
+      <h1 class="text-3xl md:text-5xl font-extrabold text-slate-900 tracking-tight">${escapeHtml(activeOffer.name)}</h1>
+      <p class="text-base md:text-lg text-slate-600 leading-relaxed">${escapeHtml(activeOffer.desc || activeOffer.details)}</p>
+      <div class="flex flex-wrap items-center gap-6 pt-2 text-sm">
+        <div><span class="text-xs text-slate-500 block">Reward Value</span><strong class="text-2xl font-extrabold text-brand-red">${escapeHtml(activeOffer.amount)}</strong></div>
+        <div><span class="text-xs text-slate-500 block">Entry Fee</span><strong class="text-lg font-bold text-slate-900">$0 Free</strong></div>
+        ${activeOffer.lastVerifiedAt ? `<div><span class="text-xs text-slate-500 block">Last Verified</span><strong class="text-sm font-semibold text-slate-900">${escapeHtml(activeOffer.lastVerifiedAt)}</strong></div>` : ''}
+      </div>
+      <div class="pt-2">
+        <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="inline-flex items-center justify-center py-4 px-7 bg-brand-red text-white rounded-xl font-bold text-base">${escapeHtml(activeOffer.buttonText?.trim() || `Claim ${activeOffer.amount} Offer`)}</a>
+      </div>
+    </div>
+    <div class="lg:col-span-6">
       ${
-        activeOffer.details && activeOffer.details.trim() !== (activeOffer.desc || '').trim()
-          ? `<section class="space-y-2">
-        <h2 class="text-lg font-bold text-brand-blue">Offer Details</h2>
-        <p class="text-sm text-slate-600 leading-relaxed">${escapeHtml(activeOffer.details)}</p>
-      </section>`
+        activeOffer.image
+          ? `<img src="${escapeHtml(activeOffer.image)}" alt="${escapeHtml(offerAltText)}" width="1200" height="675" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" class="w-full h-full aspect-[16/9] object-cover rounded-2xl border border-slate-200" />`
           : ''
       }
-      <section class="space-y-2">
-        <h2 class="text-lg font-bold text-brand-blue">Eligibility Requirements</h2>
-        <p class="text-sm text-slate-600">${escapeHtml(activeOffer.eligibility || 'Open to legal US residents aged 18+.')}</p>
-      </section>
-      <section class="space-y-2">
-        <h2 class="text-lg font-bold text-brand-blue">How It Works</h2>
-        <ol class="list-decimal pl-5 space-y-1.5 text-sm text-slate-600">
-          ${(steps.length > 0 ? steps : ['Visit the official promotion portal.', 'Complete verification requirements.', 'Receive confirmation details.'])
-            .map((step) => `<li>${escapeHtml(step)}</li>`)
-            .join('\n          ')}
-        </ol>
-      </section>
-      <div class="bg-slate-50 rounded-2xl p-5 border border-slate-200 space-y-2 text-sm">
-        <div><strong>Reward Value:</strong> ${escapeHtml(activeOffer.amount)}</div>
-        <div><strong>Category:</strong> <a href="/category/${encodeURIComponent(categorySlug)}" class="text-brand-blue underline">${escapeHtml(categoryLabel)}</a></div>
-        <div><strong>Brand:</strong> ${escapeHtml(activeOffer.brand)}</div>
-        <div><strong>Verified Source:</strong> ${escapeHtml(activeOffer.verifiedSource || 'Partner Promotion Portal')}</div>
-        ${activeOffer.lastVerifiedAt ? `<div><strong>Last Verified:</strong> ${escapeHtml(activeOffer.lastVerifiedAt)}</div>` : ''}
-        ${activeOffer.terms ? `<div><strong>Terms:</strong> ${escapeHtml(activeOffer.terms)}</div>` : ''}
-      </div>
-      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-end gap-3 text-xs text-slate-500">
-        <a href="/contact" class="font-bold text-brand-blue hover:underline">Report an Issue / Abuse</a>
-      </div>
-      <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center w-full py-4 px-6 bg-brand-red text-white rounded-2xl font-black text-base">${escapeHtml(activeOffer.buttonText?.trim() || `CLAIM ${activeOffer.amount} REWARD NOW`)}</a>
     </div>
-  </div>
+  </section>
+  <section id="overview" class="space-y-4">
+    <h2 class="text-2xl font-bold text-slate-900">About the ${escapeHtml(activeOffer.name)} Offer</h2>
+    <p class="text-slate-700 leading-relaxed">${escapeHtml(activeOffer.details || activeOffer.desc)}</p>
+  </section>
+  <section id="how-it-works" class="space-y-4">
+    <h2 class="text-2xl font-bold text-slate-900">How to Claim ${escapeHtml(activeOffer.name)}</h2>
+    <ol class="space-y-4">
+      ${stepItems
+        .map(
+          (step, idx) => `<li id="step-${idx + 1}" class="bg-white border border-slate-200 rounded-xl p-5">
+        <h3 class="text-base font-bold text-slate-900">${escapeHtml(step.number)}. ${escapeHtml(step.title)}</h3>
+        <p class="text-sm text-slate-600 mt-1">${escapeHtml(step.description)}</p>
+      </li>`,
+        )
+        .join('\n      ')}
+    </ol>
+  </section>
+  <section id="eligibility" class="space-y-3">
+    <h2 class="text-2xl font-bold text-slate-900">Eligibility Requirements &amp; Terms</h2>
+    <p class="text-slate-700 text-sm leading-relaxed">${escapeHtml(activeOffer.eligibility || 'Open to legal residents of the United States aged 18 or older.')}</p>
+    ${activeOffer.terms ? `<p class="text-slate-600 text-sm leading-relaxed"><strong>Official Terms Summary:</strong> ${escapeHtml(activeOffer.terms)}</p>` : ''}
+  </section>
+  <section id="offer-facts" class="space-y-3">
+    <h2 class="text-2xl font-bold text-slate-900">${escapeHtml(activeOffer.brand)} ${escapeHtml(activeOffer.amount)} Program Summary</h2>
+    <table class="w-full bg-white border border-slate-200 rounded-xl text-sm">
+      <tbody>
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Offer Name</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.name)}</td></tr>
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Brand</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.brand)}</td></tr>
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Reward Value</th><td class="p-3 text-slate-900 font-bold">${escapeHtml(activeOffer.amount)}</td></tr>
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Category</th><td class="p-3"><a href="/category/${encodeURIComponent(categorySlug)}" class="text-brand-blue underline">${escapeHtml(categoryLabel)}</a></td></tr>
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Eligible Region</th><td class="p-3 text-slate-900">United States (18+)</td></tr>
+        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">Verified Source</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.verifiedSource || 'Partner Promotion Portal')}</td></tr>
+        ${activeOffer.lastVerifiedAt ? `<tr><th class="text-left p-3 font-semibold text-slate-600">Last Verified</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.lastVerifiedAt)}</td></tr>` : ''}
+      </tbody>
+    </table>
+  </section>
+  <section id="faq" class="space-y-4">
+    <h2 class="text-2xl font-bold text-slate-900">Frequently Asked Questions About ${escapeHtml(activeOffer.name)}</h2>
+    ${offerFaqs
+      .map(
+        (faq) => `<details class="bg-white border border-slate-200 rounded-xl p-5">
+      <summary class="font-semibold text-slate-900"><h3 class="inline text-base font-semibold">${escapeHtml(faq.question)}</h3></summary>
+      <p class="text-sm text-slate-600 mt-3 leading-relaxed">${escapeHtml(faq.answer)}</p>
+    </details>`,
+      )
+      .join('\n    ')}
+  </section>
+  <section class="text-xs text-slate-500 space-y-2 border-t border-slate-200 pt-6">
+    <p>Reviewed by ${escapeHtml(siteConfig.editorialName || `${brandName} Editorial Team`)}. <a href="/about" class="text-brand-blue underline">Editorial Policy</a> · <a href="/disclosures" class="text-brand-blue underline">Offer &amp; Advertising Disclosures</a> · <a href="/contact" class="text-brand-blue underline">Report an Issue</a></p>
+  </section>
   ${
     related.length > 0
-      ? `<section class="space-y-6 pt-4">
-    <h2 class="text-2xl font-black text-brand-blue">Related Verified Offers</h2>
+      ? `<section id="related-offers" class="space-y-6 pt-4">
+    <h2 class="text-2xl font-bold text-slate-900">More Verified ${escapeHtml(categoryLabel)} &amp; US Offers</h2>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
       ${related.map((item) => renderOfferCardHtml(item, getOfferPath(item.id))).join('\n')}
     </div>
@@ -857,8 +990,12 @@ ${
         canonicalPathname: canonicalPath,
         title,
         description,
+        keywords: buildSeoKeywords([activeOffer.name, activeOffer.brand, categoryLabel], brandName),
         ogType: 'article',
-        socialImage: toPublicImageUrl(activeOffer.image, origin),
+        socialImage: offerImageAbsolute,
+        socialImageAlt: offerAltText,
+        preloadImage: offerImageAbsolute || undefined,
+        modifiedTime: modifiedIso,
         extraGraph,
         mainHtml,
       });
@@ -967,7 +1104,9 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
   const safeRobots = escapeHtml(seo.robots);
   const safeOgType = escapeHtml(seo.ogType);
   const safeSocialImage = escapeHtml(seo.socialImage);
+  const safeSocialImageAlt = escapeHtml(seo.socialImageAlt || `${rawSiteName} verified US online offers`);
   const configuredFavicon = seo.initialData.siteConfig.faviconUrl.trim();
+  const isIndexable = !seo.robots.toLowerCase().startsWith('noindex');
 
   html = replaceOrInsertHeadTag(html, /<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
   html = replaceOrInsertHeadTag(
@@ -990,11 +1129,32 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
     /<meta\s+name="googlebot"[\s\S]*?>/i,
     `<meta name="googlebot" content="${safeRobots}" />`,
   );
+  if (seo.googleSiteVerification) {
+    html = replaceOrInsertHeadTag(
+      html,
+      /<meta\s+name="google-site-verification"[\s\S]*?>/i,
+      `<meta name="google-site-verification" content="${escapeHtml(seo.googleSiteVerification)}" />`,
+    );
+  }
   html = replaceOrInsertHeadTag(
     html,
     /<link\s+rel="canonical"[\s\S]*?>/i,
     `<link rel="canonical" href="${safeCanonical}" />`,
   );
+  html = removeHeadTag(html, /<link\s+rel="alternate"\s+hreflang="[^"]*"[\s\S]*?>\s*/gi);
+  if (isIndexable) {
+    html = html.replace(
+      /(<link\s+rel="canonical"[\s\S]*?>)/i,
+      `$1\n  <link rel="alternate" hreflang="en-us" href="${safeCanonical}" />\n  <link rel="alternate" hreflang="x-default" href="${safeCanonical}" />`,
+    );
+  }
+  html = removeHeadTag(html, /<link\s+rel="preload"\s+as="image"\s+data-seo-lcp="true"[\s\S]*?>\s*/gi);
+  if (seo.preloadImage) {
+    html = html.replace(
+      /(<link\s+rel="canonical"[\s\S]*?>)/i,
+      `$1\n  <link rel="preload" as="image" data-seo-lcp="true" href="${escapeHtml(seo.preloadImage)}" fetchpriority="high" />`,
+    );
+  }
   if (configuredFavicon) {
     const lowerIcon = configuredFavicon.toLowerCase();
     let iconTypeAttr = '';
@@ -1052,6 +1212,15 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
     /<meta\s+property="og:url"[\s\S]*?>/i,
     `<meta property="og:url" content="${safeCanonical}" />`,
   );
+  if (seo.modifiedTime) {
+    html = replaceOrInsertHeadTag(
+      html,
+      /<meta\s+property="article:modified_time"[\s\S]*?>/i,
+      `<meta property="article:modified_time" content="${escapeHtml(seo.modifiedTime)}" />`,
+    );
+  } else {
+    html = removeHeadTag(html, /<meta\s+property="article:modified_time"[\s\S]*?>\s*/gi);
+  }
   if (safeSocialImage) {
     html = replaceOrInsertHeadTag(
       html,
@@ -1060,12 +1229,22 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
     );
     html = replaceOrInsertHeadTag(
       html,
+      /<meta\s+property="og:image:alt"[\s\S]*?>/i,
+      `<meta property="og:image:alt" content="${safeSocialImageAlt}" />`,
+    );
+    html = replaceOrInsertHeadTag(
+      html,
       /<meta\s+name="twitter:image"[\s\S]*?>/i,
       `<meta name="twitter:image" content="${safeSocialImage}" />`,
     );
+    html = replaceOrInsertHeadTag(
+      html,
+      /<meta\s+name="twitter:image:alt"[\s\S]*?>/i,
+      `<meta name="twitter:image:alt" content="${safeSocialImageAlt}" />`,
+    );
   } else {
-    html = removeHeadTag(html, /<meta\s+property="og:image"[\s\S]*?>/i);
-    html = removeHeadTag(html, /<meta\s+name="twitter:image"[\s\S]*?>/i);
+    html = removeHeadTag(html, /<meta\s+property="og:image(?::alt)?"[\s\S]*?>/i);
+    html = removeHeadTag(html, /<meta\s+name="twitter:image(?::alt)?"[\s\S]*?>/i);
   }
   html = replaceOrInsertHeadTag(
     html,
