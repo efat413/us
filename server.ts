@@ -8,7 +8,6 @@ import {
   NOINDEX_HEADER_VALUE,
   PreviewIsolationError,
   authenticatePreviewAdmin,
-  createRemoteCloudflareD1Adapter,
   handleApiRequest,
   handleSeoRequest,
   isPreviewAppEnv,
@@ -277,6 +276,83 @@ function createLocalSqliteD1Adapter(filename: string): D1DatabaseLike {
   };
 }
 
+function createRemoteCloudflareD1Adapter(
+  accountId: string,
+  apiToken: string,
+  databaseId: string,
+): D1DatabaseLike {
+  const cleanAccountId = sanitizeHeaderValue(accountId).replace(/\s+/g, '');
+  const cleanDatabaseId = sanitizeHeaderValue(databaseId).replace(/\s+/g, '');
+  const cleanApiToken = sanitizeSecretToken(apiToken);
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cleanAccountId)}/d1/database/${encodeURIComponent(cleanDatabaseId)}/query`;
+
+  const executeSql = async <T = Record<string, unknown>>(
+    sql: string,
+    params: unknown[],
+  ): Promise<D1Result<T>> => {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cleanApiToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ sql, params }),
+    });
+
+    const payload = (await response.json()) as {
+      success?: boolean;
+      errors?: Array<{ message?: string }>;
+      result?: Array<D1Result<T>>;
+    };
+
+    if (!response.ok || !payload.success || !payload.result?.[0]) {
+      const msg = payload.errors?.[0]?.message || `Cloudflare D1 API error (${response.status})`;
+      throw new Error(msg);
+    }
+    return payload.result[0];
+  };
+
+  interface RemoteStmt extends D1PreparedStatement {
+    _sql: string;
+    _params: unknown[];
+  }
+
+  const makeStatement = (sql: string, params: unknown[] = []): RemoteStmt => ({
+    _sql: sql,
+    _params: params,
+    bind(...values: unknown[]) {
+      return makeStatement(sql, values);
+    },
+    async first<T = Record<string, unknown>>(colName?: string): Promise<T | null> {
+      const res = await executeSql<T>(sql, params);
+      const row = res.results?.[0] as Record<string, unknown> | undefined;
+      if (!row) return null;
+      if (colName) return (row[colName] as T) ?? null;
+      return row as T;
+    },
+    async all<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+      return executeSql<T>(sql, params);
+    },
+    async run(): Promise<D1Result> {
+      return executeSql(sql, params);
+    },
+  });
+
+  return {
+    prepare(query: string) {
+      return makeStatement(query);
+    },
+    async batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
+      const results: D1Result<T>[] = [];
+      for (const stmt of statements) {
+        const remote = stmt as RemoteStmt;
+        results.push(await executeSql<T>(remote._sql, remote._params));
+      }
+      return results;
+    },
+  };
+}
+
 function createD1Databases(): {
   db: D1DatabaseLike;
   previewDb?: D1DatabaseLike;
@@ -289,13 +365,11 @@ function createD1Databases(): {
 
   if (accountId && apiToken && databaseId) {
     const db = createRemoteCloudflareD1Adapter(accountId, apiToken, databaseId);
-    const isPreviewEnv = process.env.APP_ENV?.trim().toLowerCase() === 'preview';
+    // Fail-closed: only bind PREVIEW_DB when explicitly set and distinct from Prod DB ID
     const previewDb =
       previewDatabaseId && previewDatabaseId !== databaseId
         ? createRemoteCloudflareD1Adapter(accountId, apiToken, previewDatabaseId)
-        : isPreviewEnv
-          ? undefined
-          : db;
+        : undefined;
     return {
       db,
       previewDb,

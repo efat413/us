@@ -47,8 +47,6 @@ interface CmsContextValue {
   needsAdminSetup: boolean;
   ownerEmailHint: string;
   databaseMode: 'cloudflare-d1' | 'local-sqlite';
-  databaseConfigured: boolean;
-  previewIsolated: boolean;
   loadingData: boolean;
   hasLoadedContent: boolean;
   contentError: string | null;
@@ -59,13 +57,6 @@ interface CmsContextValue {
   reviews: ReviewItem[];
   faqs: FaqItem[];
   refreshAll: () => Promise<void>;
-  checkDatabaseHealth: () => Promise<{
-    ok: boolean;
-    database: string;
-    databaseConfigured: boolean;
-    previewIsolated: boolean;
-    error?: string;
-  }>;
   signInWithEmail: (email: string, password: string) => Promise<boolean>;
   registerWithEmail: (email: string, password: string, displayName: string) => Promise<void>;
   setupOwnerAccount: (email: string, password: string, displayName: string) => Promise<boolean>;
@@ -270,8 +261,6 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
   const [ownerEmailHint, setOwnerEmailHint] = useState('adnan76541ashik@gmail.com');
   const [databaseMode, setDatabaseMode] = useState<'cloudflare-d1' | 'local-sqlite'>('cloudflare-d1');
-  const [databaseConfigured, setDatabaseConfigured] = useState(true);
-  const [previewIsolated, setPreviewIsolated] = useState(false);
   const [loadingData, setLoadingData] = useState(!initialPayload);
   const [hasLoadedContent, setHasLoadedContent] = useState(Boolean(initialPayload));
   const [contentError, setContentError] = useState<string | null>(null);
@@ -304,57 +293,35 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     setSessionExpiredMessage('Your session expired or the server restarted. Please sign in again.');
   }, []);
 
-  const loadSiteContent = useCallback(
-    async (tokenOverride?: string | null, options?: { silentError?: boolean }) => {
-      if (!options?.silentError) {
-        setContentError(null);
-      }
-      try {
-        const isPreviewRoute =
-          typeof window !== 'undefined' &&
-          (window.location.pathname === '/preview' ||
-            window.location.pathname.startsWith('/preview/') ||
-            Boolean(initialPayload?.previewMode));
-        const previewQuery = isPreviewRoute ? '&preview=1' : '';
-        const data = await apiRequest<{
-          siteConfig: SiteConfig;
-          offers: OfferItem[];
-          winners: WinnerItem[];
-          reviews: ReviewItem[];
-          faqs: FaqItem[];
-          isDatabaseSeeded: boolean;
-          databaseConfigured?: boolean;
-          previewIsolated?: boolean;
-        }>(`/api/content?_t=${Date.now()}${previewQuery}`, { method: 'GET' }, tokenOverride);
+  const loadSiteContent = useCallback(async (tokenOverride?: string | null) => {
+    setContentError(null);
+    try {
+      const data = await apiRequest<{
+        siteConfig: SiteConfig;
+        offers: OfferItem[];
+        winners: WinnerItem[];
+        reviews: ReviewItem[];
+        faqs: FaqItem[];
+        isDatabaseSeeded: boolean;
+      }>(`/api/content?_t=${Date.now()}`, { method: 'GET' }, tokenOverride);
 
-        if (data.siteConfig) {
-          setSiteConfig(sanitizeSiteConfig(data.siteConfig));
-        }
-        setOffers(Array.isArray(data.offers) ? data.offers : []);
-        setWinners(Array.isArray(data.winners) ? data.winners : []);
-        setReviews(Array.isArray(data.reviews) ? data.reviews : []);
-        setFaqs(Array.isArray(data.faqs) ? data.faqs : []);
-        setIsDatabaseSeeded(Boolean(data.isDatabaseSeeded));
-        if (typeof data.databaseConfigured === 'boolean') {
-          setDatabaseConfigured(data.databaseConfigured);
-        }
-        if (typeof data.previewIsolated === 'boolean') {
-          setPreviewIsolated(data.previewIsolated);
-        }
-        setContentError(null);
-        setHasLoadedContent(true);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to load site content from database.';
-        console.error('Failed to load site content:', err);
-        if (!options?.silentError) {
-          setContentError(message);
-        }
-      } finally {
-        setLoadingData(false);
+      if (data.siteConfig) {
+        setSiteConfig(sanitizeSiteConfig(data.siteConfig));
       }
-    },
-    [initialPayload?.previewMode],
-  );
+      setOffers(Array.isArray(data.offers) ? data.offers : []);
+      setWinners(Array.isArray(data.winners) ? data.winners : []);
+      setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+      setFaqs(Array.isArray(data.faqs) ? data.faqs : []);
+      setIsDatabaseSeeded(Boolean(data.isDatabaseSeeded));
+      setHasLoadedContent(true);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to load site content from database.';
+      console.error('Failed to load site content:', err);
+      setContentError(message);
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -366,8 +333,6 @@ export function CmsProvider({ children }: { children: ReactNode }) {
             needsAdminSetup: boolean;
             ownerEmailHint?: string;
             databaseMode?: 'cloudflare-d1' | 'local-sqlite';
-            databaseConfigured?: boolean;
-            previewIsolated?: boolean;
           }>(`/api/auth/me?_t=${Date.now()}`, { method: 'GET' }, null);
           if (!active) return;
           setUser(authInfo.user ?? null);
@@ -378,12 +343,6 @@ export function CmsProvider({ children }: { children: ReactNode }) {
           if (authInfo.databaseMode) {
             setDatabaseMode(authInfo.databaseMode);
           }
-          if (typeof authInfo.databaseConfigured === 'boolean') {
-            setDatabaseConfigured(authInfo.databaseConfigured);
-          }
-          if (typeof authInfo.previewIsolated === 'boolean') {
-            setPreviewIsolated(authInfo.previewIsolated);
-          }
         } catch (err) {
           console.error('Failed to check auth state:', err);
         } finally {
@@ -392,10 +351,11 @@ export function CmsProvider({ children }: { children: ReactNode }) {
           }
         }
       };
-      await Promise.all([
-        checkAuth(),
-        loadSiteContent(null, { silentError: Boolean(initialPayload) }),
-      ]);
+      if (initialPayload) {
+        await checkAuth();
+      } else {
+        await Promise.all([checkAuth(), loadSiteContent(null)]);
+      }
     };
     void init();
     return () => {
@@ -406,49 +366,6 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   const refreshAll = useCallback(async () => {
     await loadSiteContent(authToken);
   }, [authToken, loadSiteContent]);
-
-  const checkDatabaseHealth = useCallback(async () => {
-    try {
-      const response = await fetch(`/api/health?_t=${Date.now()}`, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: buildSafeRequestHeaders(undefined, false, authToken),
-      });
-      const payload = (await response.json().catch(() => ({}))) as {
-        ok?: boolean;
-        database?: string;
-        databaseConfigured?: boolean;
-        previewIsolated?: boolean;
-        error?: string;
-      };
-      if (payload.database === 'cloudflare-d1' || payload.database === 'local-sqlite') {
-        setDatabaseMode(payload.database);
-      }
-      if (typeof payload.databaseConfigured === 'boolean') {
-        setDatabaseConfigured(payload.databaseConfigured);
-      }
-      if (typeof payload.previewIsolated === 'boolean') {
-        setPreviewIsolated(payload.previewIsolated);
-      }
-      return {
-        ok: Boolean(response.ok && payload.ok),
-        database: payload.database || databaseMode,
-        databaseConfigured:
-          typeof payload.databaseConfigured === 'boolean' ? payload.databaseConfigured : databaseConfigured,
-        previewIsolated:
-          typeof payload.previewIsolated === 'boolean' ? payload.previewIsolated : previewIsolated,
-        error: payload.error || (!response.ok ? `Health check failed (${response.status})` : undefined),
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        database: databaseMode,
-        databaseConfigured,
-        previewIsolated,
-        error: err instanceof Error ? err.message : 'Database connectivity check failed.',
-      };
-    }
-  }, [authToken, databaseConfigured, databaseMode, previewIsolated]);
 
   const signInWithEmail = useCallback(
     async (email: string, password: string): Promise<boolean> => {
@@ -578,9 +495,8 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     );
     setSiteConfig(res.siteConfig);
     setIsDatabaseSeeded(true);
-    await loadSiteContent(authToken);
     return res.siteConfig;
-  }, [authToken, handleUnauthorized, loadSiteContent]);
+  }, [authToken, handleUnauthorized]);
 
   const upsertOffer = useCallback(
     async (offer: OfferItem): Promise<OfferItem> => {
@@ -908,8 +824,6 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       needsAdminSetup,
       ownerEmailHint,
       databaseMode,
-      databaseConfigured,
-      previewIsolated,
       loadingData,
       hasLoadedContent,
       contentError,
@@ -920,7 +834,6 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       reviews,
       faqs,
       refreshAll,
-      checkDatabaseHealth,
       signInWithEmail,
       registerWithEmail,
       setupOwnerAccount,
@@ -954,8 +867,6 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       needsAdminSetup,
       ownerEmailHint,
       databaseMode,
-      databaseConfigured,
-      previewIsolated,
       loadingData,
       hasLoadedContent,
       contentError,
@@ -966,7 +877,6 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       reviews,
       faqs,
       refreshAll,
-      checkDatabaseHealth,
       signInWithEmail,
       registerWithEmail,
       setupOwnerAccount,
