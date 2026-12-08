@@ -16,13 +16,3 @@ binding = "DB"
 database_name = "rewardradarus"
 database_id = "36817c80-b1ee-4bb7-8216-a8ddeecb601f"
 migrations_dir = "migrations"
-
-[[r2_buckets]]
-binding = "MEDIA_BUCKET"
-bucket_name = "rewardradarus-media"
-preview_bucket_name = "rewardradarus-media-preview"
-
-[[r2_buckets]]
-binding = "PREVIEW_MEDIA_BUCKET"
-bucket_name = "rewardradarus-media-preview"
-preview_bucket_name = "rewardradarus-media-preview"

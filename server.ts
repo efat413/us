@@ -16,8 +16,6 @@ import {
   type D1PreparedStatement,
   type D1Result,
   type EnvBindings,
-  type R2BucketLike,
-  type R2ObjectLike,
 } from './shared/backend/d1Handler.ts';
 import { injectSeoIntoTemplate, resolveSeoPage } from './shared/backend/seoRenderer.ts';
 
@@ -124,77 +122,6 @@ function createLocalSqliteD1Adapter(filename: string): D1DatabaseLike {
         sqlite.exec('ROLLBACK');
         throw err;
       }
-    },
-  };
-}
-
-function createLocalR2BucketAdapter(subdir: 'r2-prod' | 'r2-preview'): R2BucketLike {
-  const baseDir = path.resolve(process.cwd(), '.data', subdir);
-  fs.mkdirSync(baseDir, { recursive: true });
-
-  const resolveSafePaths = (rawKey: string) => {
-    const safeKey = rawKey.replace(/[^a-zA-Z0-9._/-]/g, '');
-    if (!safeKey || safeKey.includes('..') || safeKey.startsWith('/')) {
-      throw new Error('Invalid R2 object key');
-    }
-    const dataPath = path.resolve(baseDir, safeKey);
-    const metaPath = path.resolve(baseDir, `${safeKey}.meta.json`);
-    if (
-      !dataPath.startsWith(baseDir + path.sep) ||
-      !metaPath.startsWith(baseDir + path.sep)
-    ) {
-      throw new Error('Path traversal blocked');
-    }
-    return { dataPath, metaPath };
-  };
-
-  return {
-    async get(key: string): Promise<R2ObjectLike | null> {
-      const { dataPath, metaPath } = resolveSafePaths(key);
-      if (!fs.existsSync(dataPath)) return null;
-      const buf = fs.readFileSync(dataPath);
-      let contentType = 'application/octet-stream';
-      if (fs.existsSync(metaPath)) {
-        try {
-          const parsed = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as {
-            contentType?: string;
-          };
-          if (parsed.contentType) contentType = parsed.contentType;
-        } catch {
-          // Ignore malformed metadata sidecar
-        }
-      }
-      return {
-        httpMetadata: { contentType },
-        async arrayBuffer() {
-          return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-        },
-      };
-    },
-    async put(
-      key: string,
-      value: ArrayBuffer | Uint8Array | string,
-      options?: { httpMetadata?: { contentType?: string } },
-    ): Promise<void> {
-      const { dataPath, metaPath } = resolveSafePaths(key);
-      fs.mkdirSync(path.dirname(dataPath), { recursive: true });
-      const bytes =
-        typeof value === 'string'
-          ? Buffer.from(value, 'utf-8')
-          : value instanceof Uint8Array
-            ? Buffer.from(value)
-            : Buffer.from(new Uint8Array(value));
-      fs.writeFileSync(dataPath, bytes);
-      fs.writeFileSync(
-        metaPath,
-        JSON.stringify({ contentType: options?.httpMetadata?.contentType || 'application/octet-stream' }),
-        'utf-8',
-      );
-    },
-    async delete(key: string): Promise<void> {
-      const { dataPath, metaPath } = resolveSafePaths(key);
-      if (fs.existsSync(dataPath)) fs.unlinkSync(dataPath);
-      if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
     },
   };
 }
@@ -310,15 +237,11 @@ async function startServer() {
   const app = express();
   const port = Number(process.env.PORT || 3000);
   const { db, previewDb, mode: dbMode } = createD1Databases();
-  const prodMediaBucket = createLocalR2BucketAdapter('r2-prod');
-  const previewMediaBucket = createLocalR2BucketAdapter('r2-preview');
 
   const envBindings: EnvBindings = {
     APP_ENV: process.env.APP_ENV,
     DB: db,
     PREVIEW_DB: previewDb,
-    MEDIA_BUCKET: prodMediaBucket,
-    PREVIEW_MEDIA_BUCKET: previewMediaBucket,
     DB_MODE: dbMode,
     CLOUDFLARE_D1_DATABASE_ID: process.env.CLOUDFLARE_D1_DATABASE_ID,
     CLOUDFLARE_PREVIEW_D1_DATABASE_ID: process.env.CLOUDFLARE_PREVIEW_D1_DATABASE_ID,
