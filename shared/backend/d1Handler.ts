@@ -160,7 +160,18 @@ function sanitizeHeadersRecord(
   return out;
 }
 
-function createRemoteCloudflareD1Adapter(
+function toD1RestParams(values: unknown[]): Array<string | number | null> {
+  return values.map((v) => {
+    if (v === undefined || v === null) return null;
+    if (typeof v === 'string') return v;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    if (typeof v === 'boolean') return v ? 1 : 0;
+    if (typeof v === 'bigint') return Number.isSafeInteger(Number(v)) ? Number(v) : String(v);
+    return String(v);
+  });
+}
+
+export function createRemoteCloudflareD1Adapter(
   accountId: string,
   apiToken: string,
   databaseId: string,
@@ -180,20 +191,33 @@ function createRemoteCloudflareD1Adapter(
         Authorization: `Bearer ${cleanApiToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ sql, params }),
+      body: JSON.stringify({ sql, params: toD1RestParams(params) }),
     });
 
-    const payload = (await response.json()) as {
+    const rawText = await response.text();
+    let payload: {
       success?: boolean;
       errors?: Array<{ message?: string }>;
       result?: Array<D1Result<T>>;
-    };
+    } | null = null;
+    try {
+      payload = JSON.parse(rawText) as {
+        success?: boolean;
+        errors?: Array<{ message?: string }>;
+        result?: Array<D1Result<T>>;
+      };
+    } catch {
+      throw new Error(
+        `Cloudflare D1 API returned non-JSON response (HTTP ${response.status}): ${rawText.slice(0, 180)}`,
+      );
+    }
 
-    if (!response.ok || !payload.success || !payload.result?.[0]) {
-      const msg = payload.errors?.[0]?.message || `Cloudflare D1 API error (${response.status})`;
+    const firstResult = payload?.result?.[0];
+    if (!response.ok || !payload?.success || !firstResult || firstResult.success === false) {
+      const msg = payload?.errors?.[0]?.message || `Cloudflare D1 API error (${response.status})`;
       throw new Error(msg);
     }
-    return payload.result[0];
+    return firstResult;
   };
 
   interface RemoteStmt extends D1PreparedStatement {
@@ -278,6 +302,12 @@ function withResolvedDatabase(rawEnv?: EnvBindings): EnvBindings {
     resolvedMode = 'cloudflare-d1';
   }
 
+  // Single-D1 mode: when not running in an isolated APP_ENV=preview deployment and no separate
+  // PREVIEW_DB is configured, use the primary DB so admin edits sync directly with Cloudflare D1.
+  if (!resolvedPreviewDb && resolvedDb && !isPreviewAppEnv(env)) {
+    resolvedPreviewDb = resolvedDb;
+  }
+
   return {
     ...env,
     DB: resolvedDb,
@@ -294,19 +324,21 @@ export function getPreviewDbOrThrow(rawEnv?: EnvBindings): D1DatabaseLike {
       503,
     );
   }
-  if (env.DB && env.PREVIEW_DB === env.DB) {
-    throw new PreviewIsolationError(
-      'Preview database binding "PREVIEW_DB" must be isolated from Production "DB".',
-      500,
-    );
-  }
-  const prodId = env.CLOUDFLARE_D1_DATABASE_ID?.trim();
-  const prevId = env.CLOUDFLARE_PREVIEW_D1_DATABASE_ID?.trim();
-  if (prodId && (!prevId || prevId === prodId)) {
-    throw new PreviewIsolationError(
-      'CLOUDFLARE_PREVIEW_D1_DATABASE_ID must be configured and distinct from CLOUDFLARE_D1_DATABASE_ID.',
-      503,
-    );
+  if (isPreviewAppEnv(env)) {
+    if (env.DB && env.PREVIEW_DB === env.DB) {
+      throw new PreviewIsolationError(
+        'Preview database binding "PREVIEW_DB" must be isolated from Production "DB".',
+        500,
+      );
+    }
+    const prodId = env.CLOUDFLARE_D1_DATABASE_ID?.trim();
+    const prevId = env.CLOUDFLARE_PREVIEW_D1_DATABASE_ID?.trim();
+    if (prodId && (!prevId || prevId === prodId)) {
+      throw new PreviewIsolationError(
+        'CLOUDFLARE_PREVIEW_D1_DATABASE_ID must be configured and distinct from CLOUDFLARE_D1_DATABASE_ID.',
+        503,
+      );
+    }
   }
   return env.PREVIEW_DB;
 }
@@ -1207,6 +1239,41 @@ async function runEnsureInitialized(db: D1DatabaseLike, skipDefaultSeed = false)
     return;
   }
 
+  const expectedTables = [
+    'users',
+    'site_config',
+    'offers',
+    'winners',
+    'reviews',
+    'faqs',
+    'password_resets',
+    'media_assets',
+    'app_secrets',
+  ];
+
+  const [existingTablesRes, existingOfferColsRes] = await Promise.all([
+    db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>(),
+    db.prepare('PRAGMA table_info(offers)').all<{ name: string }>(),
+  ]);
+
+  const existingTableNames = new Set((existingTablesRes.results ?? []).map((t) => t.name));
+  const hasAllTables = expectedTables.every((t) => existingTableNames.has(t));
+  const offerColumnNamesPrecheck = new Set((existingOfferColsRes.results ?? []).map((col) => col.name));
+
+  if (
+    hasAllTables &&
+    offerColumnNamesPrecheck.has('replacement_slug') &&
+    offerColumnNamesPrecheck.has('workflow_status') &&
+    offerColumnNamesPrecheck.has('seo_title') &&
+    offerColumnNamesPrecheck.has('details')
+  ) {
+    if (!skipDefaultSeed) {
+      await seedDefaultRowsIfEmpty(db);
+    }
+    initializedDbs.add(db);
+    return;
+  }
+
   const ddlStatements = [
     `CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -1462,6 +1529,10 @@ async function ensurePreviewBootstrappedFromProd(
   previewDb: D1DatabaseLike,
   prodDb: D1DatabaseLike | undefined,
 ): Promise<void> {
+  if (!prodDb || previewDb === prodDb) {
+    bootstrappedPreviewDbs.add(previewDb);
+    return;
+  }
   if (bootstrappedPreviewDbs.has(previewDb)) {
     return;
   }
@@ -1691,8 +1762,11 @@ async function ensurePreviewInitialized(rawEnv: EnvBindings): Promise<{
   const env = withResolvedDatabase(rawEnv);
   const previewDb = getPreviewDbOrThrow(env);
   const previewBucket = getPreviewMediaBucketOrNullOrThrow(env);
-  await ensureInitialized(previewDb, { skipDefaultSeed: true });
-  await ensurePreviewBootstrappedFromProd(previewDb, env.DB);
+  const isIsolatedPreview = Boolean(env.DB && previewDb !== env.DB);
+  await ensureInitialized(previewDb, { skipDefaultSeed: isIsolatedPreview });
+  if (isIsolatedPreview) {
+    await ensurePreviewBootstrappedFromProd(previewDb, env.DB);
+  }
   return { env, previewDb, previewBucket };
 }
 
@@ -2332,6 +2406,10 @@ async function promotePreviewMediaUrlToProd(
     return mediaUrl;
   }
 
+  if (previewDb === prodDb && !previewBucket && !prodBucket) {
+    return `/api/media/${id}`;
+  }
+
   let mimeType = 'image/webp';
   let bytes: Uint8Array | null = null;
 
@@ -2446,26 +2524,54 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
   }
 
   try {
+    const isIsolatedPreviewDb = Boolean(
+      env.PREVIEW_DB && env.DB && env.PREVIEW_DB !== env.DB && authDb === env.PREVIEW_DB,
+    );
     await ensureInitialized(authDb, {
-      skipDefaultSeed: previewEnv || authDb === env.PREVIEW_DB,
+      skipDefaultSeed: previewEnv || isIsolatedPreviewDb,
     });
   } catch (err) {
     console.error('D1 initialization error:', err);
-    return errorResponse('Database initialization failed.', 500, noIndexExtraHeaders);
-  }
-
-  // Health Check
-  if (method === 'GET' && path === '/api/health') {
-    return jsonResponse(
-      {
-        ok: true,
-        database: env.DB_MODE || 'cloudflare-d1',
-        appEnv: previewEnv ? 'preview' : 'production',
-        previewIsolated: Boolean(env.PREVIEW_DB && env.PREVIEW_DB !== env.DB),
-      },
-      200,
+    return errorResponse(
+      err instanceof Error && err.message
+        ? `Database initialization failed: ${err.message}`
+        : 'Database initialization failed.',
+      500,
       noIndexExtraHeaders,
     );
+  }
+
+  const isPreviewIsolated = Boolean(env.PREVIEW_DB && env.DB && env.PREVIEW_DB !== env.DB);
+
+  // Health Check (verifies live query against configured DB)
+  if (method === 'GET' && path === '/api/health') {
+    try {
+      const ping = await authDb.prepare('SELECT 1 AS ok').first<{ ok: number }>();
+      return jsonResponse(
+        {
+          ok: Number(ping?.ok ?? 0) === 1,
+          database: env.DB_MODE || 'cloudflare-d1',
+          databaseConfigured: true,
+          appEnv: previewEnv ? 'preview' : 'production',
+          previewIsolated: isPreviewIsolated,
+        },
+        200,
+        noIndexExtraHeaders,
+      );
+    } catch (err) {
+      return jsonResponse(
+        {
+          ok: false,
+          database: env.DB_MODE || 'cloudflare-d1',
+          databaseConfigured: true,
+          appEnv: previewEnv ? 'preview' : 'production',
+          previewIsolated: isPreviewIsolated,
+          error: err instanceof Error ? err.message : 'Database connectivity check failed.',
+        },
+        503,
+        noIndexExtraHeaders,
+      );
+    }
   }
 
   // Auth Status
@@ -2480,9 +2586,10 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
         needsAdminSetup,
         ownerEmailHint: getConfiguredAdminEmail(env),
         passwordResetConfigured: Boolean(env.RESEND_API_KEY?.trim()),
+        databaseConfigured: true,
         databaseMode: env.DB_MODE || 'cloudflare-d1',
         appEnv: previewEnv ? 'preview' : 'production',
-        previewIsolated: Boolean(env.PREVIEW_DB && env.PREVIEW_DB !== env.DB),
+        previewIsolated: isPreviewIsolated,
       },
       200,
       noIndexExtraHeaders,
@@ -2976,26 +3083,63 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
         }
       }
 
+      const isSameDb = !env.DB || env.DB === previewDb;
       const prodOffersMap = new Map<string, OfferRow>();
       if (env.DB && env.DB !== previewDb) {
         await ensureInitialized(env.DB);
-        const prodOffersRes = await env.DB
-          .prepare(
-            `SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug,
-                    seo_title, category, meta_description, primary_keyword, secondary_keywords, h1_heading, seo_intro,
-                    detailed_content, offer_details, details, eligibility, how_it_works, terms, faqs,
-                    verified_source, verification_source, last_verified_at, last_verified_date, featured_image, image_alt,
-                    active, sort_order, replacement_slug, workflow_status, published_at, published_by
-             FROM offers LIMIT 200`,
-          )
-          .all<OfferRow>();
+        const [prodOffersRes, prodReviewsRes] = await Promise.all([
+          env.DB
+            .prepare(
+              `SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug,
+                      seo_title, category, meta_description, primary_keyword, secondary_keywords, h1_heading, seo_intro,
+                      detailed_content, offer_details, details, eligibility, how_it_works, terms, faqs,
+                      verified_source, verification_source, last_verified_at, last_verified_date, featured_image, image_alt,
+                      active, sort_order, replacement_slug, workflow_status, published_at, published_by
+               FROM offers LIMIT 200`,
+            )
+            .all<OfferRow>(),
+          env.DB
+            .prepare(
+              'SELECT id, name, city, comment, rating, approved, author_id, created_at, updated_at FROM reviews LIMIT 100',
+            )
+            .all<ReviewRow & { created_at: string; updated_at: string }>(),
+        ]);
         for (const row of prodOffersRes.results ?? []) {
           prodOffersMap.set(row.id, row);
+        }
+
+        // Pull any visitor-submitted reviews from Prod DB into Preview DB if not yet present
+        const existingPreviewReviewIds = new Set((reviewsResult.results ?? []).map((r) => r.id));
+        const missingReviews = (prodReviewsRes.results ?? []).filter(
+          (r) => !existingPreviewReviewIds.has(r.id),
+        );
+        if (missingReviews.length > 0) {
+          await previewDb.batch(
+            missingReviews.map((r) =>
+              previewDb
+                .prepare(
+                  'INSERT OR IGNORE INTO reviews (id, name, city, comment, rating, approved, author_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                )
+                .bind(r.id, r.name, r.city, r.comment, r.rating, r.approved, r.author_id, r.created_at, r.updated_at),
+            ),
+          );
+          for (const r of missingReviews) {
+            reviewsResult.results.unshift(r);
+          }
         }
       }
 
       const offersWithSync = (offersResult.results ?? []).map((row) => {
         const mapped = mapOfferRow(row);
+        if (isSameDb) {
+          const isPublished = Boolean(mapped.active && mapped.workflowStatus === 'published');
+          return {
+            ...mapped,
+            publishedInProd: isPublished,
+            prodActive: Boolean(mapped.active),
+            hasUnpublishedChanges: mapped.workflowStatus === 'draft',
+          };
+        }
         const prodRow = prodOffersMap.get(row.id);
         const prodMapped = prodRow ? mapOfferRow(prodRow) : null;
         const publishedInProd = Boolean(
@@ -3040,7 +3184,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
           reviews: (reviewsResult.results || []).map(mapReviewRow),
           faqs: (faqsResult.results || []).map(mapFaqRow),
           isDatabaseSeeded: Boolean(configRow),
-          previewIsolated: true,
+          previewIsolated: !isSameDb,
         },
         200,
         { 'X-Robots-Tag': NOINDEX_HEADER_VALUE },
@@ -3355,13 +3499,14 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
         .bind(id, mimeType, previewBucket ? '' : base64Payload, bytes.byteLength, authUser.id, now)
         .run();
 
+      const isSingleDbMedia = Boolean(env.DB && previewDb === env.DB && !previewBucket);
       return jsonResponse(
         {
           id,
-          url: `/api/preview/media/${id}`,
+          url: isSingleDbMedia ? `/api/media/${id}` : `/api/preview/media/${id}`,
           mimeType,
           sizeBytes: bytes.byteLength,
-          storageScope: 'preview',
+          storageScope: isSingleDbMedia ? 'production' : 'preview',
         },
         201,
         { 'X-Robots-Tag': NOINDEX_HEADER_VALUE },
@@ -3392,20 +3537,30 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
       );
     }
 
-    // Publish Site Config + Active FAQs from PREVIEW_DB -> Production DB
+    // Publish Site Config + FAQs + Winners + Reviews from PREVIEW_DB -> Production DB
     if (method === 'POST' && path === '/api/admin/site/publish') {
       const { previewDb, previewBucket } = await ensurePreviewInitialized(env);
-      if (!env.DB || env.DB === previewDb) {
+      if (!env.DB) {
         return errorResponse(
-          'Production database binding "DB" is not configured or not isolated from PREVIEW_DB.',
+          'Production database binding "DB" is not configured.',
           503,
           { 'X-Robots-Tag': NOINDEX_HEADER_VALUE },
         );
       }
-      await ensureInitialized(env.DB);
+      if (isPreviewAppEnv(env) && env.DB === previewDb) {
+        return errorResponse(
+          'Production database binding "DB" is not isolated from PREVIEW_DB in preview environment.',
+          503,
+          { 'X-Robots-Tag': NOINDEX_HEADER_VALUE },
+        );
+      }
+      const isSingleDb = env.DB === previewDb;
+      if (!isSingleDb) {
+        await ensureInitialized(env.DB);
+      }
       const prodBucket = getProdMediaBucketOrNull(env);
 
-      const [configRow, previewFaqs] = await Promise.all([
+      const [configRow, previewFaqs, previewWinners, previewReviews] = await Promise.all([
         previewDb
           .prepare('SELECT config_json FROM site_config WHERE id = ?')
           .bind('main')
@@ -3415,6 +3570,16 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
             'SELECT id, question, answer, active, sort_order, created_at, updated_at FROM faqs ORDER BY sort_order ASC',
           )
           .all<FaqRow & { created_at: string; updated_at: string }>(),
+        previewDb
+          .prepare(
+            'SELECT id, name, location, item, status, avatar_url, sort_order, created_at, updated_at FROM winners ORDER BY sort_order ASC',
+          )
+          .all<WinnerRow & { created_at: string; updated_at: string }>(),
+        previewDb
+          .prepare(
+            'SELECT id, name, city, comment, rating, approved, author_id, created_at, updated_at FROM reviews ORDER BY created_at DESC',
+          )
+          .all<ReviewRow & { created_at: string; updated_at: string }>(),
       ]);
 
       const parsedConfig = configRow?.config_json
@@ -3436,6 +3601,24 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
         heroImageUrl,
       };
       const now = new Date().toISOString();
+
+      if (isSingleDb) {
+        await env.DB
+          .prepare(
+            `INSERT INTO site_config (id, config_json, updated_at, updated_by)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+          )
+          .bind('main', JSON.stringify(promotedConfig), now, authUser.id)
+          .run();
+
+        return jsonResponse(
+          { siteConfig: promotedConfig, publishedTo: 'production' },
+          200,
+          { 'X-Robots-Tag': NOINDEX_HEADER_VALUE },
+        );
+      }
+
       const prodStmts: D1PreparedStatement[] = [
         env.DB
           .prepare(
@@ -3445,6 +3628,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
           )
           .bind('main', JSON.stringify(promotedConfig), now, authUser.id),
         env.DB.prepare('DELETE FROM faqs'),
+        env.DB.prepare('DELETE FROM winners'),
       ];
 
       for (const f of previewFaqs.results ?? []) {
@@ -3454,6 +3638,43 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
               'INSERT INTO faqs (id, question, answer, active, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
             )
             .bind(f.id, f.question, f.answer, f.active, f.sort_order, f.created_at || now, now),
+        );
+      }
+
+      for (const w of previewWinners.results ?? []) {
+        const avatarUrl = await promotePreviewMediaUrlToProd(
+          w.avatar_url,
+          env,
+          previewDb,
+          env.DB,
+          previewBucket,
+          prodBucket,
+          authUser.id,
+        );
+        prodStmts.push(
+          env.DB
+            .prepare(
+              'INSERT INTO winners (id, name, location, item, status, avatar_url, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            )
+            .bind(w.id, w.name, w.location, w.item, w.status, avatarUrl, w.sort_order, w.created_at || now, now),
+        );
+      }
+
+      for (const r of previewReviews.results ?? []) {
+        prodStmts.push(
+          env.DB
+            .prepare(
+              `INSERT INTO reviews (id, name, city, comment, rating, approved, author_id, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                 name = excluded.name,
+                 city = excluded.city,
+                 comment = excluded.comment,
+                 rating = excluded.rating,
+                 approved = excluded.approved,
+                 updated_at = excluded.updated_at`,
+            )
+            .bind(r.id, r.name, r.city, r.comment, r.rating, r.approved, r.author_id, r.created_at || now, now),
         );
       }
 
@@ -3727,14 +3948,23 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
     const publishOfferMatch = path.match(/^\/api\/admin\/offers\/([^/]+)\/publish$/);
     if (method === 'POST' && publishOfferMatch) {
       const { previewDb, previewBucket } = await ensurePreviewInitialized(env);
-      if (!env.DB || env.DB === previewDb) {
+      if (!env.DB) {
         return errorResponse(
-          'Production database binding "DB" is not configured or not isolated from PREVIEW_DB.',
+          'Production database binding "DB" is not configured.',
           503,
           { 'X-Robots-Tag': NOINDEX_HEADER_VALUE },
         );
       }
-      await ensureInitialized(env.DB);
+      if (isPreviewAppEnv(env) && env.DB === previewDb) {
+        return errorResponse(
+          'Production database binding "DB" is not isolated from PREVIEW_DB in preview environment.',
+          503,
+          { 'X-Robots-Tag': NOINDEX_HEADER_VALUE },
+        );
+      }
+      if (env.DB !== previewDb) {
+        await ensureInitialized(env.DB);
+      }
       const prodBucket = getProdMediaBucketOrNull(env);
 
       let id = '';
@@ -3881,15 +4111,17 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
         )
         .run();
 
-      await previewDb
-        .prepare(
-          `UPDATE offers SET
-             image = ?, featured_image = ?, active = 1, workflow_status = 'published',
-             published_at = ?, published_by = ?, updated_at = ?
-           WHERE id = ?`,
-        )
-        .bind(promotedImage, promotedFeaturedImage, now, authUser.id, now, id)
-        .run();
+      if (env.DB !== previewDb) {
+        await previewDb
+          .prepare(
+            `UPDATE offers SET
+               image = ?, featured_image = ?, active = 1, workflow_status = 'published',
+               published_at = ?, published_by = ?, updated_at = ?
+             WHERE id = ?`,
+          )
+          .bind(promotedImage, promotedFeaturedImage, now, authUser.id, now, id)
+          .run();
+      }
 
       const publishedOffer: OfferItem = {
         ...authoritative,
@@ -4430,6 +4662,12 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
         const id = normalizeId(offer.id, 'offer');
         const s = sanitizeOfferServer(offer);
         const faqsJson = JSON.stringify(sanitizeOfferFaqs(s.faqs));
+        const targetWorkflowStatus =
+          offer.workflowStatus === 'unpublished'
+            ? 'unpublished'
+            : offer.workflowStatus === 'published' || (env.DB === previewDb && s.active)
+              ? 'published'
+              : 'draft';
         statements.push(
           previewDb
             .prepare(
@@ -4440,7 +4678,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
                  verified_source, verification_source, last_verified_at, last_verified_date, featured_image, image_alt,
                  active, sort_order, replacement_slug, workflow_status, created_at, updated_at
                )
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET
                  name = excluded.name, brand = excluded.brand, url = excluded.url, amount = excluded.amount,
                  color = excluded.color, image = excluded.image, desc = excluded.desc, claimed = excluded.claimed,
@@ -4453,7 +4691,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
                  verified_source = excluded.verified_source, verification_source = excluded.verification_source,
                  last_verified_at = excluded.last_verified_at, last_verified_date = excluded.last_verified_date,
                  featured_image = excluded.featured_image, image_alt = excluded.image_alt,
-                 active = excluded.active, sort_order = excluded.sort_order, replacement_slug = excluded.replacement_slug, workflow_status = 'draft', updated_at = excluded.updated_at`,
+                 active = excluded.active, sort_order = excluded.sort_order, replacement_slug = excluded.replacement_slug, workflow_status = excluded.workflow_status, updated_at = excluded.updated_at`,
             )
             .bind(
               id,
@@ -4491,6 +4729,7 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
               s.active ? 1 : 0,
               s.sortOrder,
               s.replacementSlug ?? '',
+              targetWorkflowStatus,
               now,
               now,
             ),

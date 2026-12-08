@@ -13,6 +13,7 @@ import {
   LogOut,
   Pencil,
   Plus,
+  RefreshCw,
   Rocket,
   Search,
   Settings,
@@ -194,10 +195,14 @@ export function AdminPanelDrawer({
     user,
     isAdmin,
     databaseMode,
+    databaseConfigured,
+    previewIsolated,
     isDatabaseSeeded,
     siteConfig,
     offers,
     faqs,
+    refreshAll,
+    checkDatabaseHealth,
     saveSiteConfig,
     publishSiteChanges,
     upsertOffer,
@@ -216,6 +221,15 @@ export function AdminPanelDrawer({
 
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [saving, setSaving] = useState(false);
+  const [syncChecking, setSyncChecking] = useState(false);
+  const [dbHealthStatus, setDbHealthStatus] = useState<{
+    ok: boolean;
+    database: string;
+    databaseConfigured: boolean;
+    previewIsolated: boolean;
+    error?: string;
+    checkedAt: string;
+  } | null>(null);
   const [generatingSeo, setGeneratingSeo] = useState(false);
   const [seoNotice, setSeoNotice] = useState<string | null>(null);
   const [showFaqJson, setShowFaqJson] = useState(false);
@@ -332,6 +346,18 @@ export function AdminPanelDrawer({
   }, [siteConfig.logoUrl]);
 
   useEffect(() => {
+    if (!open || !isAdmin || activeTab !== 'settings') return;
+    let active = true;
+    void checkDatabaseHealth().then((res) => {
+      if (!active) return;
+      setDbHealthStatus({ ...res, checkedAt: new Date().toLocaleTimeString() });
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, isAdmin, activeTab, checkDatabaseHealth]);
+
+  useEffect(() => {
     if (!open || !isAdmin) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -415,7 +441,12 @@ export function AdminPanelDrawer({
     try {
       const saved = await saveSiteConfig(configDraft);
       setConfigDraft(saved);
-      notify('ok', 'Site copy saved to Preview database. Click "Publish Site to Prod" when ready to go live.');
+      notify(
+        'ok',
+        previewIsolated
+          ? 'Site copy saved to Preview database. Click "Publish Site to Prod" when ready to go live.'
+          : `Site copy saved directly to ${databaseMode === 'cloudflare-d1' ? 'Cloudflare D1' : 'database'} and synced live.`,
+      );
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Failed to save site settings.');
     } finally {
@@ -429,7 +460,7 @@ export function AdminPanelDrawer({
     try {
       const published = await publishSiteChanges();
       setConfigDraft(published);
-      notify('ok', 'Brand copy, media, and FAQs published to Production.');
+      notify('ok', 'Brand copy, media, FAQs, winners, and reviews synced to Production.');
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Failed to publish site changes.');
     } finally {
@@ -509,7 +540,12 @@ export function AdminPanelDrawer({
       const savedDraft = await upsertOffer(offerDraft);
       loadOfferIntoDraft(savedDraft);
       onOfferSaved?.(savedDraft);
-      notify('ok', `Draft "${savedDraft.name}" saved to Preview D1 only (Production unchanged).`);
+      notify(
+        'ok',
+        previewIsolated
+          ? `Draft "${savedDraft.name}" saved to Preview D1 only (Production unchanged).`
+          : `Draft "${savedDraft.name}" saved to ${databaseMode === 'cloudflare-d1' ? 'Cloudflare D1' : 'database'}. Click "Publish to Prod" to show it live.`,
+      );
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Failed to save offer draft.');
     } finally {
@@ -528,7 +564,7 @@ export function AdminPanelDrawer({
         setOfferEditorOpen(false);
       }
       onOfferSaved?.(published);
-      notify('ok', `"${published.name}" published live to Production D1 & sitemap.`);
+      notify('ok', `"${published.name}" published live to ${databaseMode === 'cloudflare-d1' ? 'Cloudflare D1' : 'Production'} & sitemap.`);
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Failed to publish offer to Production.');
     } finally {
@@ -624,11 +660,38 @@ export function AdminPanelDrawer({
     setStatusBanner(null);
     try {
       await seedDefaultsToDatabase();
-      notify('ok', 'All current content synced to database.');
+      notify(
+        'ok',
+        `All current content synced to ${databaseMode === 'cloudflare-d1' ? 'Cloudflare D1' : 'local database'}.`,
+      );
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Failed to sync content.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleTestAndSyncD1 = async () => {
+    setSyncChecking(true);
+    setStatusBanner(null);
+    try {
+      const health = await checkDatabaseHealth();
+      setDbHealthStatus({ ...health, checkedAt: new Date().toLocaleTimeString() });
+      await refreshAll();
+      if (health.ok) {
+        notify(
+          'ok',
+          health.database === 'cloudflare-d1'
+            ? 'Cloudflare D1 connection verified and all site data refreshed.'
+            : 'Local SQLite verified and refreshed. Add CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, and CLOUDFLARE_D1_DATABASE_ID in Secrets to sync with Cloudflare D1.',
+        );
+      } else {
+        notify('err', health.error || 'Database connectivity check failed.');
+      }
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to verify database sync.');
+    } finally {
+      setSyncChecking(false);
     }
   };
 
@@ -2744,36 +2807,82 @@ export function AdminPanelDrawer({
               {/* DATABASE & ACCESS TAB */}
               {activeTab === 'settings' && (
                 <div className="max-w-2xl space-y-6">
-                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-3">
-                    <div className="flex items-center gap-2">
-                      <Database className="w-4 h-4 text-[#002868]" />
-                      <h2 className="text-sm font-bold text-[#002868]">
-                        Preview &amp; Production D1 Synchronization
-                      </h2>
+                  <section className="bg-white border border-slate-200/80 rounded-xl p-6 shadow-[0_1px_4px_rgba(0,40,104,0.04)] space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Database className="w-4 h-4 text-[#002868]" />
+                        <h2 className="text-sm font-bold text-[#002868]">
+                          Cloudflare D1 Synchronization
+                        </h2>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider ${
+                            databaseMode === 'cloudflare-d1' && databaseConfigured
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-800 border border-amber-200'
+                          }`}
+                        >
+                          {databaseMode === 'cloudflare-d1'
+                            ? 'Cloudflare D1 Active'
+                            : 'Local SQLite Fallback'}
+                        </span>
+                        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                          {previewIsolated ? 'Isolated Preview + Prod' : 'Single Shared DB (Live Sync)'}
+                        </span>
+                      </div>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
                       {databaseMode === 'cloudflare-d1'
-                        ? 'Admin edits and media uploads save to the isolated Preview database and storage bucket. Production stays unchanged until you explicitly publish.'
-                        : 'Running on isolated local SQLite databases (.data/local-d1.sqlite for Production and .data/local-preview-d1.sqlite for Preview). Publish actions explicitly promote approved content from Preview to Production.'}
+                        ? previewIsolated
+                          ? 'Connected to Cloudflare D1 with separate Preview and Production databases. Admin edits save to Preview D1 first and sync to Production on Publish.'
+                          : 'Connected directly to your Cloudflare D1 database. Brand copy, FAQs, media, winners, and published offers sync immediately with Cloudflare D1.'
+                        : 'Cloudflare D1 environment secrets (CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, CLOUDFLARE_D1_DATABASE_ID) are not currently detected on this server, so it is using local SQLite (.data/local-d1.sqlite & .data/local-preview-d1.sqlite).'}
                     </p>
+                    {dbHealthStatus && (
+                      <div
+                        className={`px-3.5 py-2.5 rounded-lg border text-xs ${
+                          dbHealthStatus.ok
+                            ? 'bg-slate-50 border-slate-200 text-slate-700'
+                            : 'bg-red-50 border-red-200 text-[#BF0A30]'
+                        }`}
+                      >
+                        <div className="font-semibold">
+                          {dbHealthStatus.ok
+                            ? `Live check passed (${dbHealthStatus.database}) · ${dbHealthStatus.checkedAt}`
+                            : `Connection check failed: ${dbHealthStatus.error || 'Unknown error'}`}
+                        </div>
+                      </div>
+                    )}
                     <div className="pt-1 flex flex-wrap gap-2.5">
                       <button
                         type="button"
-                        disabled={saving}
+                        disabled={saving || syncChecking}
+                        onClick={() => void handleTestAndSyncD1()}
+                        className="px-4 py-2 bg-white border border-slate-200 hover:border-[#002868] text-[#002868] text-xs font-bold rounded-lg shadow-xs inline-flex items-center gap-2 transition-all disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${syncChecking ? 'animate-spin' : ''}`} />
+                        <span>{syncChecking ? 'Checking Sync...' : 'Test & Refresh D1 Sync'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving || syncChecking}
                         onClick={handleSeedAll}
                         className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg shadow-xs inline-flex items-center gap-2 transition-all disabled:opacity-50"
                       >
                         <Database className="w-3.5 h-3.5" />
-                        <span>Sync Snapshot to Preview D1</span>
+                        <span>{previewIsolated ? 'Sync Snapshot to Preview D1' : 'Sync Snapshot to D1'}</span>
                       </button>
                       <button
                         type="button"
-                        disabled={saving}
+                        disabled={saving || syncChecking}
                         onClick={() => void handlePublishSite()}
                         className="px-4 py-2 bg-gradient-to-r from-[#002868] to-[#0E3F91] hover:from-[#BF0A30] hover:to-[#990826] text-white text-xs font-bold rounded-lg shadow-sm inline-flex items-center gap-2 transition-all disabled:opacity-50"
                       >
                         <Rocket className="w-3.5 h-3.5" />
-                        <span>Publish Brand &amp; FAQs to Prod</span>
+                        <span>
+                          {previewIsolated ? 'Publish Brand & FAQs to Prod' : 'Sync Brand & FAQs Live'}
+                        </span>
                       </button>
                     </div>
                   </section>
