@@ -15,6 +15,7 @@ import {
   sanitizeWinner,
   type FaqItem,
   type OfferItem,
+  type OfferSeoSuggestion,
   type ReviewItem,
   type SiteConfig,
   type WinnerItem,
@@ -25,6 +26,18 @@ export interface AuthUser {
   email: string;
   displayName: string;
   role: 'user' | 'admin';
+}
+
+export interface OfferPreviewResult {
+  offer: OfferItem;
+  previewPath: string;
+  previewHtml: string;
+  meta: {
+    title: string;
+    description: string;
+    robots: string;
+  };
+  savedToProd?: boolean;
 }
 
 interface CmsContextValue {
@@ -56,7 +69,16 @@ interface CmsContextValue {
   }) => Promise<boolean>;
   logout: () => Promise<void>;
   saveSiteConfig: (nextConfig: SiteConfig) => Promise<SiteConfig>;
+  publishSiteChanges: () => Promise<SiteConfig>;
   upsertOffer: (offer: OfferItem) => Promise<OfferItem>;
+  generateOfferSeo: (offer: Partial<OfferItem>) => Promise<{
+    suggestion: OfferSeoSuggestion;
+    groundedFactsOnly: boolean;
+    autoPublished: boolean;
+  }>;
+  previewOffer: (offer: OfferItem) => Promise<OfferPreviewResult>;
+  publishOffer: (id: string) => Promise<OfferItem>;
+  unpublishOffer: (id: string) => Promise<OfferItem | null>;
   deleteOffer: (id: string) => Promise<void>;
   upsertWinner: (winner: WinnerItem) => Promise<void>;
   deleteWinner: (id: string) => Promise<void>;
@@ -126,6 +148,7 @@ interface InitialCmsPayload {
   offers?: OfferItem[];
   faqs?: FaqItem[];
   isDatabaseSeeded?: boolean;
+  previewMode?: boolean;
 }
 
 declare global {
@@ -147,21 +170,71 @@ function readInitialCmsPayload(): InitialCmsPayload | null {
 
 const CmsContext = createContext<CmsContextValue | null>(null);
 
+const HEADER_NAME_REGEX = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function sanitizeClientHeaderValue(value: unknown): string {
+  return String(value ?? '')
+    .replace(/[\r\n\0\x01-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/[^\x00-\xff]/g, '')
+    .trim();
+}
+
+function buildSafeRequestHeaders(
+  rawHeaders?: HeadersInit,
+  hasBody?: boolean,
+  token?: string | null,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const assignEntry = (rawKey: string, rawVal: unknown) => {
+    const cleanKey = rawKey.trim();
+    if (!HEADER_NAME_REGEX.test(cleanKey)) return;
+    if (rawVal === undefined || rawVal === null) return;
+    const cleanVal = sanitizeClientHeaderValue(rawVal);
+    if (!cleanVal) return;
+    out[cleanKey] = cleanVal;
+  };
+
+  if (rawHeaders instanceof Headers) {
+    rawHeaders.forEach((v, k) => assignEntry(k, v));
+  } else if (Array.isArray(rawHeaders)) {
+    for (const entry of rawHeaders) {
+      if (Array.isArray(entry) && entry.length >= 2) {
+        assignEntry(String(entry[0]), entry[1]);
+      }
+    }
+  } else if (rawHeaders && typeof rawHeaders === 'object') {
+    for (const [k, v] of Object.entries(rawHeaders)) {
+      assignEntry(k, v);
+    }
+  }
+
+  out['Cache-Control'] = 'no-cache';
+  out.Pragma = 'no-cache';
+
+  const hasContentType = Object.keys(out).some((k) => k.toLowerCase() === 'content-type');
+  if (hasBody && !hasContentType) {
+    out['Content-Type'] = 'application/json';
+  }
+
+  if (token) {
+    const cleanToken = sanitizeClientHeaderValue(token)
+      .replace(/^bearer\s+/i, '')
+      .replace(/\s+/g, '');
+    if (cleanToken) {
+      out.Authorization = `Bearer ${cleanToken}`;
+    }
+  }
+
+  return out;
+}
+
 async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
   token?: string | null,
   onUnauthorized?: () => void,
 ): Promise<T> {
-  const headers = new Headers(options.headers);
-  headers.set('Cache-Control', 'no-cache');
-  headers.set('Pragma', 'no-cache');
-  if (options.body && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json');
-  }
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
+  const headers = buildSafeRequestHeaders(options.headers, Boolean(options.body), token);
 
   const response = await fetch(path, {
     ...options,
@@ -385,6 +458,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setAuthToken(null);
     setUser(null);
     await loadSiteContent(null);
@@ -409,11 +483,28 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     [authToken, handleUnauthorized],
   );
 
+  const publishSiteChanges = useCallback(async (): Promise<SiteConfig> => {
+    const res = await apiRequest<{ siteConfig: SiteConfig }>(
+      '/api/admin/site/publish',
+      {
+        method: 'POST',
+        body: JSON.stringify({}),
+      },
+      authToken,
+      handleUnauthorized,
+    );
+    setSiteConfig(res.siteConfig);
+    setIsDatabaseSeeded(true);
+    return res.siteConfig;
+  }, [authToken, handleUnauthorized]);
+
   const upsertOffer = useCallback(
     async (offer: OfferItem): Promise<OfferItem> => {
       const sanitized = sanitizeOffer(offer);
       const isEdit = Boolean(offer.id);
-      const endpoint = isEdit ? `/api/admin/offers/${encodeURIComponent(offer.id)}` : '/api/admin/offers';
+      const endpoint = isEdit
+        ? `/api/admin/offers/${encodeURIComponent(offer.id)}/draft`
+        : '/api/admin/offers/draft';
       const method = isEdit ? 'PUT' : 'POST';
 
       const res = await apiRequest<{ offer: OfferItem }>(
@@ -435,11 +526,98 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     [authToken, handleUnauthorized],
   );
 
+  const generateOfferSeo = useCallback(
+    async (
+      offer: Partial<OfferItem>,
+    ): Promise<{
+      suggestion: OfferSeoSuggestion;
+      groundedFactsOnly: boolean;
+      autoPublished: boolean;
+    }> => {
+      return apiRequest<{
+        suggestion: OfferSeoSuggestion;
+        groundedFactsOnly: boolean;
+        autoPublished: boolean;
+      }>(
+        '/api/admin/offers/seo-suggest',
+        {
+          method: 'POST',
+          body: JSON.stringify({ offer }),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+    },
+    [authToken, handleUnauthorized],
+  );
+
+  const previewOffer = useCallback(
+    async (offer: OfferItem): Promise<OfferPreviewResult> => {
+      const sanitized = sanitizeOffer(offer);
+      return apiRequest<OfferPreviewResult>(
+        '/api/admin/offers/preview',
+        {
+          method: 'POST',
+          body: JSON.stringify({ offer: { ...sanitized, id: offer.id } }),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+    },
+    [authToken, handleUnauthorized],
+  );
+
+  const publishOffer = useCallback(
+    async (id: string): Promise<OfferItem> => {
+      const res = await apiRequest<{ offer: OfferItem }>(
+        `/api/admin/offers/${encodeURIComponent(id)}/publish`,
+        {
+          method: 'POST',
+          body: JSON.stringify({}),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+      setOffers((prev) => {
+        const filtered = prev.filter((item) => item.id !== res.offer.id);
+        return [...filtered, res.offer].sort((a, b) => a.sortOrder - b.sortOrder);
+      });
+      return res.offer;
+    },
+    [authToken, handleUnauthorized],
+  );
+
+  const unpublishOffer = useCallback(
+    async (id: string): Promise<OfferItem | null> => {
+      const res = await apiRequest<{ offer: OfferItem | null }>(
+        `/api/admin/offers/${encodeURIComponent(id)}/unpublish`,
+        {
+          method: 'POST',
+          body: JSON.stringify({}),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+      if (res.offer) {
+        const updatedOffer = res.offer;
+        setOffers((prev) => {
+          const filtered = prev.filter((item) => item.id !== updatedOffer.id);
+          return [...filtered, updatedOffer].sort((a, b) => a.sortOrder - b.sortOrder);
+        });
+      }
+      return res.offer;
+    },
+    [authToken, handleUnauthorized],
+  );
+
   const deleteOffer = useCallback(
     async (id: string) => {
       await apiRequest(
-        `/api/admin/offers/${encodeURIComponent(id)}`,
-        { method: 'DELETE' },
+        `/api/admin/offers/${encodeURIComponent(id)}?confirm=true`,
+        {
+          method: 'DELETE',
+          headers: { 'X-Confirm-Delete': 'true' },
+        },
         authToken,
         handleUnauthorized,
       );
@@ -663,7 +841,12 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       confirmPasswordReset,
       logout,
       saveSiteConfig,
+      publishSiteChanges,
       upsertOffer,
+      generateOfferSeo,
+      previewOffer,
+      publishOffer,
+      unpublishOffer,
       deleteOffer,
       upsertWinner,
       deleteWinner,
@@ -701,7 +884,12 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       confirmPasswordReset,
       logout,
       saveSiteConfig,
+      publishSiteChanges,
       upsertOffer,
+      generateOfferSeo,
+      previewOffer,
+      publishOffer,
+      unpublishOffer,
       deleteOffer,
       upsertWinner,
       deleteWinner,

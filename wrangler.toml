@@ -14,4 +14,5 @@ run_worker_first = true
 [[d1_databases]]
 binding = "DB"
 database_name = "rewardradarus"
+database_id = "36817c80-b1ee-4bb7-8216-a8ddeecb601f"
 migrations_dir = "migrations"
