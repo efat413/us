@@ -2,6 +2,9 @@ import { handleApiRequest, type D1DatabaseLike } from '../../shared/backend/d1Ha
 
 interface PagesEnv {
   DB?: D1DatabaseLike;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_API_TOKEN?: string;
+  CLOUDFLARE_D1_DATABASE_ID?: string;
   AUTH_SECRET?: string;
   ADMIN_EMAIL?: string;
   ADMIN_PASSCODE?: string;

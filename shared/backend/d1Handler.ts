@@ -49,12 +49,125 @@ export interface D1DatabaseLike {
 export interface EnvBindings {
   DB?: D1DatabaseLike;
   DB_MODE?: 'cloudflare-d1' | 'local-sqlite';
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_API_TOKEN?: string;
+  CLOUDFLARE_D1_DATABASE_ID?: string;
   AUTH_SECRET?: string;
   ADMIN_EMAIL?: string;
   ADMIN_PASSCODE?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM_EMAIL?: string;
   APP_URL?: string;
+}
+
+function isD1DatabaseLike(candidate: unknown): candidate is D1DatabaseLike {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const obj = candidate as Partial<D1DatabaseLike>;
+  return typeof obj.prepare === 'function' && typeof obj.batch === 'function';
+}
+
+function createRemoteCloudflareD1Adapter(
+  accountId: string,
+  apiToken: string,
+  databaseId: string,
+): D1DatabaseLike {
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/d1/database/${encodeURIComponent(databaseId)}/query`;
+
+  const executeSql = async <T = Record<string, unknown>>(
+    sql: string,
+    params: unknown[],
+  ): Promise<D1Result<T>> => {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ sql, params }),
+    });
+
+    const payload = (await response.json()) as {
+      success?: boolean;
+      errors?: Array<{ message?: string }>;
+      result?: Array<D1Result<T>>;
+    };
+
+    if (!response.ok || !payload.success || !payload.result?.[0]) {
+      const msg = payload.errors?.[0]?.message || `Cloudflare D1 API error (${response.status})`;
+      throw new Error(msg);
+    }
+    return payload.result[0];
+  };
+
+  interface RemoteStmt extends D1PreparedStatement {
+    _sql: string;
+    _params: unknown[];
+  }
+
+  const makeStatement = (sql: string, params: unknown[] = []): RemoteStmt => ({
+    _sql: sql,
+    _params: params,
+    bind(...values: unknown[]) {
+      return makeStatement(sql, values);
+    },
+    async first<T = Record<string, unknown>>(colName?: string): Promise<T | null> {
+      const res = await executeSql<T>(sql, params);
+      const row = res.results?.[0] as Record<string, unknown> | undefined;
+      if (!row) return null;
+      if (colName) return (row[colName] as T) ?? null;
+      return row as T;
+    },
+    async all<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+      return executeSql<T>(sql, params);
+    },
+    async run(): Promise<D1Result> {
+      return executeSql(sql, params);
+    },
+  });
+
+  return {
+    prepare(query: string) {
+      return makeStatement(query);
+    },
+    async batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
+      const results: D1Result<T>[] = [];
+      for (const stmt of statements) {
+        const remote = stmt as RemoteStmt;
+        results.push(await executeSql<T>(remote._sql, remote._params));
+      }
+      return results;
+    },
+  };
+}
+
+function withResolvedDatabase(rawEnv?: EnvBindings): EnvBindings {
+  const env = rawEnv || {};
+  if (isD1DatabaseLike(env.DB)) {
+    return env;
+  }
+
+  for (const value of Object.values(env as Record<string, unknown>)) {
+    if (isD1DatabaseLike(value)) {
+      return {
+        ...env,
+        DB: value,
+        DB_MODE: env.DB_MODE || 'cloudflare-d1',
+      };
+    }
+  }
+
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const apiToken = env.CLOUDFLARE_API_TOKEN?.trim();
+  const databaseId = env.CLOUDFLARE_D1_DATABASE_ID?.trim();
+  if (accountId && apiToken && databaseId) {
+    return {
+      ...env,
+      DB: createRemoteCloudflareD1Adapter(accountId, apiToken, databaseId),
+      DB_MODE: 'cloudflare-d1',
+    };
+  }
+
+  return env;
 }
 
 export type UserRole = 'user' | 'admin';
@@ -1070,12 +1183,13 @@ export function resolveCanonicalOrigin(requestUrl: URL, env: EnvBindings): strin
   return requestUrl.origin;
 }
 
-export async function loadPublicSeoState(env: EnvBindings): Promise<{
+export async function loadPublicSeoState(rawEnv: EnvBindings): Promise<{
   siteConfig: SiteConfig;
   allOffers: OfferItem[];
   faqs: FaqItem[];
   isDatabaseSeeded: boolean;
 }> {
+  const env = withResolvedDatabase(rawEnv);
   if (!env?.DB) {
     return {
       siteConfig: DEFAULT_SEED_SITE_CONFIG,
@@ -1128,7 +1242,8 @@ export async function loadPublicSeoState(env: EnvBindings): Promise<{
   }
 }
 
-export async function handleSeoRequest(request: Request, env: EnvBindings): Promise<Response | null> {
+export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): Promise<Response | null> {
+  const env = withResolvedDatabase(rawEnv);
   const method = request.method.toUpperCase();
   if (method !== 'GET' && method !== 'HEAD') return null;
 
@@ -1262,7 +1377,8 @@ export async function handleSeoRequest(request: Request, env: EnvBindings): Prom
   });
 }
 
-export async function handleApiRequest(request: Request, env: EnvBindings): Promise<Response> {
+export async function handleApiRequest(request: Request, rawEnv: EnvBindings): Promise<Response> {
+  const env = withResolvedDatabase(rawEnv);
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
   const method = request.method.toUpperCase();
@@ -1275,13 +1391,25 @@ export async function handleApiRequest(request: Request, env: EnvBindings): Prom
       return jsonResponse({
         user: null,
         needsAdminSetup: false,
-        ownerEmailHint: getConfiguredAdminEmail(env || {}),
+        ownerEmailHint: getConfiguredAdminEmail(env),
         passwordResetConfigured: false,
+        databaseConfigured: false,
+        databaseMode: env.DB_MODE || 'cloudflare-d1',
+      });
+    }
+    if (method === 'GET' && path === '/api/content') {
+      return jsonResponse({
+        siteConfig: DEFAULT_SEED_SITE_CONFIG,
+        offers: DEFAULT_SEED_OFFERS.filter((o) => o.active),
+        winners: DEFAULT_SEED_WINNERS,
+        reviews: DEFAULT_SEED_REVIEWS.filter((r) => r.approved),
+        faqs: DEFAULT_SEED_FAQS.filter((f) => f.active),
+        isDatabaseSeeded: false,
         databaseConfigured: false,
       });
     }
     return errorResponse(
-      'Database binding "DB" is not configured. Bind a Cloudflare D1 database named "DB" to load and manage site content.',
+      'Database binding "DB" is not configured. Bind a Cloudflare D1 database named "DB" (or configure CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, and CLOUDFLARE_D1_DATABASE_ID) to enable authentication and CMS changes.',
       503,
     );
   }

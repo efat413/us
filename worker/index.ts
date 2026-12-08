@@ -8,6 +8,9 @@ interface AssetsBinding {
 interface WorkerEnv {
   DB?: D1DatabaseLike;
   ASSETS: AssetsBinding;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_API_TOKEN?: string;
+  CLOUDFLARE_D1_DATABASE_ID?: string;
   AUTH_SECRET?: string;
   ADMIN_EMAIL?: string;
   ADMIN_PASSCODE?: string;
