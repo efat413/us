@@ -330,7 +330,9 @@ function jsonResponse(data: unknown, status = 200): Response {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store, no-cache, must-revalidate',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+      'CDN-Cache-Control': 'no-store',
+      'Cloudflare-CDN-Cache-Control': 'no-store',
       Pragma: 'no-cache',
       Expires: '0',
     },
@@ -1228,14 +1230,24 @@ export async function loadPublicSeoState(rawEnv: EnvBindings): Promise<{
   allOffers: OfferItem[];
   faqs: FaqItem[];
   isDatabaseSeeded: boolean;
+  fromDatabase: boolean;
 }> {
   const env = withResolvedDatabase(rawEnv);
+  const emptyConfig = sanitizeSiteConfigServer(
+    {
+      brandName: 'Reward Radar US',
+      brandAccent: 'US',
+      brandTagline: 'Verified US Rewards Directory',
+    },
+    true,
+  );
   if (!env?.DB) {
     return {
-      siteConfig: DEFAULT_SEED_SITE_CONFIG,
-      allOffers: DEFAULT_SEED_OFFERS,
-      faqs: DEFAULT_SEED_FAQS.filter((f) => f.active),
+      siteConfig: emptyConfig,
+      allOffers: [],
+      faqs: [],
       isDatabaseSeeded: false,
+      fromDatabase: false,
     };
   }
 
@@ -1256,12 +1268,12 @@ export async function loadPublicSeoState(rawEnv: EnvBindings): Promise<{
       ).all<FaqRow>(),
     ]);
 
-    let siteConfig = DEFAULT_SEED_SITE_CONFIG;
+    let siteConfig = emptyConfig;
     if (configRow?.config_json) {
       try {
         siteConfig = sanitizeSiteConfigServer(JSON.parse(configRow.config_json), true);
       } catch {
-        siteConfig = DEFAULT_SEED_SITE_CONFIG;
+        siteConfig = emptyConfig;
       }
     }
 
@@ -1270,14 +1282,16 @@ export async function loadPublicSeoState(rawEnv: EnvBindings): Promise<{
       allOffers: (offersRes.results ?? []).map(mapOfferRow),
       faqs: (faqsRes.results ?? []).map(mapFaqRow),
       isDatabaseSeeded: Boolean(configRow),
+      fromDatabase: true,
     };
   } catch (err) {
-    console.error('loadPublicSeoState fallback:', err);
+    console.error('loadPublicSeoState D1 read error:', err);
     return {
-      siteConfig: DEFAULT_SEED_SITE_CONFIG,
-      allOffers: DEFAULT_SEED_OFFERS,
-      faqs: DEFAULT_SEED_FAQS.filter((f) => f.active),
+      siteConfig: emptyConfig,
+      allOffers: [],
+      faqs: [],
       isDatabaseSeeded: false,
+      fromDatabase: false,
     };
   }
 }
@@ -1333,7 +1347,7 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
     imageTitle?: string;
     imageCaption?: string;
   }> = [];
-  let activeCategories = getActiveCategories(DEFAULT_SEED_OFFERS.filter((o) => o.active));
+  let activeCategories: ReturnType<typeof getActiveCategories> = [];
 
   if (env?.DB) {
     try {
@@ -1384,29 +1398,6 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
     } catch (err) {
       console.error('Sitemap generation D1 read failed:', err);
     }
-  } else {
-    const activeSeeds = DEFAULT_SEED_OFFERS.filter((o) => o.active);
-    activeCategories = getActiveCategories(activeSeeds);
-    const { offerSlugById } = buildOfferSlugMaps(activeSeeds);
-    offerEntries = activeSeeds.map((offer) => {
-      const imageLoc = toPublicImage(offer.image);
-      return {
-        loc: `${origin}/${encodeURIComponent(offerSlugById.get(offer.id) || offer.id)}`,
-        lastmod:
-          offer.lastVerifiedAt && /^\d{4}-\d{2}-\d{2}$/.test(offer.lastVerifiedAt)
-            ? offer.lastVerifiedAt
-            : undefined,
-        imageLoc,
-        imageTitle: imageLoc ? `${offer.name} (${offer.amount})` : undefined,
-        imageCaption: imageLoc
-          ? `${offer.name} – ${
-              offer.desc
-                ? offer.desc.replace(/\s+/g, ' ').trim().slice(0, 150)
-                : `${offer.brand} ${offer.amount} verified US offer`
-            }`
-          : undefined,
-      };
-    });
   }
 
   const staticEntries: Array<{ loc: string; changefreq: string; priority: string; lastmod?: string }> = [
@@ -1501,15 +1492,10 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
       });
     }
     if (method === 'GET' && path === '/api/content') {
-      return jsonResponse({
-        siteConfig: DEFAULT_SEED_SITE_CONFIG,
-        offers: DEFAULT_SEED_OFFERS.filter((o) => o.active),
-        winners: DEFAULT_SEED_WINNERS,
-        reviews: DEFAULT_SEED_REVIEWS.filter((r) => r.approved),
-        faqs: DEFAULT_SEED_FAQS.filter((f) => f.active),
-        isDatabaseSeeded: false,
-        databaseConfigured: false,
-      });
+      return errorResponse(
+        'Database binding "DB" is not connected. Live content could not be loaded from Cloudflare D1.',
+        503,
+      );
     }
     return errorResponse(
       'Database binding "DB" is not configured. Bind a Cloudflare D1 database named "DB" (or configure CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, and CLOUDFLARE_D1_DATABASE_ID) to enable authentication and CMS changes.',
@@ -2017,6 +2003,7 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
       reviews: (reviewsResult.results || []).map(mapReviewRow),
       faqs: (faqsResult.results || []).map(mapFaqRow),
       isDatabaseSeeded: Boolean(configRow),
+      fromDatabase: true,
     });
   }
 

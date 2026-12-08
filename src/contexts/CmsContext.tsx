@@ -4,6 +4,7 @@ import {
   createContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -127,6 +128,7 @@ interface InitialCmsPayload {
   offers?: OfferItem[];
   faqs?: FaqItem[];
   isDatabaseSeeded?: boolean;
+  fromDatabase?: boolean;
 }
 
 declare global {
@@ -140,7 +142,12 @@ function readInitialCmsPayload(): InitialCmsPayload | null {
     return null;
   }
   const payload = window.__INITIAL_CMS_DATA__;
-  if (!payload || typeof payload !== 'object' || !payload.siteConfig?.brandName) {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    payload.fromDatabase !== true ||
+    !payload.siteConfig?.brandName
+  ) {
     return null;
   }
   return payload;
@@ -221,35 +228,80 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     setSessionExpiredMessage('Your session expired or the server restarted. Please sign in again.');
   }, []);
 
-  const loadSiteContent = useCallback(async (tokenOverride?: string | null) => {
-    setContentError(null);
-    try {
-      const data = await apiRequest<{
-        siteConfig: SiteConfig;
-        offers: OfferItem[];
-        winners: WinnerItem[];
-        reviews: ReviewItem[];
-        faqs: FaqItem[];
-        isDatabaseSeeded: boolean;
-      }>(`/api/content?_t=${Date.now()}`, { method: 'GET' }, tokenOverride);
+  const lastPublicSnapshotRef = useRef<string>(
+    initialPayload?.siteConfig
+      ? JSON.stringify({
+          siteConfig: sanitizeSiteConfig(initialPayload.siteConfig),
+          offers: Array.isArray(initialPayload.offers) ? initialPayload.offers : [],
+          faqs: Array.isArray(initialPayload.faqs) ? initialPayload.faqs : [],
+          isDatabaseSeeded: Boolean(initialPayload.isDatabaseSeeded ?? true),
+        })
+      : '',
+  );
 
-      if (data.siteConfig) {
-        setSiteConfig(sanitizeSiteConfig(data.siteConfig));
+  const loadSiteContent = useCallback(
+    async (tokenOverride?: string | null, opts?: { silent?: boolean }) => {
+      const silent = Boolean(opts?.silent);
+      if (!silent) {
+        setContentError(null);
       }
-      setOffers(Array.isArray(data.offers) ? data.offers : []);
-      setWinners(Array.isArray(data.winners) ? data.winners : []);
-      setReviews(Array.isArray(data.reviews) ? data.reviews : []);
-      setFaqs(Array.isArray(data.faqs) ? data.faqs : []);
-      setIsDatabaseSeeded(Boolean(data.isDatabaseSeeded));
-      setHasLoadedContent(true);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load site content from database.';
-      console.error('Failed to load site content:', err);
-      setContentError(message);
-    } finally {
-      setLoadingData(false);
-    }
-  }, []);
+      try {
+        const data = await apiRequest<{
+          siteConfig: SiteConfig;
+          offers: OfferItem[];
+          winners: WinnerItem[];
+          reviews: ReviewItem[];
+          faqs: FaqItem[];
+          isDatabaseSeeded: boolean;
+          fromDatabase?: boolean;
+        }>(`/api/content?_t=${Date.now()}`, { method: 'GET' }, tokenOverride);
+
+        const nextConfig = data.siteConfig ? sanitizeSiteConfig(data.siteConfig) : null;
+        const nextOffers = Array.isArray(data.offers) ? data.offers : [];
+        const nextFaqs = Array.isArray(data.faqs) ? data.faqs : [];
+        const nextSeeded = Boolean(data.isDatabaseSeeded);
+        const nextSnapshot = JSON.stringify({
+          siteConfig: nextConfig,
+          offers: nextOffers,
+          faqs: nextFaqs,
+          isDatabaseSeeded: nextSeeded,
+        });
+
+        if (!silent || nextSnapshot !== lastPublicSnapshotRef.current) {
+          if (nextConfig) {
+            setSiteConfig(nextConfig);
+          }
+          setOffers(nextOffers);
+          setFaqs(nextFaqs);
+          setIsDatabaseSeeded(nextSeeded);
+          lastPublicSnapshotRef.current = nextSnapshot;
+        }
+
+        const nextWinners = Array.isArray(data.winners) ? data.winners : [];
+        const nextReviews = Array.isArray(data.reviews) ? data.reviews : [];
+        if (nextWinners.length > 0 || !silent) {
+          setWinners(nextWinners);
+        }
+        if (nextReviews.length > 0 || !silent) {
+          setReviews(nextReviews);
+        }
+        setContentError(null);
+        setHasLoadedContent(true);
+      } catch (err) {
+        if (!silent) {
+          const message =
+            err instanceof Error ? err.message : 'Failed to load site content from database.';
+          console.error('Failed to load site content:', err);
+          setContentError(message);
+        }
+      } finally {
+        if (!silent) {
+          setLoadingData(false);
+        }
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -280,7 +332,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         }
       };
       if (initialPayload) {
-        await checkAuth();
+        await Promise.all([checkAuth(), loadSiteContent(null, { silent: true })]);
       } else {
         await Promise.all([checkAuth(), loadSiteContent(null)]);
       }
@@ -290,6 +342,18 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       active = false;
     };
   }, [initialPayload, loadSiteContent]);
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        void loadSiteContent(authToken, { silent: true });
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, [authToken, loadSiteContent]);
 
   const refreshAll = useCallback(async () => {
     await loadSiteContent(authToken);

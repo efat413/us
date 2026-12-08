@@ -49,29 +49,39 @@ export default {
       return seoResponse;
     }
 
+    const applyNoStoreHtmlHeaders = (headers: Headers) => {
+      headers.delete('ETag');
+      headers.delete('Last-Modified');
+      headers.set('Content-Type', 'text/html; charset=utf-8');
+      headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      headers.set('CDN-Cache-Control', 'no-store');
+      headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
+      headers.set('Pragma', 'no-cache');
+      headers.set('Expires', '0');
+      headers.set('X-Content-Type-Options', 'nosniff');
+      headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+      if (url.protocol === 'https:') {
+        headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      }
+    };
+
     if ((method === 'GET' || method === 'HEAD') && isHtmlPageRoute(url.pathname)) {
       try {
         const seo = await resolveSeoPage(url, env);
         if (seo.redirectLocation) {
           return Response.redirect(seo.redirectLocation, seo.status || 301);
         }
+        // Fetch index.html without client conditional headers (If-None-Match / If-Modified-Since)
+        // so ASSETS never returns 304 and skips live D1 SSR injection on browser refresh.
         const indexRequest = new Request(new URL('/index.html', url.origin).toString(), {
           method: 'GET',
-          headers: request.headers,
         });
         const templateRes = await env.ASSETS.fetch(indexRequest);
         if (templateRes.ok) {
           const templateHtml = await templateRes.text();
           const finalHtml = injectSeoIntoTemplate(templateHtml, seo);
           const headers = new Headers(templateRes.headers);
-          headers.set('Content-Type', 'text/html; charset=utf-8');
-          headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-          headers.set('Pragma', 'no-cache');
-          headers.set('X-Content-Type-Options', 'nosniff');
-          headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-          if (url.protocol === 'https:') {
-            headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-          }
+          applyNoStoreHtmlHeaders(headers);
           return new Response(method === 'HEAD' ? null : finalHtml, {
             status: seo.status,
             headers,
@@ -82,13 +92,16 @@ export default {
       }
     }
 
-    const assetRes = await env.ASSETS.fetch(request);
+    const assetRequest =
+      (method === 'GET' || method === 'HEAD') && isHtmlPageRoute(url.pathname)
+        ? new Request(url.toString(), { method: 'GET' })
+        : request;
+    const assetRes = await env.ASSETS.fetch(assetRequest);
     const contentType = assetRes.headers.get('Content-Type') || '';
     if (contentType.includes('text/html')) {
       const headers = new Headers(assetRes.headers);
-      headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-      headers.set('Pragma', 'no-cache');
-      return new Response(assetRes.body, {
+      applyNoStoreHtmlHeaders(headers);
+      return new Response(method === 'HEAD' ? null : assetRes.body, {
         status: assetRes.status,
         statusText: assetRes.statusText,
         headers,

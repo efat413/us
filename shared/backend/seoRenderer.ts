@@ -1,4 +1,5 @@
 import {
+  BLUEPRINT_LIMITS,
   buildCategoryMetaTitle,
   buildHomeMetaDescription,
   buildHomeMetaTitle,
@@ -22,7 +23,11 @@ import {
   resolveLandingCopy,
   sanitizeGoogleVerificationCode,
   slugifyOfferTitle,
+  splitLandingHeadline,
+  type BannerAspectRatio,
+  type BannerFocusPosition,
   type FaqItem,
+  type LandingPageCopy,
   type OfferCategoryInfo,
   type OfferItem,
   type SiteConfig,
@@ -66,6 +71,7 @@ export interface SeoResolution {
     offers: OfferItem[];
     faqs: FaqItem[];
     isDatabaseSeeded: boolean;
+    fromDatabase: boolean;
   };
 }
 
@@ -115,88 +121,244 @@ function findMatchingOffer(key: string, pool: OfferItem[]): OfferItem | null {
   );
 }
 
+const OBJECT_POS_CLASS: Record<BannerFocusPosition, string> = {
+  center: 'object-center',
+  top: 'object-top',
+  bottom: 'object-bottom',
+};
+
+const SVG_SHIELD = `<svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
+const SVG_SHIELD_SM = `<svg class="w-3.5 h-3.5 text-emerald-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
+const SVG_SHIELD_FACT = `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
+const SVG_SHIELD_FEATURE = `<svg class="w-6 h-6 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
+const SVG_ZAP_FEATURE = `<svg class="w-6 h-6 text-yellow-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>`;
+const SVG_USER = `<svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+const SVG_STAR = `<svg class="w-3 h-3 fill-brand-red shrink-0" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>`;
+const SVG_GIFT = `<svg class="w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 text-brand-red shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>`;
+const SVG_GIFT_CARD = `<svg class="w-5 h-5 text-white/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>`;
+const SVG_TAG = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg>`;
+const SVG_ARROW_RIGHT = `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`;
+const SVG_ARROW_LEFT = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>`;
+const SVG_ARROW_DOWN = `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>`;
+const SVG_EXT_SM = `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>`;
+const SVG_EXT = `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>`;
+const SVG_CHEVRON_RIGHT_SM = `<svg class="w-3.5 h-3.5 text-slate-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
+const SVG_CHEVRON_RIGHT_MD = `<svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
+const SVG_CHEVRON_DOWN = `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+const SVG_COPY = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
+const SVG_SHARE = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg>`;
+
+function renderBrandWordmarkHtml(siteConfig: SiteConfig): string {
+  const brandName = siteConfig.brandName || 'Reward Radar US';
+  const accent = (siteConfig.brandAccent || '').trim();
+  if (!accent || !brandName.toLowerCase().includes(accent.toLowerCase())) {
+    return `<span>${escapeHtml(brandName)}</span>`;
+  }
+  const idx = brandName.toLowerCase().indexOf(accent.toLowerCase());
+  const before = brandName.slice(0, idx);
+  const match = brandName.slice(idx, idx + accent.length);
+  const after = brandName.slice(idx + accent.length);
+  return `${escapeHtml(before)}<span class="text-brand-red">${escapeHtml(match)}</span>${escapeHtml(after)}`;
+}
+
+function getShortDescriptionSsr(text: string, wordLimit = 14): string {
+  const words = (text || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length <= wordLimit) {
+    return words.join(' ');
+  }
+  return `${words.slice(0, wordLimit).join(' ')}...`;
+}
+
+function formatVerifiedDateSsr(raw?: string): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return '2026 Editorial Check';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (!Number.isNaN(dt.getTime())) {
+      return dt.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC',
+      });
+    }
+  }
+  return trimmed;
+}
+
 function buildNavHtml(siteConfig: SiteConfig): string {
-  const brandName = escapeHtml(siteConfig.brandName || 'Reward Radar US');
+  const brandName = siteConfig.brandName || 'Reward Radar US';
   const tagline = escapeHtml(siteConfig.brandTagline || 'Verified US Rewards Directory');
-  return `<header class="bg-white border-b border-slate-200 sticky top-0 z-50">
-  <div class="max-w-7xl mx-auto px-4 min-h-14 sm:min-h-20 py-2 flex items-center justify-between gap-4">
-    <a href="/" class="flex items-center gap-3 min-w-0">
-      <div>
-        <span class="text-base sm:text-xl font-black tracking-tight text-brand-blue block">${brandName}</span>
-        <span class="hidden sm:block text-[10px] font-bold text-slate-500 tracking-widest uppercase">${tagline}</span>
+  const logoHtml = siteConfig.logoUrl
+    ? `<img src="${escapeHtml(siteConfig.logoUrl)}" alt="${escapeHtml(brandName)} Logo" width="48" height="48" decoding="async" referrerpolicy="no-referrer" class="h-9 w-9 sm:h-12 sm:w-12 rounded-xl object-cover bg-white shadow-[3px_4px_10px_rgba(15,23,42,0.22)] shrink-0" />`
+    : `<div class="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[3px_4px_10px_rgba(15,23,42,0.26)] shrink-0">${SVG_SHIELD}</div>`;
+  return `<header class="bg-white sticky top-0 z-50 border-b border-slate-200">
+  <div class="max-w-7xl mx-auto px-3 sm:px-4 min-h-14 sm:min-h-20 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-4">
+    <a href="/" class="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+      ${logoHtml}
+      <div class="min-w-0">
+        <span class="font-display block text-[15px] sm:text-xl md:text-2xl font-black tracking-tight text-brand-blue leading-tight break-words">${renderBrandWordmarkHtml(siteConfig)}</span>
+        <span class="hidden sm:block text-[10px] font-semibold text-slate-500 tracking-[0.14em] uppercase leading-tight truncate">${tagline}</span>
       </div>
+    </a>
+    <div class="flex items-center gap-3 shrink-0">
+      <span class="px-2.5 sm:px-4 py-2 sm:py-2.5 bg-brand-blue text-white text-[11px] sm:text-xs font-bold rounded-xl inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 shadow-sm">${SVG_USER}<span>SIGN IN</span></span>
+    </div>
+  </div>
+</header>`;
+}
+
+function buildOfferNavHtml(
+  siteConfig: SiteConfig,
+  offer: OfferItem,
+  landingCopy: LandingPageCopy,
+): string {
+  const ctaLabel = offer.buttonText?.trim() || `Claim ${offer.amount}`;
+  return `<header class="bg-white/95 backdrop-blur-md sticky top-0 z-50 border-b border-slate-200/90">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-6 lg:gap-8">
+    <a href="/" class="font-display text-base sm:text-lg font-black tracking-tight text-brand-blue whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity">${renderBrandWordmarkHtml(siteConfig)}</a>
+    <nav aria-label="Offer page navigation" class="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
+      <a href="#overview" class="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0">${escapeHtml(landingCopy.navOverview)}</a>
+      <a href="#how-it-works" class="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0">${escapeHtml(landingCopy.navHowToClaim)}</a>
+      <a href="#eligibility" class="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0">${escapeHtml(landingCopy.navEligibility)}</a>
+      <a href="#faq" class="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0">${escapeHtml(landingCopy.navFaq)}</a>
+    </nav>
+    <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-red text-white text-xs font-semibold rounded-lg hover:bg-[#9E0827] transition-colors whitespace-nowrap shrink-0 max-w-[180px] sm:max-w-none">
+      <span class="truncate">${escapeHtml(ctaLabel)}</span>
+      ${SVG_EXT_SM}
     </a>
   </div>
 </header>`;
 }
 
 function buildFooterHtml(siteConfig: SiteConfig, activeCategories: OfferCategoryInfo[]): string {
-  const brandName = escapeHtml(siteConfig.brandName || 'Reward Radar US');
+  const brandName = siteConfig.brandName || 'Reward Radar US';
   const disclaimer = escapeHtml(siteConfig.footerDisclaimer);
   const copyright = escapeHtml(siteConfig.footerCopyright);
-  return `<footer class="bg-slate-900 text-white pt-16 pb-10 px-4 mt-16">
-  <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
-    <div class="md:col-span-2 space-y-4">
-      <div class="text-xl font-black">${brandName}</div>
-      <p class="text-slate-400 text-sm max-w-md leading-relaxed">${disclaimer}</p>
+  return `<footer class="bg-slate-900 text-white pt-16 pb-10 px-4">
+  <div class="max-w-7xl mx-auto">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-12 mb-16">
+      <div class="md:col-span-2 space-y-5">
+        <div class="flex items-center gap-3">
+          ${siteConfig.footerIconUrl ? `<img src="${escapeHtml(siteConfig.footerIconUrl)}" alt="${escapeHtml(brandName)} Footer Icon" width="40" height="40" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="h-10 w-10 rounded-xl object-contain shrink-0" />` : ''}
+          <div class="font-display text-2xl font-black tracking-tight">${renderBrandWordmarkHtml(siteConfig)}</div>
+          <h2 class="sr-only">Site Directory &amp; Trust Links</h2>
+        </div>
+        <p class="text-slate-400 text-sm max-w-md leading-relaxed">${disclaimer}</p>
+      </div>
+      <div class="space-y-4">
+        <h3 class="font-bold uppercase tracking-widest text-xs text-slate-400">Categories</h3>
+        <ul class="space-y-2 text-sm text-slate-300">
+          ${
+            activeCategories.length > 0
+              ? activeCategories
+                  .map(
+                    (c) =>
+                      `<li><a href="/category/${encodeURIComponent(c.slug)}" class="hover:text-white underline decoration-slate-700">${escapeHtml(c.label)}</a></li>`,
+                  )
+                  .join('\n          ')
+              : `<li><a href="/#offers" class="hover:text-white underline decoration-slate-700">All Verified Offers</a></li>`
+          }
+        </ul>
+      </div>
+      <div class="space-y-4">
+        <h3 class="font-bold uppercase tracking-widest text-xs text-slate-400">${escapeHtml(siteConfig.footerLinksHeading || 'Trust & Legal')}</h3>
+        <ul class="space-y-2 text-sm text-slate-300">
+          <li><a href="/about" class="hover:text-white underline decoration-slate-700">About &amp; Editorial Policy</a></li>
+          <li><a href="/contact" class="hover:text-white underline decoration-slate-700">Contact Us</a></li>
+          <li><a href="/privacy-policy" class="hover:text-white underline decoration-slate-700">${escapeHtml(siteConfig.privacyPolicyLabel || 'Privacy Policy')}</a></li>
+          <li><a href="/terms" class="hover:text-white underline decoration-slate-700">${escapeHtml(siteConfig.termsOfServiceLabel || 'Terms of Service')}</a></li>
+          <li><a href="/disclosures#offer-disclosure" class="hover:text-white underline decoration-slate-700">Offer Disclosure</a></li>
+          <li><a href="/disclosures#advertising-disclosure" class="hover:text-white underline decoration-slate-700">Advertising Disclosure</a></li>
+          <li><a href="/disclosures#brand-disclaimer" class="hover:text-white underline decoration-slate-700">Brand Disclaimer</a></li>
+        </ul>
+      </div>
     </div>
-    <div>
-      <div class="font-bold uppercase tracking-widest text-xs text-slate-400 mb-3">Categories</div>
-      <ul class="space-y-2 text-sm text-slate-300">
-        ${
-          activeCategories.length > 0
-            ? activeCategories
-                .map(
-                  (c) =>
-                    `<li><a href="/category/${encodeURIComponent(c.slug)}" class="hover:text-white underline">${escapeHtml(c.label)}</a></li>`,
-                )
-                .join('\n        ')
-            : `<li><a href="/#offers" class="hover:text-white underline">All Verified Offers</a></li>`
-        }
-      </ul>
+    <div class="pt-8 border-t border-slate-800 flex flex-col sm:flex-row justify-between gap-4 text-xs text-slate-400">
+      <p>&copy; ${copyright}</p>
+      <span>${escapeHtml(siteConfig.footerRegion || 'United States')}</span>
     </div>
-    <div>
-      <div class="font-bold uppercase tracking-widest text-xs text-slate-400 mb-3">${escapeHtml(siteConfig.footerLinksHeading || 'Trust & Legal')}</div>
-      <ul class="space-y-2 text-sm text-slate-300">
-        <li><a href="/about" class="hover:text-white underline">About &amp; Editorial Policy</a></li>
-        <li><a href="/contact" class="hover:text-white underline">Contact Us</a></li>
-        <li><a href="/privacy-policy" class="hover:text-white underline">${escapeHtml(siteConfig.privacyPolicyLabel || 'Privacy Policy')}</a></li>
-        <li><a href="/terms" class="hover:text-white underline">${escapeHtml(siteConfig.termsOfServiceLabel || 'Terms of Service')}</a></li>
-        <li><a href="/disclosures#offer-disclosure" class="hover:text-white underline">Offer Disclosure</a></li>
-        <li><a href="/disclosures#advertising-disclosure" class="hover:text-white underline">Advertising Disclosure</a></li>
-        <li><a href="/disclosures#brand-disclaimer" class="hover:text-white underline">Brand Disclaimer</a></li>
-      </ul>
-    </div>
-  </div>
-  <div class="max-w-7xl mx-auto pt-8 border-t border-slate-800 flex flex-col sm:flex-row justify-between gap-4 text-xs text-slate-400">
-    <p>&copy; ${copyright}</p>
-    <span>${escapeHtml(siteConfig.footerRegion || 'United States')}</span>
   </div>
 </footer>`;
 }
 
-function renderOfferCardHtml(offer: OfferItem, offerPath: string): string {
+function renderOfferVisualHtml(
+  offer: OfferItem,
+  landingCopy?: LandingPageCopy,
+  priority = false,
+): string {
+  const rawAspect: BannerAspectRatio =
+    landingCopy && landingCopy.syncCardAspect ? landingCopy.bannerAspect : '16/9';
+  const cardAspect: BannerAspectRatio = rawAspect === 'auto' ? '16/9' : rawAspect;
+  const aspectMeta = getBannerAspectMeta(cardAspect);
+  const isContain = Boolean(landingCopy?.syncCardAspect && landingCopy.bannerFit === 'contain');
+  const focusPos: BannerFocusPosition =
+    landingCopy && landingCopy.syncCardAspect ? landingCopy.bannerPosition : 'center';
+  const accentHex = BLUEPRINT_LIMITS.hexColorRegex.test(offer.color) ? offer.color : '#002868';
+  const imgW = Math.round(aspectMeta.width * (800 / 1200));
+  const imgH = Math.round(aspectMeta.height * (800 / 1200));
+  const badge = offer.badgeText?.trim();
+
+  const mediaHtml = offer.image
+    ? `<img src="${escapeHtml(offer.image)}" alt="${escapeHtml(buildOfferAltText(offer))}" width="${imgW}" height="${imgH}" loading="${priority ? 'eager' : 'lazy'}" decoding="async" fetchpriority="${priority ? 'high' : 'auto'}" referrerpolicy="no-referrer" class="w-full h-full block transition-opacity duration-200 group-hover:opacity-95 ${
+        isContain ? 'object-contain object-center' : `object-cover ${OBJECT_POS_CLASS[focusPos] || 'object-center'}`
+      }" />`
+    : `<div class="w-full h-full p-7 flex flex-col justify-between text-white" style="background:linear-gradient(135deg, ${escapeHtml(accentHex)} 0%, #0F172A 100%)">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold tracking-wide text-white/85">${escapeHtml(offer.brand)}</span>
+          ${SVG_GIFT_CARD}
+        </div>
+        <div>
+          <div class="font-display text-4xl font-black tracking-tight tabular-nums font-mono">${escapeHtml(offer.amount)}</div>
+          <div class="text-xs text-white/80 mt-1">${escapeHtml(offer.name)}</div>
+        </div>
+      </div>`;
+
+  const badgeHtml =
+    badge && !isContain
+      ? `<div class="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/70 via-black/25 to-transparent pointer-events-none flex items-end px-4 pb-2.5" aria-hidden="true"><span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/95 truncate">${SVG_SHIELD_SM}${escapeHtml(badge)}</span></div>`
+      : '';
+
+  return `<div class="w-full relative overflow-hidden ${aspectMeta.aspectClass || 'aspect-[16/9]'} ${
+    isContain ? 'bg-slate-50 border-b border-slate-100' : 'bg-slate-100'
+  }">${mediaHtml}${badgeHtml}</div>`;
+}
+
+function renderOfferCardHtml(
+  offer: OfferItem,
+  offerPath: string,
+  landingCopy?: LandingPageCopy,
+  priority = false,
+): string {
   const categorySlug = getCategorySlug(offer.category);
-  return `<article class="bg-white rounded-3xl overflow-hidden shadow-sm border border-slate-200 flex flex-col">
-  ${
-    offer.image
-      ? `<a href="${escapeHtml(offerPath)}"><img src="${escapeHtml(offer.image)}" alt="${escapeHtml(buildOfferAltText(offer))}" width="800" height="450" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="w-full aspect-[16/9] object-cover" /></a>`
-      : ''
-  }
-  <div class="p-6 flex-1 flex flex-col justify-between gap-4">
+  const categoryPath = `/category/${encodeURIComponent(categorySlug)}`;
+  const preview = getShortDescriptionSsr(offer.desc, 14);
+  return `<article class="group bg-white rounded-[2.5rem] overflow-hidden shadow-xl shadow-slate-200/50 border border-slate-100 flex flex-col h-full hover:-translate-y-1.5 transition-all duration-300">
+  <a href="${escapeHtml(offerPath)}" class="block focus:outline-none">
+    ${renderOfferVisualHtml(offer, landingCopy, priority)}
+  </a>
+  <div class="p-8 flex-grow flex flex-col justify-between space-y-6">
     <div>
-      <div class="flex items-center justify-between gap-2 text-xs font-bold text-slate-500 mb-2">
-        <a href="/category/${encodeURIComponent(categorySlug)}" class="text-brand-blue hover:underline">${escapeHtml(offer.category)}</a>
-        <span>${escapeHtml(offer.amount)}</span>
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <a href="${escapeHtml(categoryPath)}" class="text-[11px] font-bold uppercase tracking-wider text-brand-blue hover:underline">${escapeHtml(offer.category)}</a>
+        <span class="text-xs font-black text-brand-red">${escapeHtml(offer.amount)}</span>
       </div>
-      <h3 class="text-xl font-bold text-slate-900">
-        <a href="${escapeHtml(offerPath)}" class="hover:text-brand-blue">${escapeHtml(offer.name)}</a>
-      </h3>
-      <p class="text-slate-600 text-sm mt-2">${escapeHtml(offer.desc)}</p>
+      <a href="${escapeHtml(offerPath)}" class="block focus:outline-none">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <h3 class="text-xl font-bold text-slate-800 group-hover:text-brand-blue transition-colors">${escapeHtml(offer.name)}</h3>
+        </div>
+        <p class="text-slate-600 text-sm leading-relaxed">${escapeHtml(preview)}</p>
+      </a>
     </div>
-    <div class="flex items-center gap-3 pt-2 border-t border-slate-100">
-      <a href="${escapeHtml(offerPath)}" class="text-xs font-bold text-brand-blue hover:underline">View Eligibility &amp; Steps</a>
-      <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="ml-auto px-4 py-2 bg-brand-blue text-white rounded-xl text-xs font-bold">${escapeHtml(offer.buttonText?.trim() || 'CLAIM REWARD')}</a>
+    <div class="space-y-4">
+      <div class="flex items-center justify-between text-xs font-bold text-slate-500 pt-2 border-t border-slate-100">
+        <span>${escapeHtml(offer.brand)}</span>
+        <a href="${escapeHtml(offerPath)}" class="text-brand-blue hover:underline">Eligibility &amp; Details &rarr;</a>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="flex-1 flex items-center justify-center gap-2 py-4 bg-brand-blue text-white rounded-2xl font-black tracking-wide shadow-lg hover:bg-brand-red transition-all">${escapeHtml(offer.buttonText?.trim() || 'CLAIM REWARD')} ${SVG_ARROW_RIGHT}</a>
+      </div>
     </div>
   </div>
 </article>`;
@@ -229,11 +391,58 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
         offers: [],
         faqs: [],
         isDatabaseSeeded: false,
+        fromDatabase: false,
       },
     };
   }
 
-  const { siteConfig, allOffers, faqs, isDatabaseSeeded } = await loadPublicSeoState(env);
+  const { siteConfig, allOffers, faqs, isDatabaseSeeded, fromDatabase } =
+    await loadPublicSeoState(env);
+
+  // If Cloudflare D1 is temporarily unreachable or unconfigured, never flash built-in preview/seed
+  // data. Render a neutral loading shell matching App.tsx so the client fetches live D1 directly.
+  if (!fromDatabase) {
+    const cleanPath = rawPathname || '/';
+    const canonicalUrl = `${origin}${cleanPath}`;
+    const safeBrand = siteConfig.brandName || 'Reward Radar US';
+    const googleSiteVerification = sanitizeGoogleVerificationCode(
+      env.GOOGLE_SITE_VERIFICATION,
+    );
+    return {
+      status: 200,
+      kind: cleanPath === '/' ? 'home' : 'offer',
+      canonicalPathname: cleanPath,
+      canonicalUrl,
+      title: safeBrand,
+      description: `Loading latest verified listings from ${safeBrand}.`,
+      robots: 'noindex, nofollow',
+      ogType: 'website',
+      socialImage: `${origin}/favicon-512x512.png`,
+      socialImageAlt: safeBrand,
+      googleSiteVerification: googleSiteVerification || undefined,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'WebSite',
+            name: safeBrand,
+            url: `${origin}/`,
+            inLanguage: 'en-US',
+          },
+        ],
+      },
+      bodyHtml: `<div class="min-h-screen bg-[#F3F4F6] text-slate-900 flex items-center justify-center p-6"><div class="w-8 h-8 border-4 border-slate-300 border-t-brand-blue rounded-full animate-spin" aria-label="Loading"></div></div>`,
+      initialData: {
+        siteConfig: {} as SiteConfig,
+        offers: [],
+        faqs: [],
+        isDatabaseSeeded: false,
+        fromDatabase: false,
+      },
+    };
+  }
+
+  const siteLandingCopy = resolveLandingCopy(siteConfig);
   const activeOffers = allOffers.filter((o) => o.active);
   const activeCategories = getActiveCategories(activeOffers);
   const { offerSlugById } = buildOfferSlugMaps(activeOffers);
@@ -266,7 +475,13 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
         socialImageAlt: '',
         jsonLd: {},
         bodyHtml: '',
-        initialData: { siteConfig, offers: activeOffers, faqs, isDatabaseSeeded },
+        initialData: {
+          siteConfig,
+          offers: activeOffers,
+          faqs,
+          isDatabaseSeeded,
+          fromDatabase: true,
+        },
       };
     }
     legacyExpiredSegment = key;
@@ -327,6 +542,7 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     articleTags?: string[];
     extraGraph?: Array<Record<string, unknown>>;
     mainHtml: string;
+    headerHtml?: string;
   }): SeoResolution => {
     const canonicalUrl = `${origin}${params.canonicalPathname}`;
     const socialImage =
@@ -342,9 +558,9 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
       '@graph': [baseWebSiteNode, baseOrgNode, ...(params.extraGraph ?? [])],
     };
 
-    const bodyHtml = `<div class="min-h-screen bg-[#F3F4F6] text-slate-900">
-${buildNavHtml(siteConfig)}
-<main id="main-content">${params.mainHtml}</main>
+    const bodyHtml = `<div class="bg-[#F3F4F6] text-slate-900 selection:bg-red-100 overflow-x-hidden pt-0 min-h-screen flex flex-col">
+${params.headerHtml || buildNavHtml(siteConfig)}
+<main id="main-content" class="flex-1">${params.mainHtml}</main>
 ${buildFooterHtml(siteConfig, activeCategories)}
 </div>`;
 
@@ -373,6 +589,7 @@ ${buildFooterHtml(siteConfig, activeCategories)}
         offers: activeOffers,
         faqs,
         isDatabaseSeeded,
+        fromDatabase: true,
       },
     };
   };
@@ -415,48 +632,115 @@ ${buildFooterHtml(siteConfig, activeCategories)}
       });
     }
 
-    const mainHtml = `<section class="pt-8 pb-5 px-4 text-center max-w-4xl mx-auto space-y-4">
-  ${siteConfig.heroEyebrow.trim() ? `<span class="inline-block px-3.5 sm:px-4 py-1.5 rounded-full bg-red-100 text-brand-red font-bold text-[11px] sm:text-xs uppercase">${escapeHtml(siteConfig.heroEyebrow)}</span>` : ''}
-  <h1 class="font-display text-4xl md:text-6xl font-black text-slate-950 tracking-tight leading-[1.04]">${escapeHtml(siteConfig.heroTitleLine1)} ${escapeHtml(siteConfig.heroTitleLine2)}</h1>
-  <p class="text-lg text-slate-600 max-w-2xl mx-auto">${escapeHtml(siteConfig.heroSubtitle)}</p>
-</section>
-<section id="offers" class="max-w-7xl mx-auto px-4 pt-6 pb-12 space-y-8">
-  <div class="flex flex-wrap items-center justify-between gap-4">
-    <div>
-      <h2 class="font-display text-xl sm:text-2xl md:text-3xl font-black text-brand-blue leading-snug tracking-tight">${escapeHtml(siteConfig.offersHeading)}</h2>
-      <p class="text-slate-600 text-xs sm:text-sm md:text-base mt-1.5">${escapeHtml(siteConfig.offersSubheading)}</p>
-    </div>
+    const hasHeroImage = Boolean(siteConfig.heroImageUrl?.trim());
+    const aboutHeadingHtml =
+      siteConfig.aboutHeading === 'Why Americans Trust Reward Radar.'
+        ? `Why Americans Trust <br /><span class="text-brand-red">Reward Radar.</span>`
+        : escapeHtml(siteConfig.aboutHeading);
+
+    const mainHtml = `<section class="relative pt-8 md:pt-10 ${hasHeroImage ? 'pb-6 md:pb-8' : 'pb-4 md:pb-6'} px-4 overflow-hidden">
+  <div class="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-brand-blue/5 to-transparent -z-10"></div>
+  <div class="max-w-4xl mx-auto text-center space-y-4">
     ${
-      activeCategories.length > 0
-        ? `<nav aria-label="Reward categories" class="flex flex-wrap gap-2">
-      ${activeCategories.map((c) => `<a href="/category/${encodeURIComponent(c.slug)}" class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-brand-blue hover:border-brand-blue">${escapeHtml(c.label)}</a>`).join('')}
-    </nav>`
+      siteConfig.heroEyebrow.trim()
+        ? `<div class="inline-flex items-center justify-center gap-1.5 flex-wrap max-w-full">
+      <span class="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-full bg-red-100 text-brand-red font-bold text-[11px] sm:text-xs uppercase tracking-wider sm:tracking-widest border border-red-200 leading-snug">
+        ${SVG_STAR}
+        <span>${escapeHtml(siteConfig.heroEyebrow)}</span>
+      </span>
+    </div>`
         : ''
     }
+    <h1 class="font-display text-4xl md:text-6xl lg:text-[4.5rem] font-black text-slate-950 leading-[1.04] tracking-[-0.028em] [text-wrap:balance]">
+      ${escapeHtml(siteConfig.heroTitleLine1)} <br />
+      <span class="animate-shimmer">${escapeHtml(siteConfig.heroTitleLine2)}</span>
+    </h1>
+    <p class="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">${escapeHtml(siteConfig.heroSubtitle)}</p>
   </div>
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-    ${activeOffers.map((offer) => renderOfferCardHtml(offer, getOfferPath(offer.id))).join('\n')}
+  ${
+    hasHeroImage
+      ? `<div class="max-w-5xl mx-auto mt-6">
+    <a href="/#offers" class="block rounded-2xl md:rounded-[2rem] overflow-hidden shadow-2xl shadow-slate-300/60 border border-slate-200/80 aspect-[16/9]">
+      <img src="${escapeHtml(siteConfig.heroImageUrl)}" alt="${escapeHtml(brandName)} verified US rewards showcase" width="1280" height="720" loading="eager" decoding="async" fetchpriority="high" referrerpolicy="no-referrer" class="w-full h-full object-cover block" />
+    </a>
+  </div>`
+      : ''
+  }
+</section>
+<section id="offers" class="max-w-7xl mx-auto px-4 pt-6 pb-14 md:pt-8 md:pb-16">
+  <div class="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
+    <div>
+      <h2 class="font-display text-xl sm:text-2xl md:text-3xl font-black text-brand-blue flex items-center gap-2 sm:gap-3 leading-snug tracking-tight">
+        ${SVG_GIFT}
+        <span>${escapeHtml(siteConfig.offersHeading)}</span>
+      </h2>
+      <p class="text-xs sm:text-sm md:text-base text-slate-600 font-medium mt-1.5">${escapeHtml(siteConfig.offersSubheading)}</p>
+    </div>
+  </div>
+  ${
+    activeCategories.length > 0
+      ? `<nav aria-label="Offer Categories" class="flex flex-wrap items-center gap-2 mb-10">
+    <span class="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1 inline-flex items-center gap-1">${SVG_TAG} Categories:</span>
+    ${activeCategories.map((c) => `<a href="/category/${encodeURIComponent(c.slug)}" class="px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:border-brand-blue hover:text-brand-blue transition-colors">${escapeHtml(c.label)}</a>`).join('\n    ')}
+  </nav>`
+      : ''
+  }
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+    ${activeOffers.map((offer, idx) => renderOfferCardHtml(offer, getOfferPath(offer.id), siteLandingCopy, idx === 0 && !hasHeroImage)).join('\n')}
   </div>
 </section>
-<section id="about" class="bg-brand-blue text-white py-16 px-4">
-  <div class="max-w-4xl mx-auto space-y-6 text-center">
-    <h2 class="text-3xl md:text-4xl font-black">${escapeHtml(siteConfig.aboutHeading)}</h2>
-    <p class="text-white/80 text-base">${escapeHtml(siteConfig.aboutSubheading)}</p>
-    <p class="text-white/75 text-sm">${escapeHtml(siteConfig.editorialNote)} — <a href="/about" class="underline font-bold text-white">Read Editorial Policy</a></p>
+<section id="about" class="bg-brand-blue py-20 text-white overflow-hidden relative">
+  <div class="max-w-5xl mx-auto px-4 relative z-10 space-y-10 text-center">
+    <div class="space-y-4">
+      <h2 class="font-display text-3xl md:text-5xl font-black leading-tight tracking-tight">${aboutHeadingHtml}</h2>
+      <p class="text-white/80 max-w-2xl mx-auto text-base md:text-lg">${escapeHtml(siteConfig.aboutSubheading)}</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-8 text-left">
+      <div class="flex gap-4 p-6 bg-white/5 rounded-3xl border border-white/10 backdrop-blur-sm">
+        <div class="flex-shrink-0 w-12 h-12 bg-white/10 rounded-xl flex items-center justify-center border border-white/20">${SVG_SHIELD_FEATURE}</div>
+        <div>
+          <h3 class="text-xl font-bold mb-1">${escapeHtml(siteConfig.aboutFeature1Title)}</h3>
+          <p class="text-white/75 text-sm leading-relaxed">${escapeHtml(siteConfig.aboutFeature1Desc)}</p>
+        </div>
+      </div>
+      <div class="flex gap-4 p-6 bg-white/5 rounded-3xl border border-white/10 backdrop-blur-sm">
+        <div class="flex-shrink-0 w-12 h-12 bg-white/10 rounded-xl flex items-center justify-center border border-white/20">${SVG_ZAP_FEATURE}</div>
+        <div>
+          <h3 class="text-xl font-bold mb-1">${escapeHtml(siteConfig.aboutFeature2Title)}</h3>
+          <p class="text-white/75 text-sm leading-relaxed">${escapeHtml(siteConfig.aboutFeature2Desc)}</p>
+        </div>
+      </div>
+    </div>
+    <div class="bg-white/5 border border-white/15 rounded-3xl p-6 max-w-3xl mx-auto text-sm text-white/85 space-y-3">
+      <div class="font-bold text-white">${escapeHtml(siteConfig.editorialName)} &mdash; ${escapeHtml(siteConfig.editorialRole)}</div>
+      <p class="text-white/75 leading-relaxed">${escapeHtml(siteConfig.editorialNote)}</p>
+      <p class="text-white/70 text-xs leading-relaxed">${escapeHtml(brandName)} curates verified US online offers, free promotional offers, exclusive online offers, and consumer offers USA &mdash; helping US residents compare the latest US promotional deals, special offers online, and online sign up offers in one transparent directory.</p>
+      <div class="flex flex-wrap justify-center gap-4 pt-1 text-xs font-bold">
+        <a href="/about" class="underline text-white hover:text-red-200">Read Full Editorial Policy</a>
+        <a href="/contact" class="underline text-white hover:text-red-200">Contact Verification Desk</a>
+      </div>
+    </div>
   </div>
 </section>
 ${
   faqs.length > 0
-    ? `<section class="max-w-4xl mx-auto px-4 py-16 space-y-4">
-  <h2 class="text-3xl font-black text-center text-slate-900">${escapeHtml(siteConfig.faqHeading)}</h2>
-  ${faqs
-    .map(
-      (f) => `<details class="bg-white rounded-2xl border border-slate-200 p-5">
-    <summary class="font-bold text-slate-800">${escapeHtml(f.question)}</summary>
-    <p class="text-slate-600 text-sm mt-3">${escapeHtml(f.answer)}</p>
-  </details>`,
-    )
-    .join('\n')}
+    ? `<section class="max-w-4xl mx-auto px-4 py-20 cv-auto">
+  <div class="flex flex-col items-center mb-12 gap-3">
+    <h2 class="font-display text-3xl font-black text-center text-slate-900 tracking-tight">${escapeHtml(siteConfig.faqHeading)}</h2>
+  </div>
+  <div class="space-y-4">
+    ${faqs
+      .map(
+        (f) => `<details class="group bg-white rounded-2xl border border-slate-200 overflow-hidden cursor-pointer">
+      <summary class="flex items-center justify-between p-6 font-bold text-slate-800 focus:outline-none list-none">
+        <h3 class="text-base font-bold text-slate-800 m-0">${escapeHtml(f.question)}</h3>
+        <span class="group-open:rotate-180 transition-transform duration-300 shrink-0 ml-4">${SVG_CHEVRON_DOWN}</span>
+      </summary>
+      <div class="px-6 pb-6 text-slate-600 text-sm leading-relaxed">${escapeHtml(f.answer)}</div>
+    </details>`,
+      )
+      .join('\n    ')}
+  </div>
 </section>`
     : ''
 }`;
@@ -467,6 +751,7 @@ ${
       canonicalPathname: '/',
       title,
       description,
+      preloadImage: hasHeroImage ? toPublicImageUrl(siteConfig.heroImageUrl, origin) || undefined : undefined,
       extraGraph,
       mainHtml,
     });
@@ -777,7 +1062,13 @@ ${
           socialImageAlt: '',
           jsonLd: {},
           bodyHtml: '',
-          initialData: { siteConfig, offers: activeOffers, faqs, isDatabaseSeeded },
+          initialData: {
+            siteConfig,
+            offers: activeOffers,
+            faqs,
+            isDatabaseSeeded,
+            fromDatabase: true,
+          },
         };
       }
 
@@ -921,113 +1212,347 @@ ${
         },
       ];
 
-      const ssrBannerImgClass =
-        landingCopy.bannerAspect === 'auto'
-          ? 'w-full h-auto max-h-[540px] object-contain mx-auto block rounded-2xl border border-slate-200 bg-slate-50'
-          : effectiveFit === 'contain'
-            ? `w-full ${bannerMeta.aspectClass} object-contain bg-slate-50 rounded-2xl border border-slate-200 block`
-            : `w-full ${bannerMeta.aspectClass} object-cover rounded-2xl border border-slate-200 block`;
-      const ssrOverviewHeading = fmt(
+      const effectivePos: BannerFocusPosition =
+        offerOverride?.bannerPosition || landingCopy.bannerPosition;
+      const isAutoAspect = landingCopy.bannerAspect === 'auto';
+      const isContainFit = effectiveFit === 'contain';
+      const formattedDate = formatVerifiedDateSsr(activeOffer.lastVerifiedAt);
+      const ssrTokensWithDate = { ...ssrTokens, date: formattedDate };
+      const fmtDated = (tpl: string) => formatLandingTemplate(tpl, ssrTokensWithDate);
+      const headlineData = splitLandingHeadline(activeOffer);
+      const headlineHtml = headlineData.segments
+        .map((seg) =>
+          seg.accent
+            ? `<span class="text-brand-red underline decoration-brand-red/25 underline-offset-[6px] decoration-[3px]">${escapeHtml(seg.text)}</span>`
+            : `<span>${escapeHtml(seg.text)}</span>`,
+        )
+        .join('');
+      const amountKickerText =
+        offerOverride?.amountKicker?.trim() ||
+        `${activeOffer.amount} ${landingCopy.amountKickerSuffix}`.trim();
+      const primaryCtaLabel =
+        activeOffer.buttonText?.trim() || `Claim ${activeOffer.amount} Offer`;
+      const closingCtaLabel = offerOverride?.closingCtaLabel?.trim() || primaryCtaLabel;
+      const metricCostValue = offerOverride?.metricCostValue?.trim() || landingCopy.metricCostValue;
+      const metricAudienceValue =
+        offerOverride?.metricAudienceValue?.trim() || landingCopy.metricAudienceValue;
+      const secondaryCtaLabel =
+        offerOverride?.secondaryCtaLabel?.trim() || landingCopy.secondaryCtaLabel;
+      const heroDisclosureText = fmtDated(
+        offerOverride?.heroDisclosureText?.trim() || landingCopy.heroDisclosureText,
+      );
+      const accentHex = BLUEPRINT_LIMITS.hexColorRegex.test(activeOffer.color)
+        ? activeOffer.color
+        : '#002868';
+      const categoryPath = `/category/${encodeURIComponent(categorySlug)}`;
+
+      const ssrOverviewHeading = fmtDated(
         offerOverride?.overviewHeading || landingCopy.overviewHeadingTemplate,
       );
-      const ssrStepsHeading = fmt(offerOverride?.stepsHeading || landingCopy.stepsHeadingTemplate);
-      const ssrEligibilityHeading = fmt(
+      const ssrStepsHeading = fmtDated(
+        offerOverride?.stepsHeading || landingCopy.stepsHeadingTemplate,
+      );
+      const ssrStepsSubheading = fmtDated(
+        offerOverride?.stepsSubheading || landingCopy.stepsSubheading,
+      );
+      const ssrEligibilityHeading = fmtDated(
         offerOverride?.eligibilityHeading || landingCopy.eligibilityHeading,
       );
-      const ssrFactsHeading = fmt(offerOverride?.factsHeading || landingCopy.factsHeadingTemplate);
-      const ssrFaqHeading = fmt(offerOverride?.faqHeading || landingCopy.faqHeading);
-      const ssrRelatedHeading = fmt(landingCopy.relatedHeadingTemplate);
+      const ssrFactsHeading = fmtDated(
+        offerOverride?.factsHeading || landingCopy.factsHeadingTemplate,
+      );
+      const ssrFaqHeading = fmtDated(offerOverride?.faqHeading || landingCopy.faqHeading);
+      const ssrClosingEyebrow = fmtDated(
+        offerOverride?.closingEyebrow?.trim() || landingCopy.closingEyebrowTemplate,
+      );
+      const ssrClosingHeading = fmtDated(
+        offerOverride?.closingHeading?.trim() || landingCopy.closingHeadingTemplate,
+      );
+      const ssrClosingSubheading = fmtDated(
+        offerOverride?.closingSubheading?.trim() || landingCopy.closingSubheading,
+      );
+      const ssrClosingFootnote = fmtDated(
+        offerOverride?.closingFootnote?.trim() || landingCopy.closingFootnote,
+      );
+      const ssrRelatedHeading = fmtDated(landingCopy.relatedHeadingTemplate);
+      const ssrRelatedSubheading = fmtDated(landingCopy.relatedSubheading);
 
-      const mainHtml = `<article class="max-w-6xl mx-auto px-4 py-10 space-y-12">
-  <nav aria-label="Breadcrumb" class="text-xs font-medium text-slate-500">
-    <a href="/" class="hover:text-brand-blue">${escapeHtml(landingCopy.breadcrumbHome)}</a> /
-    <a href="/category/${encodeURIComponent(categorySlug)}" class="hover:text-brand-blue">${escapeHtml(categoryLabel)}</a> /
-    <span class="text-slate-900 font-semibold">${escapeHtml(activeOffer.name)}</span>
-  </nav>
-  <section class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-    <div class="lg:col-span-6 space-y-5 flex flex-col justify-center">
-      <p class="text-xs font-medium text-slate-500">${escapeHtml(activeOffer.brand)} · ${escapeHtml(categoryLabel)} · ${escapeHtml(offerOverride?.metricAudienceValue || landingCopy.metricAudienceValue)}</p>
-      <h1 class="font-display text-3xl md:text-5xl font-black text-slate-950 tracking-tight leading-[1.03]">${escapeHtml(activeOffer.name)}</h1>
-      <p class="text-base md:text-lg text-slate-600 leading-relaxed">${escapeHtml(activeOffer.desc || activeOffer.details)}</p>
-      <div class="flex flex-wrap items-center gap-6 pt-2 text-sm">
-        <div><span class="text-xs text-slate-500 block">${escapeHtml(landingCopy.metricRewardLabel)}</span><strong class="text-2xl font-extrabold text-brand-red">${escapeHtml(activeOffer.amount)}</strong></div>
-        <div><span class="text-xs text-slate-500 block">${escapeHtml(landingCopy.metricCostLabel)}</span><strong class="text-lg font-bold text-slate-900">${escapeHtml(offerOverride?.metricCostValue || landingCopy.metricCostValue)}</strong></div>
-        ${activeOffer.lastVerifiedAt ? `<div><span class="text-xs text-slate-500 block">${escapeHtml(landingCopy.factReviewedLabel)}</span><strong class="text-sm font-semibold text-slate-900">${escapeHtml(activeOffer.lastVerifiedAt)}</strong></div>` : ''}
+      const bannerMediaHtml = activeOffer.image
+        ? `<img src="${escapeHtml(activeOffer.image)}" alt="${escapeHtml(offerAltText)}" width="${bannerMeta.width}" height="${bannerMeta.height}" loading="eager" decoding="async" fetchpriority="high" referrerpolicy="no-referrer" class="${
+            isAutoAspect
+              ? 'w-full h-auto max-h-[540px] object-contain mx-auto block'
+              : isContainFit
+                ? 'w-full h-full object-contain object-center block'
+                : `w-full h-full object-cover ${OBJECT_POS_CLASS[effectivePos] || 'object-center'} block`
+          }" />`
+        : `<div class="w-full h-full min-h-[260px] p-8 sm:p-10 flex flex-col justify-between text-white aspect-[16/9]" style="background:linear-gradient(135deg, ${escapeHtml(accentHex)} 0%, #0F172A 100%)">
+            <div class="flex items-center justify-between text-xs font-medium text-white/80"><span>${escapeHtml(activeOffer.brand)}</span><span>${escapeHtml(categoryLabel)}</span></div>
+            <div class="space-y-2">
+              <div class="font-display text-5xl sm:text-6xl font-black tracking-tight tabular-nums font-mono">${escapeHtml(activeOffer.amount)}</div>
+              <div class="text-base sm:text-lg text-white/90 font-semibold max-w-md [text-wrap:balance]">${escapeHtml(activeOffer.name)}</div>
+            </div>
+            <div class="flex items-center justify-between text-xs text-white/75 pt-4 border-t border-white/15">
+              <span>${escapeHtml(activeOffer.badgeText?.trim() || landingCopy.bannerDefaultBadgeFallback)}</span>
+              <span class="tabular-nums">${escapeHtml(landingCopy.bannerCheckedPrefix)} ${escapeHtml(formattedDate)}</span>
+            </div>
+          </div>`;
+
+      const bannerCaptionHtml =
+        landingCopy.showBannerCaptionBar && activeOffer.image
+          ? `<figcaption class="px-4 sm:px-5 py-3.5 bg-[#F8FAFC] border-t border-slate-200 flex items-center justify-between gap-4">
+              <div class="min-w-0">
+                <div class="text-[11px] font-medium text-slate-500 truncate">${escapeHtml(activeOffer.badgeText?.trim() || landingCopy.bannerCaptionFallback)}</div>
+                <div class="text-xs sm:text-sm font-semibold text-slate-900 truncate">${escapeHtml(activeOffer.brand)} &middot; ${escapeHtml(categoryLabel)}</div>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <span class="font-mono text-sm sm:text-base font-extrabold tabular-nums text-brand-red">${escapeHtml(activeOffer.amount)}</span>
+              </div>
+            </figcaption>`
+          : '';
+
+      const mainHtml = `<div class="bg-[#F8FAFC] pb-24 lg:pb-16">
+  <article>
+    <section class="bg-white border-b border-slate-200">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-12 sm:pt-7 sm:pb-16 space-y-8 sm:space-y-10">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
+            <a href="/" class="hover:text-brand-blue transition-colors whitespace-nowrap">${escapeHtml(landingCopy.breadcrumbHome)}</a>
+            ${SVG_CHEVRON_RIGHT_SM}
+            <a href="${escapeHtml(categoryPath)}" class="hover:text-brand-blue transition-colors whitespace-nowrap">${escapeHtml(categoryLabel)}</a>
+            ${SVG_CHEVRON_RIGHT_SM}
+            <span class="text-slate-900 font-medium truncate max-w-[180px] sm:max-w-sm">${escapeHtml(activeOffer.name)}</span>
+          </nav>
+          <div class="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-medium text-slate-600 shrink-0">
+            <a href="/#offers" class="inline-flex items-center gap-1.5 hover:text-brand-blue transition-colors whitespace-nowrap">${SVG_ARROW_LEFT}<span>${escapeHtml(landingCopy.backToOffersLabel)}</span></a>
+            <span class="inline-flex items-center gap-1.5 whitespace-nowrap">${SVG_COPY}<span>${escapeHtml(landingCopy.copyLinkLabel)}</span></span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-9 lg:gap-12 items-center">
+          <div class="lg:col-span-6 flex flex-col justify-center space-y-6">
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] font-medium text-slate-500">
+              <span class="text-brand-blue font-semibold">${escapeHtml(activeOffer.brand)}</span>
+              <span class="text-slate-300" aria-hidden="true">&middot;</span>
+              <a href="${escapeHtml(categoryPath)}" class="hover:text-brand-blue transition-colors">${escapeHtml(categoryLabel)}</a>
+              <span class="text-slate-300" aria-hidden="true">&middot;</span>
+              <span class="tabular-nums">${escapeHtml(landingCopy.verifiedPrefix)} ${escapeHtml(formattedDate)}</span>
+            </div>
+
+            <div class="space-y-4">
+              <div class="space-y-2.5">
+                ${
+                  (!headlineData.amountAlreadyInTitle && activeOffer.amount) ||
+                  offerOverride?.amountKicker
+                    ? `<p class="text-sm font-bold text-brand-red font-mono tabular-nums tracking-tight">${escapeHtml(amountKickerText)}</p>`
+                    : ''
+                }
+                <h1 class="font-display text-[clamp(2.4rem,4.7vw,3.9rem)] font-black text-slate-950 leading-[1.03] tracking-[-0.03em] [text-wrap:balance]">${headlineHtml}</h1>
+              </div>
+              <div class="w-12 h-[3px] bg-brand-red rounded-full" aria-hidden="true"></div>
+              <p class="text-base sm:text-[1.125rem] text-slate-600 leading-[1.65] max-w-[54ch]">${escapeHtml(activeOffer.desc || activeOffer.details)}</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-y-3 divide-x divide-slate-200 pt-1">
+              <div class="pr-5 sm:pr-7">
+                <div class="text-xs text-slate-500">${escapeHtml(landingCopy.metricRewardLabel)}</div>
+                <div class="mt-0.5 text-2xl sm:text-[1.875rem] font-extrabold text-slate-950 tracking-tight tabular-nums font-mono leading-none">${escapeHtml(activeOffer.amount)}</div>
+              </div>
+              <div class="px-5 sm:px-7">
+                <div class="text-xs text-slate-500">${escapeHtml(landingCopy.metricCostLabel)}</div>
+                <div class="mt-0.5 text-lg sm:text-xl font-bold text-slate-900 tabular-nums leading-none">${escapeHtml(metricCostValue)}</div>
+              </div>
+              <div class="pl-5 sm:pl-7">
+                <div class="text-xs text-slate-500">${escapeHtml(landingCopy.metricAudienceLabel)}</div>
+                <div class="mt-0.5 text-sm sm:text-base font-semibold text-slate-900 leading-none">${escapeHtml(metricAudienceValue)}</div>
+              </div>
+            </div>
+
+            <div class="space-y-3 pt-2">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-6">
+                <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-brand-red text-white rounded-xl font-bold text-base hover:bg-[#9E0827] transition-all duration-150 shadow-[0_12px_26px_-12px_rgba(191,10,48,0.6)] whitespace-nowrap min-h-[54px]">
+                  <span>${escapeHtml(primaryCtaLabel)}</span>
+                  ${SVG_EXT}
+                </a>
+                <a href="#how-it-works" class="inline-flex items-center justify-center sm:justify-start gap-1.5 text-sm font-semibold text-slate-700 hover:text-brand-blue transition-colors py-2 whitespace-nowrap">
+                  <span>${escapeHtml(secondaryCtaLabel)}</span>
+                  ${SVG_ARROW_DOWN}
+                </a>
+              </div>
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 leading-relaxed">
+                <span>${escapeHtml(heroDisclosureText)} &middot; <a href="/disclosures#offer-disclosure" class="underline decoration-slate-300 hover:text-slate-800">${escapeHtml(landingCopy.heroDisclosureLinkLabel)}</a></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 w-full">
+            <figure class="rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-[0_18px_40px_-28px_rgba(15,23,42,0.28)]">
+              <div class="relative w-full overflow-hidden ${isAutoAspect ? 'bg-slate-50' : bannerMeta.aspectClass} ${isContainFit ? 'bg-slate-50' : 'bg-slate-100'}">
+                ${bannerMediaHtml}
+              </div>
+              ${bannerCaptionHtml}
+            </figure>
+          </div>
+        </div>
+
+        <dl class="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-2xl bg-[#F8FAFC] divide-x divide-y lg:divide-y-0 divide-slate-200 overflow-hidden">
+          <div class="px-5 py-4 sm:px-6 sm:py-5">
+            <dt class="text-xs text-slate-500">${escapeHtml(landingCopy.factValueLabel)}</dt>
+            <dd class="mt-1 text-base sm:text-lg font-bold text-slate-950 tabular-nums font-mono">${escapeHtml(activeOffer.amount)}</dd>
+          </div>
+          <div class="px-5 py-4 sm:px-6 sm:py-5">
+            <dt class="text-xs text-slate-500">${escapeHtml(landingCopy.factBrandLabel)}</dt>
+            <dd class="mt-1 text-base sm:text-lg font-bold text-slate-950 truncate">${escapeHtml(activeOffer.brand)}</dd>
+          </div>
+          <div class="px-5 py-4 sm:px-6 sm:py-5">
+            <dt class="text-xs text-slate-500">${escapeHtml(landingCopy.factStatusLabel)}</dt>
+            <dd class="mt-1 text-sm sm:text-base font-semibold text-emerald-800 inline-flex items-center gap-1.5">${SVG_SHIELD_FACT}<span>${escapeHtml(landingCopy.factStatusActive)}</span></dd>
+          </div>
+          <div class="px-5 py-4 sm:px-6 sm:py-5">
+            <dt class="text-xs text-slate-500">${escapeHtml(landingCopy.factReviewedLabel)}</dt>
+            <dd class="mt-1 text-sm sm:text-base font-semibold text-slate-950 tabular-nums">${escapeHtml(formattedDate)}</dd>
+          </div>
+        </dl>
       </div>
-      <div class="pt-2">
-        <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="inline-flex items-center justify-center py-4 px-7 bg-brand-red text-white rounded-xl font-bold text-base">${escapeHtml(activeOffer.buttonText?.trim() || `Claim ${activeOffer.amount} Offer`)}</a>
+    </section>
+
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-12 sm:pt-16 pb-12">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+        <div class="lg:col-span-8 space-y-14">
+          <section id="overview" class="space-y-4">
+            <h2 class="font-display text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">${escapeHtml(ssrOverviewHeading)}</h2>
+            <p class="text-slate-700 leading-relaxed">${escapeHtml(activeOffer.details || activeOffer.desc)}</p>
+          </section>
+          <section id="how-it-works" class="space-y-4">
+            <div class="space-y-1.5">
+              <h2 class="font-display text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">${escapeHtml(ssrStepsHeading)}</h2>
+              <p class="text-sm text-slate-600">${escapeHtml(ssrStepsSubheading)}</p>
+            </div>
+            <ol class="space-y-4">
+              ${stepItems
+                .map(
+                  (step, idx) => `<li id="step-${idx + 1}" class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
+                <h3 class="text-base font-bold text-slate-900">${escapeHtml(step.number)}. ${escapeHtml(step.title)}</h3>
+                <p class="text-sm text-slate-600 mt-1.5 leading-relaxed">${escapeHtml(step.description)}</p>
+              </li>`,
+                )
+                .join('\n              ')}
+            </ol>
+          </section>
+          <section id="eligibility" class="space-y-4">
+            <h2 class="font-display text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">${escapeHtml(ssrEligibilityHeading)}</h2>
+            <div class="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
+              <p class="text-slate-700 text-sm leading-relaxed">${escapeHtml(activeOffer.eligibility || fmtDated(landingCopy.eligibilityDefaultText))}</p>
+              ${activeOffer.terms ? `<p class="text-slate-600 text-sm leading-relaxed pt-3 border-t border-slate-100"><strong>${escapeHtml(landingCopy.termsSummaryTitle)}:</strong> ${escapeHtml(activeOffer.terms)}</p>` : ''}
+            </div>
+          </section>
+          <section id="offer-facts" class="space-y-4">
+            <h2 class="font-display text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">${escapeHtml(ssrFactsHeading)}</h2>
+            <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+              <table class="w-full text-sm">
+                <tbody class="divide-y divide-slate-200">
+                  <tr><th class="text-left px-5 py-3.5 font-semibold text-slate-600 bg-slate-50/70 w-2/5">${escapeHtml(landingCopy.tableProgramNameLabel)}</th><td class="px-5 py-3.5 text-slate-900">${escapeHtml(activeOffer.name)}</td></tr>
+                  <tr><th class="text-left px-5 py-3.5 font-semibold text-slate-600 bg-slate-50/70">${escapeHtml(landingCopy.tableBrandLabel)}</th><td class="px-5 py-3.5 text-slate-900">${escapeHtml(activeOffer.brand)}</td></tr>
+                  <tr><th class="text-left px-5 py-3.5 font-semibold text-slate-600 bg-slate-50/70">${escapeHtml(landingCopy.tableValueLabel)}</th><td class="px-5 py-3.5 text-brand-red font-bold font-mono tabular-nums">${escapeHtml(activeOffer.amount)}</td></tr>
+                  <tr><th class="text-left px-5 py-3.5 font-semibold text-slate-600 bg-slate-50/70">${escapeHtml(landingCopy.tableCategoryLabel)}</th><td class="px-5 py-3.5"><a href="${escapeHtml(categoryPath)}" class="text-brand-blue underline">${escapeHtml(categoryLabel)}</a></td></tr>
+                  <tr><th class="text-left px-5 py-3.5 font-semibold text-slate-600 bg-slate-50/70">${escapeHtml(landingCopy.tableRegionLabel)}</th><td class="px-5 py-3.5 text-slate-900">${escapeHtml(fmtDated(landingCopy.tableRegionValue))}</td></tr>
+                  <tr><th class="text-left px-5 py-3.5 font-semibold text-slate-600 bg-slate-50/70">${escapeHtml(landingCopy.tableSourceLabel)}</th><td class="px-5 py-3.5 text-slate-900">${escapeHtml(activeOffer.verifiedSource || landingCopy.tableSourceFallback)}</td></tr>
+                  <tr><th class="text-left px-5 py-3.5 font-semibold text-slate-600 bg-slate-50/70">${escapeHtml(landingCopy.tableCheckedLabel)}</th><td class="px-5 py-3.5 text-slate-900 tabular-nums">${escapeHtml(formattedDate)}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section id="faq" class="space-y-4">
+            <h2 class="font-display text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">${escapeHtml(ssrFaqHeading)}</h2>
+            <div class="space-y-3">
+              ${offerFaqs
+                .map(
+                  (faq, idx) => `<details ${idx === 0 ? 'open' : ''} class="bg-white border border-slate-200 rounded-2xl p-5">
+                <summary class="font-semibold text-slate-900 cursor-pointer"><h3 class="inline text-base font-semibold">${escapeHtml(faq.question)}</h3></summary>
+                <p class="text-sm text-slate-600 mt-3 leading-relaxed">${escapeHtml(faq.answer)}</p>
+              </details>`,
+                )
+                .join('\n              ')}
+            </div>
+          </section>
+          <section class="text-xs text-slate-500 space-y-2 border-t border-slate-200 pt-6">
+            <p>${escapeHtml(landingCopy.editorialReviewedByPrefix)} ${escapeHtml(siteConfig.editorialName || `${brandName} Editorial Team`)}. <a href="/about" class="text-brand-blue underline">${escapeHtml(landingCopy.linkEditorialPolicy)}</a> &middot; <a href="/disclosures" class="text-brand-blue underline">${escapeHtml(landingCopy.linkOfferDisclosure)}</a> &middot; <a href="/contact" class="text-brand-blue underline">${escapeHtml(landingCopy.linkReportExpired)}</a></p>
+            ${offerKeywords.length > 0 ? `<p><strong>${escapeHtml(landingCopy.relatedTopicsLabel)}</strong> ${offerKeywords.slice(0, 8).map((kw) => escapeHtml(kw)).join(' &middot; ')}</p>` : ''}
+          </section>
+        </div>
+
+        <aside class="lg:col-span-4 hidden lg:block sticky top-24 space-y-6">
+          <div class="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
+            <div class="space-y-1.5">
+              <p class="text-xs text-slate-500">${escapeHtml(activeOffer.brand)} <span aria-hidden="true">&middot;</span> ${escapeHtml(categoryLabel)}</p>
+              <div class="text-3xl font-extrabold text-slate-950 tracking-tight tabular-nums font-mono">${escapeHtml(activeOffer.amount)}</div>
+              <p class="text-sm font-semibold text-slate-800 leading-snug [text-wrap:balance]">${escapeHtml(activeOffer.name)}</p>
+            </div>
+            <dl class="divide-y divide-slate-100 text-xs border-y border-slate-100">
+              <div class="py-2.5 flex items-center justify-between gap-2"><dt class="text-slate-500">${escapeHtml(landingCopy.sidebarFeeLabel)}</dt><dd class="font-semibold text-slate-900 tabular-nums">${escapeHtml(metricCostValue)}</dd></div>
+              <div class="py-2.5 flex items-center justify-between gap-2"><dt class="text-slate-500">${escapeHtml(landingCopy.sidebarResidencyLabel)}</dt><dd class="font-semibold text-slate-900">${escapeHtml(landingCopy.sidebarResidencyValue)}</dd></div>
+              <div class="py-2.5 flex items-center justify-between gap-2"><dt class="text-slate-500">${escapeHtml(landingCopy.sidebarAgeLabel)}</dt><dd class="font-semibold text-slate-900 tabular-nums">${escapeHtml(landingCopy.sidebarAgeValue)}</dd></div>
+              <div class="py-2.5 flex items-center justify-between gap-2"><dt class="text-slate-500">${escapeHtml(landingCopy.sidebarVerifiedLabel)}</dt><dd class="font-semibold text-slate-900 tabular-nums">${escapeHtml(formattedDate)}</dd></div>
+            </dl>
+            <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 bg-brand-red text-white rounded-xl font-bold text-sm hover:bg-[#9E0827] transition-colors whitespace-nowrap">
+              <span class="truncate">${escapeHtml(primaryCtaLabel)}</span>
+              ${SVG_EXT}
+            </a>
+            <div class="grid grid-cols-2 gap-2.5">
+              <span class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap">${SVG_COPY}<span>${escapeHtml(landingCopy.copyLinkLabel)}</span></span>
+              <span class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 whitespace-nowrap">${SVG_SHARE}<span>${escapeHtml(landingCopy.sidebarShareLabel)}</span></span>
+            </div>
+            <p class="text-[11px] text-slate-500 leading-relaxed text-center">${escapeHtml(landingCopy.sidebarDisclosurePrefix)} &middot; <a href="/disclosures" class="underline hover:text-slate-800">${escapeHtml(landingCopy.sidebarDisclosuresLink)}</a> &middot; <a href="/contact" class="underline hover:text-slate-800">${escapeHtml(landingCopy.sidebarReportLink)}</a></p>
+          </div>
+          ${
+            activeCategories.length > 0
+              ? `<div class="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
+            <h2 class="text-sm font-bold text-slate-950">${escapeHtml(landingCopy.sidebarCategoriesTitle)}</h2>
+            <ul class="divide-y divide-slate-100 text-sm">
+              ${activeCategories
+                .map(
+                  (cat) => `<li><a href="/category/${encodeURIComponent(cat.slug)}" class="flex items-center justify-between py-2.5 transition-colors ${cat.slug === categorySlug ? 'font-semibold text-brand-blue' : 'text-slate-600 hover:text-brand-blue'}"><span>${escapeHtml(cat.label)}</span>${SVG_CHEVRON_RIGHT_MD}</a></li>`,
+                )
+                .join('\n              ')}
+            </ul>
+          </div>`
+              : ''
+          }
+        </aside>
       </div>
+
+      <section class="mt-16 bg-slate-950 text-white rounded-2xl p-8 sm:p-12 flex flex-col md:flex-row md:items-center justify-between gap-8 border border-slate-800">
+        <div class="space-y-3 max-w-xl">
+          <p class="text-xs font-medium text-slate-400 tracking-wide">${escapeHtml(ssrClosingEyebrow)}</p>
+          <h2 class="font-display text-2xl sm:text-3xl font-black tracking-tight leading-tight [text-wrap:balance]">${escapeHtml(ssrClosingHeading)}</h2>
+          <p class="text-sm text-slate-300 leading-relaxed">${escapeHtml(ssrClosingSubheading)}</p>
+        </div>
+        <div class="flex flex-col items-stretch sm:items-end gap-2 shrink-0">
+          <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-brand-red text-white rounded-xl font-bold text-sm sm:text-base hover:bg-[#9E0827] transition-colors whitespace-nowrap">
+            <span>${escapeHtml(closingCtaLabel)}</span>
+            ${SVG_EXT}
+          </a>
+          <span class="text-[11px] text-slate-400 text-center sm:text-right">${escapeHtml(ssrClosingFootnote)}</span>
+        </div>
+      </section>
     </div>
-    <div class="lg:col-span-6">
-      ${
-        activeOffer.image
-          ? `<img src="${escapeHtml(activeOffer.image)}" alt="${escapeHtml(offerAltText)}" width="${bannerMeta.width}" height="${bannerMeta.height}" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" class="${ssrBannerImgClass}" />`
-          : ''
-      }
-    </div>
-  </section>
-  <section id="overview" class="space-y-4">
-    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrOverviewHeading)}</h2>
-    <p class="text-slate-700 leading-relaxed">${escapeHtml(activeOffer.details || activeOffer.desc)}</p>
-  </section>
-  <section id="how-it-works" class="space-y-4">
-    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrStepsHeading)}</h2>
-    <ol class="space-y-4">
-      ${stepItems
-        .map(
-          (step, idx) => `<li id="step-${idx + 1}" class="bg-white border border-slate-200 rounded-xl p-5">
-        <h3 class="text-base font-bold text-slate-900">${escapeHtml(step.number)}. ${escapeHtml(step.title)}</h3>
-        <p class="text-sm text-slate-600 mt-1">${escapeHtml(step.description)}</p>
-      </li>`,
-        )
-        .join('\n      ')}
-    </ol>
-  </section>
-  <section id="eligibility" class="space-y-3">
-    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrEligibilityHeading)}</h2>
-    <p class="text-slate-700 text-sm leading-relaxed">${escapeHtml(activeOffer.eligibility || fmt(landingCopy.eligibilityDefaultText))}</p>
-    ${activeOffer.terms ? `<p class="text-slate-600 text-sm leading-relaxed"><strong>${escapeHtml(landingCopy.termsSummaryTitle)}:</strong> ${escapeHtml(activeOffer.terms)}</p>` : ''}
-  </section>
-  <section id="offer-facts" class="space-y-3">
-    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrFactsHeading)}</h2>
-    <table class="w-full bg-white border border-slate-200 rounded-xl text-sm">
-      <tbody>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableProgramNameLabel)}</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.name)}</td></tr>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableBrandLabel)}</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.brand)}</td></tr>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableValueLabel)}</th><td class="p-3 text-slate-900 font-bold">${escapeHtml(activeOffer.amount)}</td></tr>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableCategoryLabel)}</th><td class="p-3"><a href="/category/${encodeURIComponent(categorySlug)}" class="text-brand-blue underline">${escapeHtml(categoryLabel)}</a></td></tr>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableRegionLabel)}</th><td class="p-3 text-slate-900">${escapeHtml(fmt(landingCopy.tableRegionValue))}</td></tr>
-        <tr class="border-b border-slate-200"><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableSourceLabel)}</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.verifiedSource || landingCopy.tableSourceFallback)}</td></tr>
-        ${activeOffer.lastVerifiedAt ? `<tr><th class="text-left p-3 font-semibold text-slate-600">${escapeHtml(landingCopy.tableCheckedLabel)}</th><td class="p-3 text-slate-900">${escapeHtml(activeOffer.lastVerifiedAt)}</td></tr>` : ''}
-      </tbody>
-    </table>
-  </section>
-  <section id="faq" class="space-y-4">
-    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrFaqHeading)}</h2>
-    ${offerFaqs
-      .map(
-        (faq) => `<details class="bg-white border border-slate-200 rounded-xl p-5">
-      <summary class="font-semibold text-slate-900"><h3 class="inline text-base font-semibold">${escapeHtml(faq.question)}</h3></summary>
-      <p class="text-sm text-slate-600 mt-3 leading-relaxed">${escapeHtml(faq.answer)}</p>
-    </details>`,
-      )
-      .join('\n    ')}
-  </section>
-  <section class="text-xs text-slate-500 space-y-2 border-t border-slate-200 pt-6">
-    <p>${escapeHtml(landingCopy.editorialReviewedByPrefix)} ${escapeHtml(siteConfig.editorialName || `${brandName} Editorial Team`)}. <a href="/about" class="text-brand-blue underline">${escapeHtml(landingCopy.linkEditorialPolicy)}</a> · <a href="/disclosures" class="text-brand-blue underline">${escapeHtml(landingCopy.linkOfferDisclosure)}</a> · <a href="/contact" class="text-brand-blue underline">${escapeHtml(landingCopy.linkReportExpired)}</a></p>
-    ${offerKeywords.length > 0 ? `<p><strong>${escapeHtml(landingCopy.relatedTopicsLabel)}</strong> ${offerKeywords.slice(0, 8).map((kw) => escapeHtml(kw)).join(' · ')}</p>` : ''}
-  </section>
+  </article>
   ${
     related.length > 0
-      ? `<section id="related-offers" class="space-y-6 pt-4">
-    <h2 class="font-display text-2xl font-black text-slate-950">${escapeHtml(ssrRelatedHeading)}</h2>
+      ? `<section id="related-offers" class="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-8 scroll-mt-24 cv-auto">
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div class="space-y-1">
+        <h2 class="font-display text-2xl font-black text-slate-950 tracking-tight">${escapeHtml(ssrRelatedHeading)}</h2>
+        <p class="text-sm text-slate-600">${escapeHtml(ssrRelatedSubheading)}</p>
+      </div>
+      <a href="/#offers" class="text-sm font-semibold text-brand-blue hover:text-brand-red transition-colors whitespace-nowrap">${escapeHtml(landingCopy.relatedViewAllLabel)} &rarr;</a>
+    </div>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-      ${related.map((item) => renderOfferCardHtml(item, getOfferPath(item.id))).join('\n')}
+      ${related.map((item) => renderOfferCardHtml(item, getOfferPath(item.id), landingCopy)).join('\n')}
     </div>
   </section>`
       : ''
   }
-</article>`;
+</div>`;
 
       return makeOutput({
         status: 200,
@@ -1043,6 +1568,7 @@ ${
         modifiedTime: modifiedIso,
         articleTags: offerKeywords.slice(0, 6),
         extraGraph,
+        headerHtml: buildOfferNavHtml(siteConfig, activeOffer, landingCopy),
         mainHtml,
       });
     }
@@ -1141,7 +1667,7 @@ function removeHeadTag(html: string, pattern: RegExp): string {
 export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution): string {
   let html = templateHtml;
 
-  const rawSiteName = seo.initialData.siteConfig.brandName || 'Reward Radar US';
+  const rawSiteName = seo.initialData.siteConfig?.brandName || 'Reward Radar US';
   const safeSiteName = escapeHtml(rawSiteName);
   const safeTitle = escapeHtml(seo.title);
   const safeDesc = escapeHtml(seo.description);
@@ -1151,7 +1677,7 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
   const safeOgType = escapeHtml(seo.ogType);
   const safeSocialImage = escapeHtml(seo.socialImage);
   const safeSocialImageAlt = escapeHtml(seo.socialImageAlt || `${rawSiteName} verified US online offers`);
-  const configuredFavicon = seo.initialData.siteConfig.faviconUrl.trim();
+  const configuredFavicon = (seo.initialData.siteConfig?.faviconUrl ?? '').trim();
   const isIndexable = !seo.robots.toLowerCase().startsWith('noindex');
 
   html = replaceOrInsertHeadTag(html, /<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);

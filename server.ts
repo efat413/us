@@ -325,9 +325,14 @@ async function startServer() {
         const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
         const finalHtml = injectSeoIntoTemplate(transformed, seo);
         res.status(seo.status);
+        res.removeHeader('ETag');
+        res.removeHeader('Last-Modified');
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        res.setHeader('CDN-Cache-Control', 'no-store');
+        res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
         res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
         res.end(method === 'HEAD' ? undefined : finalHtml);
       } catch (err) {
         console.error('Dev SSR error:', err);
@@ -344,8 +349,13 @@ async function startServer() {
         index: false,
         setHeaders(res, filePath) {
           if (filePath.endsWith('.html')) {
-            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            res.removeHeader('ETag');
+            res.removeHeader('Last-Modified');
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+            res.setHeader('CDN-Cache-Control', 'no-store');
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
             res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
           } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
           } else if (/\.(?:ico|png|svg|webmanifest)$/i.test(filePath)) {
@@ -367,14 +377,24 @@ async function startServer() {
         const rawTemplate = fs.readFileSync(distIndexPath, 'utf-8');
         const finalHtml = injectSeoIntoTemplate(rawTemplate, seo);
         res.status(seo.status);
+        res.removeHeader('ETag');
+        res.removeHeader('Last-Modified');
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        res.setHeader('CDN-Cache-Control', 'no-store');
+        res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
         res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
         res.send(finalHtml);
       } catch (err) {
         console.error('Prod SSR error:', err);
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.removeHeader('ETag');
+        res.removeHeader('Last-Modified');
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        res.setHeader('CDN-Cache-Control', 'no-store');
+        res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
         res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
         res.sendFile(distIndexPath);
       }
     });
