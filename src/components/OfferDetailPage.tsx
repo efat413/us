@@ -10,7 +10,6 @@ import {
   Copy,
   Edit3,
   ExternalLink,
-  FileText,
   Gift,
   ShieldCheck,
   Sparkles,
@@ -155,8 +154,6 @@ export function OfferDetailPage({
   const introText = offer.seoIntro?.trim() || offer.desc || offer.details;
   const offerDetailsText = offer.offerDetails?.trim() || '';
   const detailedContentText = offer.detailedContent?.trim() || offer.details?.trim() || '';
-  const verifiedSourceText =
-    offer.verificationSource?.trim() || offer.verifiedSource?.trim() || 'Partner Promotional Portal';
   const lastVerifiedText =
     offer.lastVerifiedDate?.trim() || offer.lastVerifiedAt?.trim() || '2026 Editorial Check';
   const offerFaqs = Array.isArray(offer.faqs) ? offer.faqs : [];
@@ -356,16 +353,6 @@ export function OfferDetailPage({
                   </section>
                 )}
 
-              <section className="p-5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
-                <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
-                  Eligibility Requirements
-                </h2>
-                <p className="text-sm text-slate-700 leading-relaxed">
-                  {offer.eligibility ||
-                    'Open to legal residents of the United States aged 18 or older with a valid email address.'}
-                </p>
-              </section>
-
               <section className="p-5 md:p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-3.5">
                 <h2 className="text-xs font-black uppercase tracking-widest text-brand-blue">
                   How It Works
@@ -441,47 +428,6 @@ export function OfferDetailPage({
                     <div className="mt-1 flex items-center gap-1.5 text-xs font-bold text-slate-800">
                       <CalendarCheck className="w-4 h-4 text-brand-blue shrink-0" />
                       {lastVerifiedText}
-                    </div>
-                  </div>
-                </div>
-
-                {offer.terms && (
-                  <p className="text-xs text-slate-600 leading-relaxed pt-1">
-                    <span className="font-bold text-slate-700">Terms: </span>
-                    {offer.terms}
-                  </p>
-                )}
-
-                <div className="pt-3 border-t border-slate-200/70 space-y-2 text-xs text-slate-600">
-                  <div className="font-bold text-slate-800">
-                    Verified Source:{' '}
-                    <span className="font-medium text-slate-600">
-                      {verifiedSourceText}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <span>Reviewed by {siteConfig.editorialName || 'Reward Radar US Editorial Team'}</span>
-                    <div className="flex items-center gap-4">
-                      <a
-                        href="/about"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          onNavigatePath('/about');
-                        }}
-                        className="font-bold text-brand-blue hover:underline"
-                      >
-                        Verification Standards
-                      </a>
-                      <a
-                        href="/contact"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          onNavigatePath('/contact');
-                        }}
-                        className="font-bold text-brand-blue hover:text-brand-red hover:underline inline-flex items-center gap-1"
-                      >
-                        <FileText className="w-3.5 h-3.5" /> Report an Issue / Abuse
-                      </a>
                     </div>
                   </div>
                 </div>

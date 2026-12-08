@@ -1135,7 +1135,7 @@ export default function App() {
                               }}
                               className="text-brand-blue hover:underline"
                             >
-                              Eligibility &amp; Details →
+                              Offer Details →
                             </a>
                           </div>
                           <div className="flex items-center gap-2">
@@ -1317,6 +1317,37 @@ export default function App() {
               <p className="text-slate-400 text-sm max-w-md leading-relaxed">
                 {siteConfig.footerDisclaimer}
               </p>
+              <div className="pt-3 border-t border-slate-800/80 space-y-1.5 text-xs text-slate-400 max-w-lg leading-relaxed">
+                <p>
+                  <span className="font-bold text-slate-300">Terms: </span>
+                  {selectedOffer?.terms?.trim() ||
+                    'All promotional offers are subject to official partner, sponsor, and card issuer rules. Reward Radar US is independent and not affiliated with featured brands.'}
+                </p>
+                <p>
+                  <span className="font-bold text-slate-300">Verified Source: </span>
+                  {selectedOffer
+                    ? selectedOffer.verificationSource?.trim() ||
+                      selectedOffer.verifiedSource?.trim() ||
+                      'Partner Promotional Portal'
+                    : 'Partner Promotional & Official Registry Programs'}
+                </p>
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-400">
+                  <span>
+                    Reviewed by {siteConfig.editorialName || 'Reward Radar US Editorial Team'}
+                  </span>
+                  <span className="text-slate-700" aria-hidden="true">•</span>
+                  <a
+                    href="/about"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToPath('/about');
+                    }}
+                    className="text-slate-300 hover:text-white underline decoration-slate-700 font-semibold"
+                  >
+                    Verification Standards
+                  </a>
+                </p>
+              </div>
             </div>
 
             <div className="space-y-4">
@@ -1374,6 +1405,18 @@ export default function App() {
                     className="hover:text-white underline decoration-slate-700"
                   >
                     About &amp; Editorial Policy
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/about"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      navigateToPath('/about');
+                    }}
+                    className="hover:text-white underline decoration-slate-700"
+                  >
+                    Verification Standards
                   </a>
                 </li>
                 <li>

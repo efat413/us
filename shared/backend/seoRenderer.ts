@@ -134,15 +134,36 @@ function buildNavHtml(siteConfig: SiteConfig, activeCategories: OfferCategoryInf
 </header>`;
 }
 
-function buildFooterHtml(siteConfig: SiteConfig, activeCategories: OfferCategoryInfo[]): string {
+function buildFooterHtml(
+  siteConfig: SiteConfig,
+  activeCategories: OfferCategoryInfo[],
+  activeOffer?: OfferItem | null,
+): string {
   const brandName = escapeHtml(siteConfig.brandName || 'Reward Radar US');
   const disclaimer = escapeHtml(siteConfig.footerDisclaimer);
   const copyright = escapeHtml(siteConfig.footerCopyright);
+  const editorialName = escapeHtml(siteConfig.editorialName || 'Reward Radar US Editorial Team');
+  const footerTerms = escapeHtml(
+    activeOffer?.terms?.trim() ||
+      'All promotional offers are subject to official partner, sponsor, and card issuer rules. Reward Radar US is independent and not affiliated with featured brands.',
+  );
+  const footerSource = escapeHtml(
+    activeOffer
+      ? activeOffer.verificationSource?.trim() ||
+          activeOffer.verifiedSource?.trim() ||
+          'Partner Promotional Portal'
+      : 'Partner Promotional & Official Registry Programs',
+  );
   return `<footer class="bg-slate-900 text-white pt-16 pb-10 px-4 mt-16">
   <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
     <div class="md:col-span-2 space-y-4">
       <div class="text-xl font-black">${brandName}</div>
       <p class="text-slate-400 text-sm max-w-md leading-relaxed">${disclaimer}</p>
+      <div class="pt-3 border-t border-slate-800/80 space-y-1.5 text-xs text-slate-400 max-w-lg leading-relaxed">
+        <p><strong class="text-slate-300">Terms:</strong> ${footerTerms}</p>
+        <p><strong class="text-slate-300">Verified Source:</strong> ${footerSource}</p>
+        <p>Reviewed by ${editorialName} &bull; <a href="/about" class="text-slate-300 hover:text-white underline">Verification Standards</a></p>
+      </div>
     </div>
     <div>
       <div class="font-bold uppercase tracking-widest text-xs text-slate-400 mb-3">Categories</div>
@@ -163,6 +184,7 @@ function buildFooterHtml(siteConfig: SiteConfig, activeCategories: OfferCategory
       <div class="font-bold uppercase tracking-widest text-xs text-slate-400 mb-3">${escapeHtml(siteConfig.footerLinksHeading || 'Trust & Legal')}</div>
       <ul class="space-y-2 text-sm text-slate-300">
         <li><a href="/about" class="hover:text-white underline">About &amp; Editorial Policy</a></li>
+        <li><a href="/about" class="hover:text-white underline">Verification Standards</a></li>
         <li><a href="/contact" class="hover:text-white underline">Contact Us</a></li>
         <li><a href="/privacy-policy" class="hover:text-white underline">${escapeHtml(siteConfig.privacyPolicyLabel || 'Privacy Policy')}</a></li>
         <li><a href="/terms" class="hover:text-white underline">${escapeHtml(siteConfig.termsOfServiceLabel || 'Terms of Service')}</a></li>
@@ -202,7 +224,7 @@ function renderOfferCardHtml(offer: OfferItem, offerPath: string): string {
       <p class="text-slate-600 text-sm mt-2">${escapeHtml(offer.desc)}</p>
     </div>
     <div class="flex items-center gap-3 pt-2 border-t border-slate-100">
-      <a href="${escapeHtml(offerPath)}" class="text-xs font-bold text-brand-blue hover:underline">View Eligibility &amp; Steps</a>
+      <a href="${escapeHtml(offerPath)}" class="text-xs font-bold text-brand-blue hover:underline">View Details &amp; Steps</a>
       <a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener noreferrer" class="ml-auto px-4 py-2 bg-brand-blue text-white rounded-xl text-xs font-bold">${escapeHtml(offer.buttonText?.trim() || 'CLAIM REWARD')}</a>
     </div>
   </div>
@@ -338,6 +360,7 @@ export async function resolveSeoPage(
     socialImageAlt?: string;
     extraGraph?: Array<Record<string, unknown>>;
     mainHtml: string;
+    activeOffer?: OfferItem | null;
   }): SeoResolution => {
     const canonicalUrl = `${origin}${params.canonicalPathname}`;
     const socialImage =
@@ -355,7 +378,7 @@ export async function resolveSeoPage(
     const bodyHtml = `<div class="min-h-screen bg-[#F3F4F6] text-slate-900">
 ${buildNavHtml(siteConfig, activeCategories)}
 <main id="main-content">${params.mainHtml}</main>
-${buildFooterHtml(siteConfig, activeCategories)}
+${buildFooterHtml(siteConfig, activeCategories, params.activeOffer)}
 </div>`;
 
     return {
@@ -782,15 +805,8 @@ ${
       const offerDetailsText = activeOffer.offerDetails?.trim() || '';
       const detailedContentText =
         activeOffer.detailedContent?.trim() || activeOffer.details?.trim() || '';
-      const verifiedSourceText =
-        activeOffer.verificationSource?.trim() ||
-        activeOffer.verifiedSource?.trim() ||
-        'Partner Promotion Portal';
       const lastVerifiedText =
         activeOffer.lastVerifiedDate?.trim() || activeOffer.lastVerifiedAt?.trim() || '';
-      const termsText =
-        activeOffer.terms?.trim() ||
-        'Participation is subject to partner eligibility verification, approval, and official program terms.';
       const offerFaqs = Array.isArray(activeOffer.faqs) ? activeOffer.faqs : [];
       const isPubliclyIndexable =
         !isPreview && activeOffer.active && activeOffer.workflowStatus === 'published';
@@ -903,10 +919,6 @@ ${
           : ''
       }
       <section class="space-y-2">
-        <h2 class="text-lg font-bold text-brand-blue">Eligibility Requirements</h2>
-        <p class="text-sm text-slate-600">${escapeHtml(activeOffer.eligibility || 'Open to legal US residents aged 18+.')}</p>
-      </section>
-      <section class="space-y-2">
         <h2 class="text-lg font-bold text-brand-blue">How It Works</h2>
         <ol class="list-decimal pl-5 space-y-1.5 text-sm text-slate-600">
           ${(steps.length > 0 ? steps : ['Visit the official promotion portal.', 'Complete verification requirements.', 'Receive confirmation details.'])
@@ -914,21 +926,12 @@ ${
             .join('\n          ')}
         </ol>
       </section>
-      <section class="space-y-2">
-        <h2 class="text-lg font-bold text-brand-blue">Terms &amp; Disclosures</h2>
-        <p class="text-sm text-slate-600 leading-relaxed whitespace-pre-line">${escapeHtml(termsText)}</p>
-      </section>
       <section class="bg-slate-50 rounded-2xl p-5 border border-slate-200 space-y-2 text-sm">
-        <h2 class="text-lg font-bold text-brand-blue">Verification Source &amp; Editorial Check</h2>
+        <h2 class="text-lg font-bold text-brand-blue">Listing Summary</h2>
         <div><strong>Reward Value:</strong> ${escapeHtml(activeOffer.amount)}</div>
         <div><strong>Category:</strong> <a href="/category/${encodeURIComponent(categorySlug)}" class="text-brand-blue underline">${escapeHtml(categoryLabel)}</a></div>
         <div><strong>Brand:</strong> ${escapeHtml(activeOffer.brand)}</div>
-        <div><strong>Verified Source:</strong> ${escapeHtml(verifiedSourceText)}</div>
         ${lastVerifiedText ? `<div><strong>Last Verified:</strong> ${escapeHtml(lastVerifiedText)}</div>` : ''}
-        <div class="pt-2 flex flex-wrap gap-4 text-xs font-semibold">
-          <a href="/about" class="text-brand-blue hover:underline">Editorial Verification Standards</a>
-          <a href="/disclosures" class="text-brand-blue hover:underline">Offer &amp; Advertising Disclosures</a>
-        </div>
       </section>
       ${
         offerFaqs.length > 0
@@ -977,6 +980,7 @@ ${
         socialImageAlt: offerImageAlt,
         extraGraph,
         mainHtml,
+        activeOffer,
       });
     }
   }
