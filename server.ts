@@ -51,9 +51,21 @@ function toSqlParams(values: unknown[]): SQLInputValue[] {
   });
 }
 
+const HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+]);
+
 function toWebHeaders(expressHeaders: ExpressRequest['headers']): Headers {
   const headers = new Headers();
   for (const [key, value] of Object.entries(expressHeaders)) {
+    if (HOP_BY_HOP_HEADERS.has(key.toLowerCase())) continue;
     try {
       if (typeof value === 'string') {
         headers.set(key, value);
@@ -330,6 +342,11 @@ async function startServer() {
         hasBody && Buffer.isBuffer(req.body) && req.body.length > 0
           ? new Uint8Array(req.body)
           : undefined;
+
+      if (hasBody) {
+        headers.delete('content-length');
+        headers.delete('content-encoding');
+      }
 
       const webRequest = new Request(targetUrl.toString(), {
         method,

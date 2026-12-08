@@ -2326,7 +2326,10 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
       return errorResponse(err.message, err.statusCode, { 'X-Robots-Tag': NOINDEX_HEADER_VALUE });
     }
     console.error('Unhandled API error:', err);
-    return errorResponse('Internal server error.', 500);
+    return errorResponse(
+      err instanceof Error && err.message ? err.message : 'Internal server error.',
+      500,
+    );
   }
 }
 
@@ -3247,8 +3250,13 @@ async function handleApiRequestInternal(request: Request, rawEnv: EnvBindings): 
     if (method === 'POST' && (path === '/api/admin/media' || path === '/api/admin/preview/media')) {
       const { previewDb, previewBucket } = await ensurePreviewInitialized(env);
       const body = await parseJsonBody<{ dataUrl?: string }>(request);
-      const dataUrl = typeof body?.dataUrl === 'string' ? body.dataUrl.trim() : '';
-      const match = dataUrl.match(
+      const rawDataUrl = typeof body?.dataUrl === 'string' ? body.dataUrl.trim() : '';
+      const commaIdx = rawDataUrl.indexOf(',');
+      const normalizedDataUrl =
+        commaIdx > 0
+          ? `${rawDataUrl.slice(0, commaIdx + 1)}${rawDataUrl.slice(commaIdx + 1).replace(/\s+/g, '')}`
+          : rawDataUrl;
+      const match = normalizedDataUrl.match(
         /^data:(image\/(?:png|jpe?g|webp|avif|gif|x-icon|vnd\.microsoft\.icon));base64,([A-Za-z0-9+/=]+)$/i,
       );
 
