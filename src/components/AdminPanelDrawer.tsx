@@ -223,6 +223,7 @@ export function AdminPanelDrawer({
   const [dragOverOfferId, setDragOverOfferId] = useState<string | null>(null);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [aiProvider, setAiProvider] = useState<AiOfferProvider>('auto');
+  const [aiInstructions, setAiInstructions] = useState('');
   const [statusBanner, setStatusBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null,
   );
@@ -464,6 +465,7 @@ export function AdminPanelDrawer({
     });
     setOfferOverrideDraft({});
     setOfferOverrideDirty(false);
+    setAiInstructions('');
     setOfferEditorOpen(true);
     setConfirmDeleteOfferId(null);
     mainViewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -478,6 +480,7 @@ export function AdminPanelDrawer({
         {},
     );
     setOfferOverrideDirty(false);
+    setAiInstructions('');
     setOfferEditorOpen(true);
     setConfirmDeleteOfferId(null);
     mainViewportRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -521,6 +524,7 @@ export function AdminPanelDrawer({
         category: offerDraft.category,
         url: offerDraft.url,
         provider: aiProvider,
+        instructions: aiInstructions,
       });
       setOfferDraft((prev) => ({
         ...prev,
@@ -1203,6 +1207,46 @@ export function AdminPanelDrawer({
                           Claude AI, and click <strong>Generate with AI</strong> to auto-fill
                           trustworthy US copy across every field.
                         </p>
+
+                        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50/80 p-3">
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <label
+                              htmlFor="ai-custom-instructions"
+                              className="text-xs font-semibold text-slate-700"
+                            >
+                              Custom AI Instructions (Optional)
+                            </label>
+                            <div className="flex items-center gap-2">
+                              {aiInstructions.trim() && (
+                                <button
+                                  type="button"
+                                  disabled={generatingAi || saving}
+                                  onClick={() => setAiInstructions('')}
+                                  className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 disabled:opacity-50"
+                                >
+                                  Clear
+                                </button>
+                              )}
+                              <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                                {aiInstructions.length}/1200
+                              </span>
+                            </div>
+                          </div>
+                          <textarea
+                            id="ai-custom-instructions"
+                            rows={3}
+                            maxLength={1200}
+                            disabled={generatingAi || saving}
+                            value={aiInstructions}
+                            onChange={(e) => setAiInstructions(e.target.value)}
+                            placeholder="Optional: Write specific instructions for AI—for example: mention PayPal payout, explain zip-code + email submission in Step 2, use a friendly US tone, or include target keywords..."
+                            className={`${INPUT_CLASS} resize-y text-xs bg-white`}
+                          />
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Leave blank for default formatting, or add custom directions—all fields
+                            above and below will generate following your instructions.
+                          </p>
+                        </div>
                       </div>
 
                       <div>

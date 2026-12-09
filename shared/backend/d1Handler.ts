@@ -2319,6 +2319,7 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         category?: string;
         url?: string;
         provider?: string;
+        instructions?: string;
       }>(request);
       if (!body) return errorResponse('Invalid request payload.');
 
@@ -2393,6 +2394,8 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
       const hintAmount = typeof body.amount === 'string' ? body.amount.trim().slice(0, BLUEPRINT_LIMITS.offerAmountMax) : '';
       const hintCategory = typeof body.category === 'string' ? body.category.trim().slice(0, BLUEPRINT_LIMITS.offerCategoryMax) : '';
       const hintUrl = typeof body.url === 'string' ? body.url.trim().slice(0, BLUEPRINT_LIMITS.urlMax) : '';
+      const customInstructions =
+        typeof body.instructions === 'string' ? body.instructions.trim().slice(0, 1200) : '';
 
       const validCategoryLabels = OFFER_CATEGORIES.map((c) => c.label);
 
@@ -2401,7 +2404,9 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         'Generate realistic, trustworthy, human-sounding, Google Search & Ads policy-compliant copy so readers immediately trust the page and search engines never classify it as spam or deceptive clickbait.',
         'STRICT POLICY RULES:',
         '- NEVER use hype, scammy, or spammy phrases such as: "free money", "instant win", "guaranteed payout", "100% legit", "get rich", "hack", "trick", "unlimited", "act now", "hurry", "no catch", "everyone wins", excessive exclamation marks, or ALL-CAPS shouting.',
-        '- Accurately describe the standard 3-step US reward claim flow used on this website: (1) click the action button to open the external offer link, (2) answer the short sponsor survey / information steps and submit a valid email address at the end, and (3) selected entrants are contacted via that submitted email address to receive their gift card or reward.',
+        customInstructions
+          ? '- When CUSTOM ADMIN INSTRUCTIONS are provided in the prompt, follow them as your top-priority guidance for angle, tone, target keywords, claim steps, eligibility notes, and specific details across all generated fields—while keeping valid JSON structure and avoiding illegal/deceptive guarantees.'
+          : '- Accurately describe the standard 3-step US reward claim flow used on this website: (1) click the action button to open the external offer link, (2) answer the short sponsor survey / information steps and submit a valid email address at the end, and (3) selected entrants are contacted via that submitted email address to receive their gift card or reward.',
         '- Be transparent that fulfillment is handled by the participating sponsor for eligible US residents aged 18+, typically limited to one entry per household, and that Reward Radar US is an independent informational directory not affiliated with trademark owners.',
         '- Choose the single best matching category strictly from: Cash Rewards, Gift Cards, Unclaimed Funds, Streaming & Entertainment.',
         '- Keep all strings concise, natural US English, and within their character limits.',
@@ -2413,12 +2418,14 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         hintAmount ? `Reward Value Hint: "${hintAmount}"` : '',
         hintCategory ? `Category Hint: "${hintCategory}"` : '',
         hintUrl && /^https?:\/\/[^/]+/i.test(hintUrl) && !hintUrl.includes('example.com') ? `Destination URL Context: "${hintUrl}"` : '',
+        customInstructions
+          ? `\nCUSTOM ADMIN INSTRUCTIONS (FOLLOW CLOSELY ACROSS ALL FIELDS):\n"""\n${customInstructions}\n"""`
+          : '',
         '',
         'Generate complete, cohesive offer listing fields for this US reward landing page.',
-        'For "howItWorks", provide exactly 3 steps separated by newline (\\n) in "Step Title: Step description" format:',
-        '1. Opening the offer link using the action button',
-        '2. Completing the short survey questions and submitting a valid email address at the end',
-        '3. Selection notification and gift card or reward delivery via email',
+        customInstructions
+          ? 'For "howItWorks", provide 3 steps separated by newline (\\n) in "Step Title: Step description" format tailored to the custom instructions (or the standard claim flow if steps were not specified).'
+          : 'For "howItWorks", provide exactly 3 steps separated by newline (\\n) in "Step Title: Step description" format:\n1. Opening the offer link using the action button\n2. Completing the short survey questions and submitting a valid email address at the end\n3. Selection notification and gift card or reward delivery via email',
         'For "metaDescription", keep it strictly between 140 and 158 characters.',
       ].filter(Boolean);
 

@@ -92,6 +92,7 @@ interface CmsContextValue {
     category?: string;
     url?: string;
     provider?: AiOfferProvider;
+    instructions?: string;
   }) => Promise<GenerateOfferResult>;
   upsertWinner: (winner: WinnerItem) => Promise<void>;
   deleteWinner: (id: string) => Promise<void>;
@@ -779,6 +780,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       category?: string;
       url?: string;
       provider?: AiOfferProvider;
+      instructions?: string;
     }): Promise<GenerateOfferResult> => {
       const res = await apiRequest<GenerateOfferResult>(
         '/api/admin/offers/generate',
@@ -791,6 +793,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
             category: input.category,
             url: input.url,
             provider: input.provider || 'auto',
+            instructions: input.instructions?.trim() || '',
           }),
         },
         authToken,
