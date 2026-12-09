@@ -82,6 +82,7 @@ interface CmsContextValue {
   saveSiteConfig: (nextConfig: SiteConfig) => Promise<SiteConfig>;
   upsertOffer: (offer: OfferItem) => Promise<OfferItem>;
   deleteOffer: (id: string) => Promise<void>;
+  reorderOffers: (orderedIds: string[]) => Promise<void>;
   generateOfferWithAi: (input: {
     name: string;
     brand?: string;
@@ -544,6 +545,40 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     [authToken, handleUnauthorized],
   );
 
+  const reorderOffers = useCallback(
+    async (orderedIds: string[]) => {
+      const previousOffers = offers;
+      const positionMap = new Map<string, number>();
+      orderedIds.forEach((id, idx) => positionMap.set(id, idx + 1));
+
+      const nextOffers = [...offers]
+        .map((item) => ({
+          ...item,
+          sortOrder: positionMap.get(item.id) ?? item.sortOrder + orderedIds.length,
+        }))
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((item, idx) => ({ ...item, sortOrder: idx + 1 }));
+
+      setOffers(nextOffers);
+
+      try {
+        await apiRequest<{ ok: boolean; orderedIds: string[] }>(
+          '/api/admin/offers/reorder',
+          {
+            method: 'PUT',
+            body: JSON.stringify({ orderedIds: nextOffers.map((item) => item.id) }),
+          },
+          authToken,
+          handleUnauthorized,
+        );
+      } catch (err) {
+        setOffers(previousOffers);
+        throw err;
+      }
+    },
+    [authToken, handleUnauthorized, offers],
+  );
+
   const upsertWinner = useCallback(
     async (winner: WinnerItem) => {
       const sanitized = sanitizeWinner(winner);
@@ -791,6 +826,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       saveSiteConfig,
       upsertOffer,
       deleteOffer,
+      reorderOffers,
       generateOfferWithAi,
       upsertWinner,
       deleteWinner,
@@ -830,6 +866,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       saveSiteConfig,
       upsertOffer,
       deleteOffer,
+      reorderOffers,
       generateOfferWithAi,
       upsertWinner,
       deleteWinner,

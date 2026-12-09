@@ -2602,6 +2602,60 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
       }
     }
 
+    // Batch Reorder Offers (Manual Top/Bottom/Drag ordering)
+    if (method === 'PUT' && path === '/api/admin/offers/reorder') {
+      const body = await parseJsonBody<{ orderedIds?: unknown }>(request);
+      const rawIds = Array.isArray(body?.orderedIds) ? body.orderedIds : null;
+      if (!rawIds || rawIds.length === 0) {
+        return errorResponse('Please provide an ordered list of offer IDs.');
+      }
+
+      const requestedIds: string[] = [];
+      const seenRequested = new Set<string>();
+      for (const candidate of rawIds.slice(0, 200)) {
+        if (typeof candidate !== 'string') continue;
+        const cleanId = candidate.trim();
+        if (!cleanId || !BLUEPRINT_LIMITS.idRegex.test(cleanId) || seenRequested.has(cleanId)) {
+          continue;
+        }
+        seenRequested.add(cleanId);
+        requestedIds.push(cleanId);
+      }
+
+      if (requestedIds.length === 0) {
+        return errorResponse('No valid offer IDs provided for reordering.');
+      }
+
+      const existingRows = await env.DB
+        .prepare('SELECT id FROM offers ORDER BY sort_order ASC, created_at ASC LIMIT 200')
+        .all<{ id: string }>();
+      const existingIds = (existingRows.results ?? []).map((row) => row.id);
+      const existingSet = new Set(existingIds);
+
+      const finalIds = requestedIds.filter((id) => existingSet.has(id));
+      const finalSet = new Set(finalIds);
+      for (const id of existingIds) {
+        if (!finalSet.has(id)) {
+          finalSet.add(id);
+          finalIds.push(id);
+        }
+      }
+
+      if (finalIds.length === 0) {
+        return errorResponse('No matching offers found to reorder.', 404);
+      }
+
+      const now = new Date().toISOString();
+      const statements = finalIds.map((id, idx) =>
+        env.DB
+          .prepare('UPDATE offers SET sort_order = ?, updated_at = ? WHERE id = ?')
+          .bind(idx + 1, now, id),
+      );
+
+      await env.DB.batch(statements);
+      return jsonResponse({ ok: true, orderedIds: finalIds });
+    }
+
     // Offers CRUD
     if ((method === 'POST' && path === '/api/admin/offers') || (method === 'PUT' && path.startsWith('/api/admin/offers/'))) {
       const body = await parseJsonBody<Partial<OfferItem>>(request);

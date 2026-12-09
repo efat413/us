@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
+  ArrowDown,
+  ArrowDownToLine,
   ArrowLeft,
+  ArrowUp,
+  ArrowUpToLine,
   Check,
   Database,
   ExternalLink,
@@ -9,6 +13,7 @@ import {
   FileText,
   Gift,
   Globe,
+  GripVertical,
   HelpCircle,
   LayoutTemplate,
   Loader2,
@@ -201,6 +206,7 @@ export function AdminPanelDrawer({
     saveSiteConfig,
     upsertOffer,
     deleteOffer,
+    reorderOffers,
     generateOfferWithAi,
     upsertFaq,
     deleteFaq,
@@ -212,6 +218,9 @@ export function AdminPanelDrawer({
 
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [saving, setSaving] = useState(false);
+  const [reordering, setReordering] = useState(false);
+  const [dragOfferId, setDragOfferId] = useState<string | null>(null);
+  const [dragOverOfferId, setDragOverOfferId] = useState<string | null>(null);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [aiProvider, setAiProvider] = useState<AiOfferProvider>('auto');
   const [statusBanner, setStatusBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(
@@ -611,6 +620,67 @@ export function AdminPanelDrawer({
     } finally {
       setSaving(false);
     }
+  };
+
+  const commitOfferOrder = async (nextOrderedIds: string[], successMessage: string) => {
+    setReordering(true);
+    setStatusBanner(null);
+    try {
+      await reorderOffers(nextOrderedIds);
+      notify('ok', successMessage);
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to save offer order.');
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  const handleMoveOffer = async (
+    offer: OfferItem,
+    direction: 'top' | 'up' | 'down' | 'bottom',
+  ) => {
+    const currentIdx = offers.findIndex((o) => o.id === offer.id);
+    if (currentIdx === -1) return;
+
+    const nextIds = offers.map((o) => o.id);
+    let targetIdx = currentIdx;
+    if (direction === 'top') targetIdx = 0;
+    else if (direction === 'up') targetIdx = Math.max(0, currentIdx - 1);
+    else if (direction === 'down') targetIdx = Math.min(nextIds.length - 1, currentIdx + 1);
+    else if (direction === 'bottom') targetIdx = nextIds.length - 1;
+
+    if (targetIdx === currentIdx) return;
+
+    const [moved] = nextIds.splice(currentIdx, 1);
+    nextIds.splice(targetIdx, 0, moved);
+
+    const msg =
+      direction === 'top'
+        ? `"${offer.name}" moved to top (#1).`
+        : direction === 'bottom'
+          ? `"${offer.name}" moved to bottom (#${nextIds.length}).`
+          : `"${offer.name}" moved to position #${targetIdx + 1}.`;
+    await commitOfferOrder(nextIds, msg);
+  };
+
+  const handleDropReorder = async (targetOfferId: string) => {
+    const sourceId = dragOfferId;
+    setDragOfferId(null);
+    setDragOverOfferId(null);
+    if (!sourceId || sourceId === targetOfferId) return;
+
+    const fromIdx = offers.findIndex((o) => o.id === sourceId);
+    const toIdx = offers.findIndex((o) => o.id === targetOfferId);
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+
+    const nextIds = offers.map((o) => o.id);
+    const [moved] = nextIds.splice(fromIdx, 1);
+    nextIds.splice(toIdx, 0, moved);
+    const movedOffer = offers[fromIdx];
+    await commitOfferOrder(
+      nextIds,
+      `"${movedOffer?.name || 'Offer'}" moved to position #${toIdx + 1}.`,
+    );
   };
 
   const handleDeleteOffer = async (id: string) => {
@@ -1478,17 +1548,44 @@ export function AdminPanelDrawer({
                         </div>
 
                         <div>
-                          <label className={LABEL_CLASS}>Sort order</label>
-                          <input
-                            type="number"
-                            min={0}
-                            max={10000}
-                            value={offerDraft.sortOrder}
-                            onChange={(e) =>
-                              setOfferDraft({ ...offerDraft, sortOrder: Number(e.target.value) })
-                            }
-                            className={`${INPUT_CLASS} font-mono tabular-nums`}
-                          />
+                          <label className={LABEL_CLASS}>Display position (1 = top)</label>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              min={0}
+                              max={10000}
+                              value={offerDraft.sortOrder}
+                              onChange={(e) =>
+                                setOfferDraft({ ...offerDraft, sortOrder: Number(e.target.value) })
+                              }
+                              className={`${INPUT_CLASS} font-mono tabular-nums flex-1`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setOfferDraft({ ...offerDraft, sortOrder: 0 })}
+                              title="Place at top of list"
+                              className="px-2.5 py-2.5 text-xs font-semibold text-brand-blue bg-blue-50/70 hover:bg-blue-100 border border-blue-200/80 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                            >
+                              Top (#1)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOfferDraft({
+                                  ...offerDraft,
+                                  sortOrder:
+                                    Math.max(
+                                      offers.length,
+                                      ...offers.map((o) => Number(o.sortOrder) || 0),
+                                    ) + 1,
+                                })
+                              }
+                              title="Place at bottom of list"
+                              className="px-2.5 py-2.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                            >
+                              Bottom
+                            </button>
+                          </div>
                         </div>
 
                         <label className="flex items-center gap-2.5 pb-2.5 text-xs font-semibold text-slate-800 cursor-pointer select-none">
@@ -1799,110 +1896,204 @@ export function AdminPanelDrawer({
                     </div>
                   ) : (
                     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                      <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-5 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-500">
-                        <div className="col-span-5">Offer headline</div>
-                        <div className="col-span-1 text-right">Value</div>
-                        <div className="col-span-2 pl-2">Visibility</div>
-                        <div className="col-span-4 text-right">Preview &amp; Actions</div>
+                      <div className="hidden md:flex items-center justify-between gap-3 px-5 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-500">
+                        <div className="flex-1 min-w-0">
+                          Order &amp; Offer headline
+                          {!offerQuery.trim() && offerFilter === 'all' && offers.length > 1 && (
+                            <span className="ml-2 text-[11px] font-normal text-slate-400">
+                              (Drag rows or use Top / Up / Down / Bottom)
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="hidden lg:block w-14 text-right">Value</span>
+                          <span className="w-[116px] text-center">Display order</span>
+                          <span className="w-[84px] text-center">Visibility</span>
+                          <span className="w-[152px] text-right">Preview &amp; Actions</span>
+                        </div>
                       </div>
                       <div className="divide-y divide-slate-100">
                         {filteredOffers.map((offer) => {
                           const slug = offerSlugById.get(offer.id) || buildAutoOfferSlug(offer);
                           const isConfirming = confirmDeleteOfferId === offer.id;
+                          const fullIndex = offers.findIndex((o) => o.id === offer.id);
+                          const isFirst = fullIndex <= 0;
+                          const isLast = fullIndex === -1 || fullIndex >= offers.length - 1;
+                          const canDrag =
+                            !offerQuery.trim() &&
+                            offerFilter === 'all' &&
+                            offers.length > 1 &&
+                            !reordering &&
+                            !saving;
+                          const isDragging = dragOfferId === offer.id;
+                          const isDragTarget =
+                            dragOverOfferId === offer.id &&
+                            dragOfferId !== null &&
+                            dragOfferId !== offer.id;
+
                           return (
                             <div
                               key={offer.id}
-                              className="px-4 sm:px-5 py-3 flex flex-col sm:grid sm:grid-cols-12 sm:items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors"
+                              draggable={canDrag}
+                              onDragStart={(e) => {
+                                if (!canDrag) return;
+                                setDragOfferId(offer.id);
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', offer.id);
+                              }}
+                              onDragOver={(e) => {
+                                if (!canDrag || !dragOfferId || dragOfferId === offer.id) return;
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = 'move';
+                                if (dragOverOfferId !== offer.id) {
+                                  setDragOverOfferId(offer.id);
+                                }
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverOfferId === offer.id) {
+                                  setDragOverOfferId(null);
+                                }
+                              }}
+                              onDrop={(e) => {
+                                if (!canDrag) return;
+                                e.preventDefault();
+                                void handleDropReorder(offer.id);
+                              }}
+                              onDragEnd={() => {
+                                setDragOfferId(null);
+                                setDragOverOfferId(null);
+                              }}
+                              className={`px-4 sm:px-5 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 transition-colors ${
+                                isDragging
+                                  ? 'opacity-50 bg-slate-100'
+                                  : isDragTarget
+                                    ? 'bg-blue-50/80 ring-2 ring-inset ring-brand-blue/40'
+                                    : 'hover:bg-slate-50/80'
+                              }`}
                             >
-                              <button
-                                type="button"
-                                onClick={() => openEditOffer(offer)}
-                                className="sm:col-span-5 flex items-center gap-3.5 min-w-0 w-full text-left group"
-                              >
-                                <div
-                                  className="w-10 h-10 rounded-lg border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center text-white text-xs font-bold"
-                                  style={{
-                                    background: `linear-gradient(135deg, ${
-                                      BLUEPRINT_LIMITS.hexColorRegex.test(offer.color)
-                                        ? offer.color
-                                        : '#002868'
-                                    } 0%, #0F172A 100%)`,
-                                  }}
-                                >
-                                  {offer.image ? (
-                                    <img
-                                      src={offer.image}
-                                      alt={offer.name}
-                                      referrerPolicy="no-referrer"
-                                      className="w-full h-full object-cover"
-                                    />
-                                  ) : (
-                                    offer.brand.charAt(0).toUpperCase()
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {canDrag && (
+                                    <span
+                                      title="Drag to reorder"
+                                      aria-hidden="true"
+                                      className="p-1 text-slate-300 hover:text-slate-600 cursor-grab active:cursor-grabbing"
+                                    >
+                                      <GripVertical className="w-4 h-4" />
+                                    </span>
                                   )}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="text-sm font-semibold text-slate-950 group-hover:text-brand-blue transition-colors truncate">
-                                    {offer.name}
-                                  </div>
-                                  <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate mt-0.5">
-                                    <span>{offer.brand}</span>
-                                    <span className="text-slate-300" aria-hidden="true">·</span>
-                                    <span>{offer.category || DEFAULT_OFFER_CATEGORY}</span>
-                                    <span className="hidden lg:inline text-slate-300" aria-hidden="true">
-                                      ·
-                                    </span>
-                                    <span className="hidden lg:inline font-mono text-[11px] text-slate-400 truncate">
-                                      /{slug}
-                                    </span>
-                                  </div>
-                                </div>
-                              </button>
-
-                              <div className="hidden sm:block sm:col-span-1 text-right font-mono text-xs font-semibold text-slate-900 tabular-nums">
-                                {offer.amount}
-                              </div>
-
-                              <div className="hidden sm:flex sm:col-span-2 items-center pl-2">
-                                <button
-                                  type="button"
-                                  role="switch"
-                                  aria-checked={offer.active}
-                                  disabled={saving}
-                                  onClick={() => void handleToggleOfferActive(offer)}
-                                  title={
-                                    offer.active
-                                      ? 'Visible on live site — click to hide'
-                                      : 'Hidden draft — click to make live'
-                                  }
-                                  aria-label={
-                                    offer.active
-                                      ? `Hide ${offer.name} from public site`
-                                      : `Publish ${offer.name} to public site`
-                                  }
-                                  className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap ${
-                                    offer.active
-                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                                      : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200/80'
-                                  }`}
-                                >
                                   <span
-                                    className={`w-6 h-3.5 rounded-full relative transition-colors shrink-0 ${
-                                      offer.active ? 'bg-emerald-600' : 'bg-slate-400'
+                                    title={`Display position #${fullIndex + 1}`}
+                                    className={`inline-flex items-center justify-center min-w-[28px] px-1.5 py-0.5 rounded-md text-[11px] font-mono font-bold tabular-nums ${
+                                      isFirst
+                                        ? 'bg-brand-blue text-white'
+                                        : 'bg-slate-100 text-slate-600'
                                     }`}
                                   >
-                                    <span
-                                      className={`absolute top-0.5 w-2.5 h-2.5 rounded-full bg-white transition-all ${
-                                        offer.active ? 'left-3' : 'left-0.5'
-                                      }`}
-                                    />
+                                    #{fullIndex + 1}
                                   </span>
-                                  <span>{offer.active ? 'Active' : 'Hidden'}</span>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => openEditOffer(offer)}
+                                  className="flex items-center gap-3 min-w-0 flex-1 text-left group"
+                                >
+                                  <div
+                                    className="w-10 h-10 rounded-lg border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center text-white text-xs font-bold"
+                                    style={{
+                                      background: `linear-gradient(135deg, ${
+                                        BLUEPRINT_LIMITS.hexColorRegex.test(offer.color)
+                                          ? offer.color
+                                          : '#002868'
+                                      } 0%, #0F172A 100%)`,
+                                    }}
+                                  >
+                                    {offer.image ? (
+                                      <img
+                                        src={offer.image}
+                                        alt={offer.name}
+                                        referrerPolicy="no-referrer"
+                                        className="w-full h-full object-cover"
+                                      />
+                                    ) : (
+                                      offer.brand.charAt(0).toUpperCase()
+                                    )}
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-sm font-semibold text-slate-950 group-hover:text-brand-blue transition-colors truncate">
+                                      {offer.name}
+                                    </div>
+                                    <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate mt-0.5">
+                                      <span>{offer.brand}</span>
+                                      <span className="text-slate-300" aria-hidden="true">·</span>
+                                      <span>{offer.category || DEFAULT_OFFER_CATEGORY}</span>
+                                      <span className="hidden lg:inline text-slate-300" aria-hidden="true">
+                                        ·
+                                      </span>
+                                      <span className="hidden lg:inline font-mono text-[11px] text-slate-400 truncate">
+                                        /{slug}
+                                      </span>
+                                    </div>
+                                  </div>
                                 </button>
                               </div>
 
-                              <div className="sm:col-span-4 flex items-center justify-between sm:justify-end gap-1.5 w-full sm:w-auto shrink-0">
-                                <div className="flex sm:hidden items-center gap-2">
-                                  <span className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                              <div className="flex flex-wrap items-center justify-between md:justify-end gap-2.5 shrink-0">
+                                <div className="hidden lg:block w-14 text-right font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                                  {offer.amount}
+                                </div>
+
+                                {/* Compact Segmented Position Controls (Top / Up / Down / Bottom) */}
+                                <div
+                                  className="inline-flex items-center rounded-lg border border-slate-200 bg-white divide-x divide-slate-200 overflow-hidden shrink-0"
+                                  role="group"
+                                  aria-label={`Reorder ${offer.name}`}
+                                >
+                                  <button
+                                    type="button"
+                                    disabled={isFirst || reordering || saving}
+                                    onClick={() => void handleMoveOffer(offer, 'top')}
+                                    title="Move to top (#1)"
+                                    aria-label={`Move ${offer.name} to top`}
+                                    className="p-1.5 text-slate-600 hover:bg-blue-50 hover:text-brand-blue disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                                  >
+                                    <ArrowUpToLine className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isFirst || reordering || saving}
+                                    onClick={() => void handleMoveOffer(offer, 'up')}
+                                    title="Move up"
+                                    aria-label={`Move ${offer.name} up`}
+                                    className="p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-950 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                                  >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isLast || reordering || saving}
+                                    onClick={() => void handleMoveOffer(offer, 'down')}
+                                    title="Move down"
+                                    aria-label={`Move ${offer.name} down`}
+                                    className="p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-950 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                                  >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isLast || reordering || saving}
+                                    onClick={() => void handleMoveOffer(offer, 'bottom')}
+                                    title="Move to bottom"
+                                    aria-label={`Move ${offer.name} to bottom`}
+                                    className="p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-950 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                                  >
+                                    <ArrowDownToLine className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                  <span className="lg:hidden font-mono text-xs font-semibold text-slate-900 tabular-nums">
                                     {offer.amount}
                                   </span>
                                   <button
@@ -1911,25 +2102,30 @@ export function AdminPanelDrawer({
                                     aria-checked={offer.active}
                                     disabled={saving}
                                     onClick={() => void handleToggleOfferActive(offer)}
+                                    title={
+                                      offer.active
+                                        ? 'Visible on live site — click to hide'
+                                        : 'Hidden draft — click to make live'
+                                    }
                                     aria-label={
                                       offer.active
                                         ? `Hide ${offer.name} from public site`
                                         : `Publish ${offer.name} to public site`
                                     }
-                                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors disabled:opacity-50 whitespace-nowrap ${
+                                    className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap ${
                                       offer.active
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                        : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200/80'
                                     }`}
                                   >
                                     <span
-                                      className={`w-5 h-3 rounded-full relative transition-colors shrink-0 ${
+                                      className={`w-6 h-3.5 rounded-full relative transition-colors shrink-0 ${
                                         offer.active ? 'bg-emerald-600' : 'bg-slate-400'
                                       }`}
                                     >
                                       <span
-                                        className={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-all ${
-                                          offer.active ? 'left-2.5' : 'left-0.5'
+                                        className={`absolute top-0.5 w-2.5 h-2.5 rounded-full bg-white transition-all ${
+                                          offer.active ? 'left-3' : 'left-0.5'
                                         }`}
                                       />
                                     </span>
@@ -1938,7 +2134,7 @@ export function AdminPanelDrawer({
                                 </div>
 
                                 {isConfirming ? (
-                                  <div className="flex items-center gap-1.5">
+                                  <div className="flex items-center gap-1.5 min-w-[152px] justify-end">
                                     <button
                                       type="button"
                                       disabled={saving}
@@ -1956,7 +2152,7 @@ export function AdminPanelDrawer({
                                     </button>
                                   </div>
                                 ) : (
-                                  <div className="flex items-center gap-1">
+                                  <div className="flex items-center justify-end gap-1 min-w-[152px]">
                                     <button
                                       type="button"
                                       onClick={() => openOfferPreview(offer)}
