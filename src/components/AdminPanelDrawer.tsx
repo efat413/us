@@ -11,6 +11,7 @@ import {
   Globe,
   HelpCircle,
   LayoutTemplate,
+  Loader2,
   LogOut,
   Pencil,
   Plus,
@@ -18,6 +19,7 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   UserPlus,
   Wand2,
@@ -33,6 +35,7 @@ import {
   DEFAULT_OFFER_CATEGORY,
   OFFER_CATEGORIES,
   RESERVED_ROOT_SEGMENTS,
+  buildAutoOfferSlug,
   buildOfferMetaDescription,
   buildOfferMetaTitle,
   buildOfferSlugMaps,
@@ -197,6 +200,7 @@ export function AdminPanelDrawer({
     saveSiteConfig,
     upsertOffer,
     deleteOffer,
+    generateOfferWithAi,
     upsertFaq,
     deleteFaq,
     seedDefaultsToDatabase,
@@ -207,6 +211,7 @@ export function AdminPanelDrawer({
 
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [saving, setSaving] = useState(false);
+  const [generatingAi, setGeneratingAi] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null,
   );
@@ -345,8 +350,8 @@ export function AdminPanelDrawer({
   const liveSlugPreview = useMemo(() => {
     const baseSlug =
       slugifyOfferTitle(offerDraft.slug ?? '') ||
-      slugifyOfferTitle(offerDraft.name) ||
-      'offer-slug';
+      buildAutoOfferSlug(offerDraft) ||
+      'offer-guide';
     const draftId = offerDraft.id || '__new_offer_preview__';
     const simulatedList = [
       ...offers.filter((o) => o.id !== draftId),
@@ -466,6 +471,47 @@ export function AdminPanelDrawer({
       eligibility: offerDraft.eligibility,
     });
     setOfferDraft({ ...offerDraft, metaDescription: generated });
+  };
+
+  const handleGenerateWithAi = async () => {
+    const trimmedName = offerDraft.name.trim();
+    if (trimmedName.length < 2) {
+      notify('err', 'Enter an offer name first, then click Generate with AI.');
+      return;
+    }
+    setGeneratingAi(true);
+    setStatusBanner(null);
+    try {
+      const suggestion = await generateOfferWithAi({
+        name: trimmedName,
+        brand: offerDraft.brand,
+        amount: offerDraft.amount,
+        category: offerDraft.category,
+        url: offerDraft.url,
+      });
+      setOfferDraft((prev) => ({
+        ...prev,
+        name: suggestion.name || prev.name,
+        brand: suggestion.brand || prev.brand,
+        amount: suggestion.amount || prev.amount,
+        category: suggestion.category || prev.category,
+        desc: suggestion.desc || prev.desc,
+        buttonText: suggestion.buttonText || prev.buttonText,
+        badgeText: suggestion.badgeText || prev.badgeText,
+        metaDescription: suggestion.metaDescription || prev.metaDescription,
+        details: suggestion.details || prev.details,
+        howItWorks: suggestion.howItWorks || prev.howItWorks,
+        eligibility: suggestion.eligibility || prev.eligibility,
+        terms: suggestion.terms || prev.terms,
+        verifiedSource: suggestion.verifiedSource || prev.verifiedSource,
+        lastVerifiedAt: prev.lastVerifiedAt || new Date().toISOString().slice(0, 10),
+      }));
+      notify('ok', 'AI filled all offer fields with trustworthy US copy. Review and save when ready.');
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to generate offer fields with AI.');
+    } finally {
+      setGeneratingAi(false);
+    }
   };
 
   const handleSaveConfig = async (e: FormEvent) => {
@@ -996,19 +1042,40 @@ export function AdminPanelDrawer({
                             {offerDraft.name.length}/{BLUEPRINT_LIMITS.offerNameMax}
                           </span>
                         </div>
-                        <input
-                          type="text"
-                          required
-                          maxLength={BLUEPRINT_LIMITS.offerNameMax}
-                          value={offerDraft.name}
-                          onChange={(e) => setOfferDraft({ ...offerDraft, name: e.target.value })}
-                          placeholder="CashApp $850 Gift"
-                          className={`${INPUT_CLASS} font-medium`}
-                        />
+                        <div className="flex flex-col sm:flex-row gap-2.5">
+                          <input
+                            type="text"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.offerNameMax}
+                            value={offerDraft.name}
+                            onChange={(e) => setOfferDraft({ ...offerDraft, name: e.target.value })}
+                            placeholder="CashApp $850 Gift"
+                            className={`${INPUT_CLASS} font-medium flex-1`}
+                          />
+                          <button
+                            type="button"
+                            disabled={generatingAi || saving}
+                            onClick={() => void handleGenerateWithAi()}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-brand-blue hover:bg-slate-900 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
+                          >
+                            {generatingAi ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>Generating...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="w-3.5 h-3.5" />
+                                <span>Generate with AI</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                         <p className="text-[11px] text-slate-500 mt-1.5">
-                          Amounts like <span className="font-mono">$850</span> or{' '}
-                          <span className="font-mono">$1,000</span> are automatically styled with
-                          accent emphasis on the landing page.
+                          Enter an offer name and click <strong>Generate with AI</strong> to
+                          auto-fill every field with trustworthy US copy. Amounts like{' '}
+                          <span className="font-mono">$850</span> or{' '}
+                          <span className="font-mono">$1,000</span> are accented automatically.
                         </p>
                       </div>
 
@@ -1121,12 +1188,17 @@ export function AdminPanelDrawer({
                               onChange={(e) =>
                                 setOfferDraft({ ...offerDraft, slug: e.target.value })
                               }
-                              placeholder={slugifyOfferTitle(offerDraft.name) || 'auto-from-title'}
+                              placeholder={buildAutoOfferSlug(offerDraft) || 'auto-from-title'}
                               className="w-full px-3 py-2.5 text-sm font-mono text-slate-900 bg-white placeholder:text-slate-400 focus:outline-none"
                             />
                           </div>
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            {offerDraft.slug?.trim()
+                              ? `Custom URL: /${liveSlugPreview.finalSlug}`
+                              : `Auto clean URL: /${liveSlugPreview.finalSlug}`}
+                          </p>
                           {(liveSlugPreview.reserved || liveSlugPreview.collided) && (
-                            <p className="text-[11px] text-amber-700 mt-1">
+                            <p className="text-[11px] text-amber-700 mt-0.5">
                               {liveSlugPreview.reserved
                                 ? 'Adjusted automatically because that word is reserved.'
                                 : 'Adjusted automatically to avoid duplicating another offer URL.'}
@@ -1497,9 +1569,19 @@ export function AdminPanelDrawer({
                       </div>
 
                       <div className="pt-3 border-t border-slate-100 flex items-center gap-2">
+                        {offerDraft.id && onPreviewOffer && (
+                          <button
+                            type="button"
+                            onClick={() => onPreviewOffer(offerDraft.id)}
+                            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 text-xs font-semibold text-brand-blue bg-blue-50/70 hover:bg-blue-100 border border-blue-200/80 rounded-lg transition-colors whitespace-nowrap"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>Preview</span>
+                          </button>
+                        )}
                         <button
                           type="submit"
-                          disabled={saving}
+                          disabled={saving || generatingAi}
                           className="flex-1 py-2.5 px-4 bg-brand-blue hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
                         >
                           {saving
@@ -1660,25 +1742,25 @@ export function AdminPanelDrawer({
                     </div>
                   ) : (
                     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                      <div className="hidden sm:grid sm:grid-cols-12 gap-4 px-5 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-500">
-                        <div className="col-span-6">Offer headline</div>
-                        <div className="col-span-2 text-right">Value</div>
-                        <div className="col-span-2 pl-4">Status</div>
-                        <div className="col-span-2 text-right">Actions</div>
+                      <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-5 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-500">
+                        <div className="col-span-5">Offer headline</div>
+                        <div className="col-span-1 text-right">Value</div>
+                        <div className="col-span-2 pl-2">Visibility</div>
+                        <div className="col-span-4 text-right">Preview &amp; Actions</div>
                       </div>
                       <div className="divide-y divide-slate-100">
                         {filteredOffers.map((offer) => {
-                          const slug = offerSlugById.get(offer.id) || slugifyOfferTitle(offer.name);
+                          const slug = offerSlugById.get(offer.id) || buildAutoOfferSlug(offer);
                           const isConfirming = confirmDeleteOfferId === offer.id;
                           return (
                             <div
                               key={offer.id}
-                              className="px-4 sm:px-5 py-3 flex sm:grid sm:grid-cols-12 items-center justify-between gap-4 hover:bg-slate-50/80 transition-colors"
+                              className="px-4 sm:px-5 py-3 flex flex-col sm:grid sm:grid-cols-12 sm:items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors"
                             >
                               <button
                                 type="button"
                                 onClick={() => openEditOffer(offer)}
-                                className="sm:col-span-6 flex items-center gap-3.5 min-w-0 flex-1 text-left group"
+                                className="sm:col-span-5 flex items-center gap-3.5 min-w-0 w-full text-left group"
                               >
                                 <div
                                   className="w-10 h-10 rounded-lg border border-slate-200 shrink-0 overflow-hidden flex items-center justify-center text-white text-xs font-bold"
@@ -1719,21 +1801,85 @@ export function AdminPanelDrawer({
                                 </div>
                               </button>
 
-                              <div className="hidden sm:block sm:col-span-2 text-right font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                              <div className="hidden sm:block sm:col-span-1 text-right font-mono text-xs font-semibold text-slate-900 tabular-nums">
                                 {offer.amount}
                               </div>
 
-                              <div className="hidden sm:block sm:col-span-2 pl-4 text-xs font-medium">
-                                <span
-                                  className={
-                                    offer.active ? 'text-emerald-700' : 'text-amber-700'
+                              <div className="hidden sm:flex sm:col-span-2 items-center pl-2">
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={offer.active}
+                                  disabled={saving}
+                                  onClick={() => void handleToggleOfferActive(offer)}
+                                  title={
+                                    offer.active
+                                      ? 'Visible on live site — click to hide'
+                                      : 'Hidden draft — click to make live'
                                   }
+                                  aria-label={
+                                    offer.active
+                                      ? `Hide ${offer.name} from public site`
+                                      : `Publish ${offer.name} to public site`
+                                  }
+                                  className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap ${
+                                    offer.active
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                      : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200/80'
+                                  }`}
                                 >
-                                  {offer.active ? 'Active' : 'Hidden'}
-                                </span>
+                                  <span
+                                    className={`w-6 h-3.5 rounded-full relative transition-colors shrink-0 ${
+                                      offer.active ? 'bg-emerald-600' : 'bg-slate-400'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`absolute top-0.5 w-2.5 h-2.5 rounded-full bg-white transition-all ${
+                                        offer.active ? 'left-3' : 'left-0.5'
+                                      }`}
+                                    />
+                                  </span>
+                                  <span>{offer.active ? 'Active' : 'Hidden'}</span>
+                                </button>
                               </div>
 
-                              <div className="sm:col-span-2 flex items-center justify-end gap-0.5 shrink-0">
+                              <div className="sm:col-span-4 flex items-center justify-between sm:justify-end gap-1.5 w-full sm:w-auto shrink-0">
+                                <div className="flex sm:hidden items-center gap-2">
+                                  <span className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
+                                    {offer.amount}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={offer.active}
+                                    disabled={saving}
+                                    onClick={() => void handleToggleOfferActive(offer)}
+                                    aria-label={
+                                      offer.active
+                                        ? `Hide ${offer.name} from public site`
+                                        : `Publish ${offer.name} to public site`
+                                    }
+                                    className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-semibold transition-colors disabled:opacity-50 whitespace-nowrap ${
+                                      offer.active
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`w-5 h-3 rounded-full relative transition-colors shrink-0 ${
+                                        offer.active ? 'bg-emerald-600' : 'bg-slate-400'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`absolute top-0.5 w-2 h-2 rounded-full bg-white transition-all ${
+                                          offer.active ? 'left-2.5' : 'left-0.5'
+                                        }`}
+                                      />
+                                    </span>
+                                    <span>{offer.active ? 'Active' : 'Hidden'}</span>
+                                  </button>
+                                </div>
+
                                 {isConfirming ? (
                                   <div className="flex items-center gap-1.5">
                                     <button
@@ -1753,34 +1899,19 @@ export function AdminPanelDrawer({
                                     </button>
                                   </div>
                                 ) : (
-                                  <>
+                                  <div className="flex items-center gap-1">
                                     {onPreviewOffer && (
                                       <button
                                         type="button"
                                         onClick={() => onPreviewOffer(offer.id)}
-                                        title="Open landing page"
+                                        title="Preview landing page"
                                         aria-label={`Preview ${offer.name}`}
-                                        className="p-2 text-slate-400 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-brand-blue bg-blue-50/70 hover:bg-brand-blue hover:text-white border border-blue-200/80 rounded-lg transition-colors whitespace-nowrap"
                                       >
                                         <ExternalLink className="w-3.5 h-3.5" />
+                                        <span>Preview</span>
                                       </button>
                                     )}
-                                    <button
-                                      type="button"
-                                      disabled={saving}
-                                      onClick={() => void handleToggleOfferActive(offer)}
-                                      title={offer.active ? 'Hide offer' : 'Publish offer'}
-                                      aria-label={
-                                        offer.active ? `Hide ${offer.name}` : `Show ${offer.name}`
-                                      }
-                                      className="p-2 text-slate-400 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
-                                    >
-                                      {offer.active ? (
-                                        <Eye className="w-3.5 h-3.5" />
-                                      ) : (
-                                        <EyeOff className="w-3.5 h-3.5" />
-                                      )}
-                                    </button>
                                     <button
                                       type="button"
                                       onClick={() => openEditOffer(offer)}
@@ -1800,7 +1931,7 @@ export function AdminPanelDrawer({
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
                                     </button>
-                                  </>
+                                  </div>
                                 )}
                               </div>
                             </div>

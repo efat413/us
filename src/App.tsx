@@ -27,6 +27,7 @@ import {
 import { useCms } from './contexts/CmsContext';
 import {
   RESERVED_ROOT_SEGMENTS,
+  buildAutoOfferSlug,
   buildCategoryMetaTitle,
   buildHomeMetaDescription,
   buildHomeMetaTitle,
@@ -208,7 +209,8 @@ export default function App() {
       }
       const found = offers.find((o) => o.id === offerId);
       const fallbackSlug =
-        (found ? slugifyOfferTitle(found.slug || found.name) : '') || offerId;
+        (found ? slugifyOfferTitle(found.slug ?? '') || buildAutoOfferSlug(found) : '') ||
+        offerId;
       return `/${encodeURIComponent(fallbackSlug)}`;
     },
     [offerSlugById, offers],
@@ -237,7 +239,8 @@ export default function App() {
       visibleOffers.find(
         (o) =>
           o.id === selectedOfferKey ||
-          slugifyOfferTitle(o.slug || o.name) === normalizedKey ||
+          slugifyOfferTitle(o.slug ?? '') === normalizedKey ||
+          buildAutoOfferSlug(o) === normalizedKey ||
           slugifyOfferTitle(o.name) === normalizedKey,
       ) ?? null
     );
@@ -250,7 +253,8 @@ export default function App() {
       (o) =>
         !o.active &&
         (o.id === selectedOfferKey ||
-          slugifyOfferTitle(o.slug || o.name) === normalizedKey ||
+          slugifyOfferTitle(o.slug ?? '') === normalizedKey ||
+          buildAutoOfferSlug(o) === normalizedKey ||
           slugifyOfferTitle(o.name) === normalizedKey),
     );
   }, [offers, selectedOffer, selectedOfferKey]);
@@ -1658,7 +1662,8 @@ export default function App() {
                 const { offerSlugById: nextSlugMap } = buildOfferSlugMaps(nextOffers);
                 const nextSlug =
                   nextSlugMap.get(savedOffer.id) ||
-                  slugifyOfferTitle(savedOffer.slug || savedOffer.name) ||
+                  slugifyOfferTitle(savedOffer.slug ?? '') ||
+                  buildAutoOfferSlug(savedOffer) ||
                   savedOffer.id;
                 const nextPath = `/${encodeURIComponent(nextSlug)}`;
                 if (window.location.pathname !== nextPath) {

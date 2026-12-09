@@ -18,6 +18,7 @@ interface WorkerEnv {
   RESEND_FROM_EMAIL?: string;
   APP_URL?: string;
   GOOGLE_SITE_VERIFICATION?: string;
+  GEMINI_API_KEY?: string;
 }
 
 function isHtmlPageRoute(pathname: string): boolean {

@@ -1,5 +1,6 @@
 import {
   BLUEPRINT_LIMITS,
+  buildAutoOfferSlug,
   buildCategoryMetaTitle,
   buildHomeMetaDescription,
   buildHomeMetaTitle,
@@ -115,7 +116,8 @@ function findMatchingOffer(key: string, pool: OfferItem[]): OfferItem | null {
     pool.find(
       (o) =>
         o.id === key ||
-        slugifyOfferTitle(o.slug || o.name) === normalized ||
+        slugifyOfferTitle(o.slug ?? '') === normalized ||
+        buildAutoOfferSlug(o) === normalized ||
         slugifyOfferTitle(o.name) === normalized,
     ) ?? null
   );

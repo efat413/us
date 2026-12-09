@@ -1098,8 +1098,219 @@ export function slugifyOfferTitle(title: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+const AUTO_SLUG_SPAM_WORDS = new Set([
+  'free',
+  'win',
+  'won',
+  'winner',
+  'winning',
+  'claim',
+  'claims',
+  'claimed',
+  'claiming',
+  'instant',
+  'instantly',
+  'now',
+  'today',
+  'hurry',
+  'fast',
+  'quick',
+  'easy',
+  'guaranteed',
+  'guarantee',
+  'legit',
+  'real',
+  'official',
+  'verify',
+  'verified',
+  'bonus',
+  'bonuses',
+  'hack',
+  'hacks',
+  'trick',
+  'tricks',
+  'secret',
+  'secrets',
+  'unlimited',
+  'click',
+  'grab',
+  'get',
+  'unlock',
+  'apply',
+  'enter',
+  'signup',
+  'sign',
+  'giveaway',
+  'giveaways',
+  'promo',
+  'promos',
+  'promotion',
+  'promotions',
+  'promotional',
+  'exclusive',
+  'limited',
+  'special',
+  'act',
+  'best',
+  'top',
+  'new',
+  'hot',
+  'earn',
+  'paid',
+  'payout',
+  'payouts',
+  'a',
+  'an',
+  'the',
+  'for',
+  'to',
+  'of',
+  'and',
+  'or',
+  'in',
+  'on',
+  'with',
+  'your',
+  'my',
+  'our',
+  'this',
+  'that',
+  'from',
+  'by',
+  'at',
+  'us',
+  'usa',
+  'online',
+  '2024',
+  '2025',
+  '2026',
+  '2027',
+  '2028',
+]);
+
+const AUTO_SLUG_PROMO_NOUNS = new Set([
+  'gift',
+  'gifts',
+  'card',
+  'cards',
+  'egift',
+  'reward',
+  'rewards',
+  'offer',
+  'offers',
+  'deal',
+  'deals',
+  'credit',
+  'credits',
+  'voucher',
+  'vouchers',
+  'sweepstakes',
+  'contest',
+  'cash',
+]);
+
+export function buildAutoOfferSlug(
+  offer: Pick<OfferItem, 'name'> & { brand?: string; amount?: string },
+): string {
+  const rawTitle = (offer.name || '').trim();
+  const rawBrand = (offer.brand || '').trim();
+  const rawAmount = (offer.amount || '').trim();
+
+  if (!rawTitle && !rawBrand) {
+    return '';
+  }
+
+  const stripPercentAndZero = (input: string) =>
+    input.replace(/\b\d+\s*%/g, ' ').replace(/\$\s*0\b/g, ' ');
+
+  const rawTitleTokens = slugifyOfferTitle(stripPercentAndZero(rawTitle))
+    .split('-')
+    .filter(Boolean);
+  const brandTokens = slugifyOfferTitle(stripPercentAndZero(rawBrand))
+    .split('-')
+    .filter((t) => t && !AUTO_SLUG_SPAM_WORDS.has(t));
+  const amountTokens = slugifyOfferTitle(stripPercentAndZero(rawAmount))
+    .split('-')
+    .filter((t) => /^\d+$/.test(t) && t !== '0');
+
+  let hadPromoOrSpam = false;
+  const subjectTokens: string[] = [];
+  const seen = new Set<string>();
+
+  for (const token of rawTitleTokens) {
+    if (AUTO_SLUG_SPAM_WORDS.has(token) || AUTO_SLUG_PROMO_NOUNS.has(token)) {
+      hadPromoOrSpam = true;
+      continue;
+    }
+    if (!seen.has(token)) {
+      seen.add(token);
+      subjectTokens.push(token);
+    }
+  }
+
+  // Fallback to brand tokens if title only contained promotional/spam words
+  if (subjectTokens.length === 0 && brandTokens.length > 0) {
+    hadPromoOrSpam = true;
+    for (const token of brandTokens) {
+      if (!seen.has(token)) {
+        seen.add(token);
+        subjectTokens.push(token);
+      }
+    }
+  }
+
+  if (subjectTokens.length === 0) {
+    return '';
+  }
+
+  // Keep brand name first when brand tokens appear inside the cleaned subject
+  let orderedTokens = [...subjectTokens];
+  if (
+    brandTokens.length > 0 &&
+    brandTokens.every((bt) => orderedTokens.includes(bt)) &&
+    brandTokens[0] !== orderedTokens[0]
+  ) {
+    const rest = orderedTokens.filter((t) => !brandTokens.includes(t));
+    orderedTokens = [...brandTokens, ...rest];
+  }
+
+  // Include clean numeric value if subject has only 1 token and amount is numeric
+  if (orderedTokens.length <= 1 && amountTokens.length > 0) {
+    for (const amt of amountTokens) {
+      if (!orderedTokens.includes(amt)) {
+        orderedTokens.push(amt);
+      }
+    }
+  }
+
+  const finalTokens = orderedTokens.slice(0, hadPromoOrSpam ? 3 : 4);
+  if (hadPromoOrSpam && !finalTokens.includes('guide')) {
+    finalTokens.push('guide');
+  }
+
+  let slug = finalTokens.join('-');
+  if (slug.length > 48) {
+    const cut = slug.slice(0, 48);
+    const lastDash = cut.lastIndexOf('-');
+    slug = (lastDash >= 12 ? cut.slice(0, lastDash) : cut).replace(/-+$/g, '');
+  }
+
+  if (!slug || RESERVED_ROOT_SEGMENTS.has(slug)) {
+    slug = slug ? `${slug}-guide` : '';
+  }
+
+  return slug;
+}
+
 export function buildOfferSlugMaps(
-  offers: Array<Pick<OfferItem, 'id' | 'name'> & { slug?: string; active?: boolean }>,
+  offers: Array<
+    Pick<OfferItem, 'id' | 'name'> & {
+      slug?: string;
+      brand?: string;
+      amount?: string;
+      active?: boolean;
+    }
+  >,
 ): {
   offerSlugById: Map<string, string>;
   offerIdBySlug: Map<string, string>;
@@ -1116,7 +1327,7 @@ export function buildOfferSlugMaps(
   for (const offer of ordered) {
     const base =
       slugifyOfferTitle(offer.slug ?? '') ||
-      slugifyOfferTitle(offer.name) ||
+      buildAutoOfferSlug(offer) ||
       offer.id.toLowerCase();
     let candidate = base;
     let suffix = 2;

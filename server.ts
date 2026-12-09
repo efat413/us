@@ -218,6 +218,7 @@ async function startServer() {
     RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL,
     APP_URL: process.env.APP_URL,
     GOOGLE_SITE_VERIFICATION: process.env.GOOGLE_SITE_VERIFICATION,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
   };
 
   app.disable('x-powered-by');

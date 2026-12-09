@@ -28,6 +28,22 @@ export interface AuthUser {
   role: 'user' | 'admin';
 }
 
+export interface GeneratedOfferDraft {
+  name: string;
+  brand: string;
+  amount: string;
+  category: string;
+  desc: string;
+  buttonText: string;
+  badgeText: string;
+  metaDescription: string;
+  details: string;
+  howItWorks: string;
+  eligibility: string;
+  terms: string;
+  verifiedSource: string;
+}
+
 interface CmsContextValue {
   authReady: boolean;
   user: AuthUser | null;
@@ -59,6 +75,13 @@ interface CmsContextValue {
   saveSiteConfig: (nextConfig: SiteConfig) => Promise<SiteConfig>;
   upsertOffer: (offer: OfferItem) => Promise<OfferItem>;
   deleteOffer: (id: string) => Promise<void>;
+  generateOfferWithAi: (input: {
+    name: string;
+    brand?: string;
+    amount?: string;
+    category?: string;
+    url?: string;
+  }) => Promise<GeneratedOfferDraft>;
   upsertWinner: (winner: WinnerItem) => Promise<void>;
   deleteWinner: (id: string) => Promise<void>;
   upsertReview: (review: ReviewItem) => Promise<void>;
@@ -703,6 +726,34 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     [authToken, handleUnauthorized],
   );
 
+  const generateOfferWithAi = useCallback(
+    async (input: {
+      name: string;
+      brand?: string;
+      amount?: string;
+      category?: string;
+      url?: string;
+    }): Promise<GeneratedOfferDraft> => {
+      const res = await apiRequest<{ suggestion: GeneratedOfferDraft }>(
+        '/api/admin/offers/generate',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            name: input.name,
+            brand: input.brand,
+            amount: input.amount,
+            category: input.category,
+            url: input.url,
+          }),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+      return res.suggestion;
+    },
+    [authToken, handleUnauthorized],
+  );
+
   const value = useMemo<CmsContextValue>(
     () => ({
       authReady,
@@ -730,6 +781,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       saveSiteConfig,
       upsertOffer,
       deleteOffer,
+      generateOfferWithAi,
       upsertWinner,
       deleteWinner,
       upsertReview,
@@ -768,6 +820,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       saveSiteConfig,
       upsertOffer,
       deleteOffer,
+      generateOfferWithAi,
       upsertWinner,
       deleteWinner,
       upsertReview,

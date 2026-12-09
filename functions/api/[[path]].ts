@@ -12,6 +12,7 @@ interface PagesEnv {
   RESEND_FROM_EMAIL?: string;
   APP_URL?: string;
   GOOGLE_SITE_VERIFICATION?: string;
+  GEMINI_API_KEY?: string;
 }
 
 interface PagesFunctionContext {

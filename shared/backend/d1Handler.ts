@@ -1,6 +1,8 @@
+import { GoogleGenAI, Type } from '@google/genai';
 import {
   BLUEPRINT_LIMITS,
   DEFAULT_OFFER_CATEGORY,
+  OFFER_CATEGORIES,
   buildOfferSlugMaps,
   getActiveCategories,
   sanitizeFaq,
@@ -59,6 +61,7 @@ export interface EnvBindings {
   RESEND_FROM_EMAIL?: string;
   APP_URL?: string;
   GOOGLE_SITE_VERIFICATION?: string;
+  GEMINI_API_KEY?: string;
 }
 
 function isD1DatabaseLike(candidate: unknown): candidate is D1DatabaseLike {
@@ -2149,6 +2152,234 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         .run();
 
       return jsonResponse({ siteConfig: sanitized });
+    }
+
+    // AI Offer Content Generation (Server-side Gemini via GEMINI_API_KEY)
+    if (method === 'POST' && path === '/api/admin/offers/generate') {
+      const body = await parseJsonBody<{
+        name?: string;
+        brand?: string;
+        amount?: string;
+        category?: string;
+        url?: string;
+      }>(request);
+      if (!body) return errorResponse('Invalid request payload.');
+
+      const rawName = typeof body.name === 'string' ? body.name.trim().slice(0, BLUEPRINT_LIMITS.offerNameMax) : '';
+      if (rawName.length < 2) {
+        return errorResponse('Please enter an offer name first so AI can generate the listing details.', 400);
+      }
+
+      const geminiApiKey = env.GEMINI_API_KEY?.trim();
+      if (!geminiApiKey) {
+        return errorResponse(
+          'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in your environment secrets to enable AI offer generation.',
+          503,
+        );
+      }
+
+      const hintBrand = typeof body.brand === 'string' ? body.brand.trim().slice(0, BLUEPRINT_LIMITS.offerBrandMax) : '';
+      const hintAmount = typeof body.amount === 'string' ? body.amount.trim().slice(0, BLUEPRINT_LIMITS.offerAmountMax) : '';
+      const hintCategory = typeof body.category === 'string' ? body.category.trim().slice(0, BLUEPRINT_LIMITS.offerCategoryMax) : '';
+      const hintUrl = typeof body.url === 'string' ? body.url.trim().slice(0, BLUEPRINT_LIMITS.urlMax) : '';
+
+      const validCategoryLabels = OFFER_CATEGORIES.map((c) => c.label);
+
+      const systemInstruction = [
+        'You are a senior consumer-finance & promotional editorial writer for Reward Radar US, an independent informational directory covering verified US gift card offers, cash reward promotions, and free US consumer reward campaigns.',
+        'Generate realistic, trustworthy, human-sounding, Google Search & Ads policy-compliant copy so readers immediately trust the page and search engines never classify it as spam or deceptive clickbait.',
+        'STRICT POLICY RULES:',
+        '- NEVER use hype, scammy, or spammy phrases such as: "free money", "instant win", "guaranteed payout", "100% legit", "get rich", "hack", "trick", "unlimited", "act now", "hurry", "no catch", "everyone wins", excessive exclamation marks, or ALL-CAPS shouting.',
+        '- Accurately describe the standard 3-step US reward claim flow used on this website: (1) click the action button to open the external offer link, (2) answer the short sponsor survey / information steps and submit a valid email address at the end, and (3) selected entrants are contacted via that submitted email address to receive their gift card or reward.',
+        '- Be transparent that fulfillment is handled by the participating sponsor for eligible US residents aged 18+, typically limited to one entry per household, and that Reward Radar US is an independent informational directory not affiliated with trademark owners.',
+        '- Choose the single best matching category strictly from: Cash Rewards, Gift Cards, Unclaimed Funds, Streaming & Entertainment.',
+        '- Keep all strings concise, natural US English, and within their character limits.',
+      ].join('\n');
+
+      const promptParts = [
+        `Offer Name / Seed Topic: "${rawName}"`,
+        hintBrand ? `Brand Hint: "${hintBrand}"` : '',
+        hintAmount ? `Reward Value Hint: "${hintAmount}"` : '',
+        hintCategory ? `Category Hint: "${hintCategory}"` : '',
+        hintUrl && /^https?:\/\/[^/]+/i.test(hintUrl) && !hintUrl.includes('example.com') ? `Destination URL Context: "${hintUrl}"` : '',
+        '',
+        'Generate complete, cohesive offer listing fields for this US reward landing page.',
+        'For "howItWorks", provide exactly 3 steps separated by newline (\\n) in "Step Title: Step description" format:',
+        '1. Opening the offer link using the action button',
+        '2. Completing the short survey questions and submitting a valid email address at the end',
+        '3. Selection notification and gift card or reward delivery via email',
+        'For "metaDescription", keep it strictly between 140 and 158 characters.',
+      ].filter(Boolean);
+
+      try {
+        const ai = new GoogleGenAI({
+          apiKey: geminiApiKey,
+          httpOptions: {
+            headers: {
+              'User-Agent': 'aistudio-build',
+            },
+          },
+        });
+
+        const response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: promptParts.join('\n'),
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                name: {
+                  type: Type.STRING,
+                  description: 'Clean, trustworthy editorial H1 landing headline (max 85 chars, no spam words or exclamation marks).',
+                },
+                brand: {
+                  type: Type.STRING,
+                  description: 'Featured US brand or program name (max 40 chars).',
+                },
+                amount: {
+                  type: Type.STRING,
+                  description: 'Stated reward value, e.g. "$500", "$100", or "Free Trial" (max 24 chars).',
+                },
+                category: {
+                  type: Type.STRING,
+                  description: 'Exact category from: Cash Rewards, Gift Cards, Unclaimed Funds, Streaming & Entertainment.',
+                },
+                desc: {
+                  type: Type.STRING,
+                  description: 'Clear 1-2 sentence lead description summarizing the US reward program and survey/email entry flow (120-230 chars).',
+                },
+                buttonText: {
+                  type: Type.STRING,
+                  description: 'Calm, clear action button label like "Open $500 Offer Link" or "Continue to Offer" (max 32 chars).',
+                },
+                badgeText: {
+                  type: Type.STRING,
+                  description: 'Short editorial caption like "Editorially reviewed US listing" (max 34 chars).',
+                },
+                metaDescription: {
+                  type: Type.STRING,
+                  description: 'SEO Google snippet meta description (strictly 140-158 chars).',
+                },
+                details: {
+                  type: Type.STRING,
+                  description: 'Two concise, informative paragraphs (350-700 chars total) explaining the promotional offer, sponsor survey review, and email contact delivery.',
+                },
+                howItWorks: {
+                  type: Type.STRING,
+                  description: 'Exactly 3 newline-separated lines in "Title: Description" format explaining (1) open offer link, (2) complete short survey and submit email, (3) selected entrants contacted via email.',
+                },
+                eligibility: {
+                  type: Type.STRING,
+                  description: 'Clear US residency (50 states & DC), 18+ age requirement, and valid email requirement (120-260 chars).',
+                },
+                terms: {
+                  type: Type.STRING,
+                  description: 'Transparent terms covering one entry per household, sponsor selection rules, and independent directory disclaimer (180-360 chars).',
+                },
+                verifiedSource: {
+                  type: Type.STRING,
+                  description: 'Editorial source label such as "Partner Promotional Portal" or "Official Brand Reward Campaign" (max 60 chars).',
+                },
+              },
+              required: [
+                'name',
+                'brand',
+                'amount',
+                'category',
+                'desc',
+                'buttonText',
+                'badgeText',
+                'metaDescription',
+                'details',
+                'howItWorks',
+                'eligibility',
+                'terms',
+                'verifiedSource',
+              ],
+            },
+          },
+        });
+
+        const rawJsonText = (response.text ?? '').trim();
+        if (!rawJsonText) {
+          return errorResponse('Gemini returned an empty response. Please try again.', 502);
+        }
+
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(rawJsonText) as Record<string, unknown>;
+        } catch {
+          return errorResponse('AI response could not be parsed as structured offer data. Please try again.', 502);
+        }
+
+        const rawCategory = typeof parsed.category === 'string' ? parsed.category.trim().toLowerCase() : '';
+        const matchedCategory =
+          validCategoryLabels.find((label) => label.toLowerCase() === rawCategory) ||
+          (hintCategory && validCategoryLabels.find((label) => label.toLowerCase() === hintCategory.toLowerCase())) ||
+          DEFAULT_OFFER_CATEGORY;
+
+        const cleanHowItWorks = String(parsed.howItWorks ?? '')
+          .split('\n')
+          .map((line) => line.trim().replace(/^\d+[.)]\s*/, '').replace(/^[-*•]\s*/, ''))
+          .filter(Boolean)
+          .slice(0, 4)
+          .join('\n');
+
+        const sanitizedSuggestion = sanitizeOfferServer({
+          name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : rawName,
+          brand: typeof parsed.brand === 'string' && parsed.brand.trim() ? parsed.brand : hintBrand || 'Partner Brand',
+          amount: typeof parsed.amount === 'string' && parsed.amount.trim() ? parsed.amount : hintAmount || '$100',
+          category: matchedCategory,
+          desc: typeof parsed.desc === 'string' ? parsed.desc : '',
+          buttonText: typeof parsed.buttonText === 'string' ? parsed.buttonText : '',
+          badgeText: typeof parsed.badgeText === 'string' ? parsed.badgeText : 'Editorially reviewed US listing',
+          metaDescription: typeof parsed.metaDescription === 'string' ? parsed.metaDescription : '',
+          details: typeof parsed.details === 'string' ? parsed.details : '',
+          howItWorks: cleanHowItWorks,
+          eligibility: typeof parsed.eligibility === 'string' ? parsed.eligibility : '',
+          terms: typeof parsed.terms === 'string' ? parsed.terms : '',
+          verifiedSource: typeof parsed.verifiedSource === 'string' ? parsed.verifiedSource : 'Partner Promotional Portal',
+          url: hintUrl || 'https://example.com',
+          active: true,
+          sortOrder: 100,
+        });
+
+        return jsonResponse({
+          suggestion: {
+            name: sanitizedSuggestion.name,
+            brand: sanitizedSuggestion.brand,
+            amount: sanitizedSuggestion.amount,
+            category: sanitizedSuggestion.category,
+            desc: sanitizedSuggestion.desc,
+            buttonText: sanitizedSuggestion.buttonText,
+            badgeText: sanitizedSuggestion.badgeText,
+            metaDescription: sanitizedSuggestion.metaDescription,
+            details: sanitizedSuggestion.details,
+            howItWorks: sanitizedSuggestion.howItWorks,
+            eligibility: sanitizedSuggestion.eligibility,
+            terms: sanitizedSuggestion.terms,
+            verifiedSource: sanitizedSuggestion.verifiedSource,
+          },
+        });
+      } catch (err) {
+        console.error('Gemini offer generation failed:', err);
+        const msg = err instanceof Error ? err.message : 'Failed to generate offer content with Gemini.';
+        if (/API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg)) {
+          return errorResponse(
+            'The configured GEMINI_API_KEY was rejected by the Gemini API. Please check your secret in Settings > Secrets or Cloudflare environment variables.',
+            403,
+          );
+        }
+        if (/RESOURCE_EXHAUSTED|429/i.test(msg)) {
+          return errorResponse(
+            'Gemini API rate limit reached. Please wait a moment and try generating again.',
+            429,
+          );
+        }
+        return errorResponse(`AI generation failed: ${msg}`, 502);
+      }
     }
 
     // Offers CRUD
