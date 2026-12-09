@@ -214,10 +214,17 @@ function buildOfferNavHtml(
   offer: OfferItem,
   landingCopy: LandingPageCopy,
 ): string {
+  const brandName = siteConfig.brandName || 'Reward Radar US';
   const ctaLabel = offer.buttonText?.trim() || `Claim ${offer.amount}`;
+  const logoHtml = siteConfig.logoUrl
+    ? `<img src="${escapeHtml(siteConfig.logoUrl)}" alt="${escapeHtml(brandName)} Logo" width="36" height="36" decoding="async" referrerpolicy="no-referrer" class="h-8 w-8 sm:h-9 sm:w-9 rounded-lg object-cover bg-white shadow-[2px_3px_8px_rgba(15,23,42,0.18)] shrink-0" />`
+    : `<div class="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[2px_3px_8px_rgba(15,23,42,0.22)] shrink-0">${SVG_SHIELD}</div>`;
   return `<header class="bg-white/95 backdrop-blur-md sticky top-0 z-50 border-b border-slate-200/90">
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-6 lg:gap-8">
-    <a href="/" class="font-display text-base sm:text-lg font-black tracking-tight text-brand-blue whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity">${renderBrandWordmarkHtml(siteConfig)}</a>
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6 lg:gap-8">
+    <a href="/" class="inline-flex items-center gap-2.5 min-w-0 hover:opacity-85 transition-opacity">
+      ${logoHtml}
+      <span class="font-display text-base sm:text-lg font-black tracking-tight text-brand-blue whitespace-nowrap truncate">${renderBrandWordmarkHtml(siteConfig)}</span>
+    </a>
     <nav aria-label="Offer page navigation" class="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
       <a href="#overview" class="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0">${escapeHtml(landingCopy.navOverview)}</a>
       <a href="#how-it-works" class="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0">${escapeHtml(landingCopy.navHowToClaim)}</a>

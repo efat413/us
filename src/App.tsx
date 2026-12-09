@@ -890,16 +890,34 @@ export default function App() {
       {/* Navigation — Focused standalone landing bar on Single Offer view */}
       {route.kind === 'offer' && selectedOffer ? (
         <header className="bg-white/95 backdrop-blur-md sticky top-0 z-50 border-b border-slate-200/90">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-6 lg:gap-8">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6 lg:gap-8">
             <a
               href="/"
               onClick={(e) => {
                 e.preventDefault();
                 navigateToPath('/');
               }}
-              className="font-display text-lg font-black tracking-tight text-brand-blue whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
+              className="inline-flex items-center gap-2.5 min-w-0 hover:opacity-85 transition-opacity"
             >
-              {renderBrandWordmark()}
+              {siteConfig.logoUrl && !logoImgFailed ? (
+                <img
+                  src={siteConfig.logoUrl}
+                  alt={`${siteConfig.brandName} Logo`}
+                  width={36}
+                  height={36}
+                  decoding="async"
+                  onError={() => setLogoImgFailed(true)}
+                  className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg object-cover bg-white shadow-[2px_3px_8px_rgba(15,23,42,0.18)] shrink-0"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[2px_3px_8px_rgba(15,23,42,0.22)] shrink-0">
+                  <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
+                </div>
+              )}
+              <span className="font-display text-base sm:text-lg font-black tracking-tight text-brand-blue whitespace-nowrap truncate">
+                {renderBrandWordmark()}
+              </span>
             </a>
 
             <nav
