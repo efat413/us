@@ -1587,14 +1587,6 @@ export default function App() {
                   </a>
                 </li>
                 <li>
-                  <a
-                    href="/sitemap.xml"
-                    className="hover:text-white underline decoration-slate-700"
-                  >
-                    XML Sitemap
-                  </a>
-                </li>
-                <li>
                   <button
                     type="button"
                     onClick={handleHeaderAction}
