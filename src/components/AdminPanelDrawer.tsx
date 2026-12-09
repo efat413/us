@@ -1226,7 +1226,7 @@ export function AdminPanelDrawer({
                               setOfferDraft({ ...offerDraft, howItWorks: e.target.value })
                             }
                             placeholder={
-                              'Visit the official portal.\nConfirm your email & details.\nComplete required verification.'
+                              'Open the Offer Link: Click the action button to open the offer link.\nComplete Survey & Submit Email: Answer the short survey questions and submit your email at the end.\nSelection & Email Reward Delivery: Selected participants are contacted directly via email to receive the reward.'
                             }
                             className={INPUT_CLASS}
                           />

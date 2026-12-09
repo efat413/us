@@ -127,7 +127,8 @@ const OBJECT_POS_CLASS: Record<BannerFocusPosition, string> = {
   bottom: 'object-bottom',
 };
 
-const SVG_SHIELD = `<svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
+const SVG_SHIELD = `<svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
+const SVG_SHIELD_OFFER_NAV = `<svg class="w-3.5 h-3.5 sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
 const SVG_SHIELD_SM = `<svg class="w-3.5 h-3.5 text-emerald-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
 const SVG_SHIELD_FACT = `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
 const SVG_SHIELD_FEATURE = `<svg class="w-6 h-6 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
@@ -191,8 +192,8 @@ function buildNavHtml(siteConfig: SiteConfig): string {
   const brandName = siteConfig.brandName || 'Reward Radar US';
   const tagline = escapeHtml(siteConfig.brandTagline || 'Verified US Rewards Directory');
   const logoHtml = siteConfig.logoUrl
-    ? `<img src="${escapeHtml(siteConfig.logoUrl)}" alt="${escapeHtml(brandName)} Logo" width="48" height="48" decoding="async" referrerpolicy="no-referrer" class="h-9 w-9 sm:h-12 sm:w-12 rounded-xl object-cover bg-white shadow-[3px_4px_10px_rgba(15,23,42,0.22)] shrink-0" />`
-    : `<div class="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[3px_4px_10px_rgba(15,23,42,0.26)] shrink-0">${SVG_SHIELD}</div>`;
+    ? `<img src="${escapeHtml(siteConfig.logoUrl)}" alt="${escapeHtml(brandName)} Logo" width="40" height="40" decoding="async" referrerpolicy="no-referrer" class="h-8 w-8 sm:h-10 sm:w-10 rounded-xl object-cover bg-white shadow-[2px_3px_8px_rgba(15,23,42,0.2)] shrink-0" />`
+    : `<div class="h-8 w-8 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[2px_3px_8px_rgba(15,23,42,0.24)] shrink-0">${SVG_SHIELD}</div>`;
   return `<header class="bg-white sticky top-0 z-50 border-b border-slate-200">
   <div class="max-w-7xl mx-auto px-3 sm:px-4 min-h-14 sm:min-h-20 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-4">
     <a href="/" class="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
@@ -217,13 +218,13 @@ function buildOfferNavHtml(
   const brandName = siteConfig.brandName || 'Reward Radar US';
   const ctaLabel = offer.buttonText?.trim() || `Claim ${offer.amount}`;
   const logoHtml = siteConfig.logoUrl
-    ? `<img src="${escapeHtml(siteConfig.logoUrl)}" alt="${escapeHtml(brandName)} Logo" width="36" height="36" decoding="async" referrerpolicy="no-referrer" class="h-8 w-8 sm:h-9 sm:w-9 rounded-lg object-cover bg-white shadow-[2px_3px_8px_rgba(15,23,42,0.18)] shrink-0" />`
-    : `<div class="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[2px_3px_8px_rgba(15,23,42,0.22)] shrink-0">${SVG_SHIELD}</div>`;
+    ? `<img src="${escapeHtml(siteConfig.logoUrl)}" alt="${escapeHtml(brandName)} Logo" width="28" height="28" decoding="async" referrerpolicy="no-referrer" class="h-6 w-6 sm:h-7 sm:w-7 rounded-md object-cover bg-white shadow-[1px_2px_6px_rgba(15,23,42,0.16)] shrink-0" />`
+    : `<div class="h-6 w-6 sm:h-7 sm:w-7 rounded-md bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[1px_2px_6px_rgba(15,23,42,0.2)] shrink-0">${SVG_SHIELD_OFFER_NAV}</div>`;
   return `<header class="bg-white/95 backdrop-blur-md sticky top-0 z-50 border-b border-slate-200/90">
   <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-6 lg:gap-8">
-    <a href="/" class="inline-flex items-center gap-2.5 min-w-0 hover:opacity-85 transition-opacity">
+    <a href="/" class="inline-flex items-center gap-2 min-w-0 hover:opacity-85 transition-opacity">
       ${logoHtml}
-      <span class="font-display text-base sm:text-lg font-black tracking-tight text-brand-blue whitespace-nowrap truncate">${renderBrandWordmarkHtml(siteConfig)}</span>
+      <span class="font-display text-base sm:text-lg font-black tracking-tight text-brand-blue whitespace-nowrap truncate leading-none">${renderBrandWordmarkHtml(siteConfig)}</span>
     </a>
     <nav aria-label="Offer page navigation" class="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
       <a href="#overview" class="hover:text-slate-950 transition-colors whitespace-nowrap shrink-0">${escapeHtml(landingCopy.navOverview)}</a>

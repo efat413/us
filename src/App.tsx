@@ -897,25 +897,25 @@ export default function App() {
                 e.preventDefault();
                 navigateToPath('/');
               }}
-              className="inline-flex items-center gap-2.5 min-w-0 hover:opacity-85 transition-opacity"
+              className="inline-flex items-center gap-2 min-w-0 hover:opacity-85 transition-opacity"
             >
               {siteConfig.logoUrl && !logoImgFailed ? (
                 <img
                   src={siteConfig.logoUrl}
                   alt={`${siteConfig.brandName} Logo`}
-                  width={36}
-                  height={36}
+                  width={28}
+                  height={28}
                   decoding="async"
                   onError={() => setLogoImgFailed(true)}
-                  className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg object-cover bg-white shadow-[2px_3px_8px_rgba(15,23,42,0.18)] shrink-0"
+                  className="h-6 w-6 sm:h-7 sm:w-7 rounded-md object-cover bg-white shadow-[1px_2px_6px_rgba(15,23,42,0.16)] shrink-0"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[2px_3px_8px_rgba(15,23,42,0.22)] shrink-0">
-                  <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
+                <div className="h-6 w-6 sm:h-7 sm:w-7 rounded-md bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[1px_2px_6px_rgba(15,23,42,0.2)] shrink-0">
+                  <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </div>
               )}
-              <span className="font-display text-base sm:text-lg font-black tracking-tight text-brand-blue whitespace-nowrap truncate">
+              <span className="font-display text-base sm:text-lg font-black tracking-tight text-brand-blue whitespace-nowrap truncate leading-none">
                 {renderBrandWordmark()}
               </span>
             </a>
@@ -978,16 +978,16 @@ export default function App() {
                 <img
                   src={siteConfig.logoUrl}
                   alt={`${siteConfig.brandName} Logo`}
-                  width={48}
-                  height={48}
+                  width={40}
+                  height={40}
                   decoding="async"
                   onError={() => setLogoImgFailed(true)}
-                  className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl object-cover bg-white shadow-[3px_4px_10px_rgba(15,23,42,0.22)] shrink-0"
+                  className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl object-cover bg-white shadow-[2px_3px_8px_rgba(15,23,42,0.2)] shrink-0"
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="h-9 w-9 sm:h-12 sm:w-12 rounded-xl bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[3px_4px_10px_rgba(15,23,42,0.26)] shrink-0">
-                  <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
+                <div className="h-8 w-8 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br from-brand-blue to-slate-900 text-white flex items-center justify-center shadow-[2px_3px_8px_rgba(15,23,42,0.24)] shrink-0">
+                  <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
               )}
               <div className="min-w-0">

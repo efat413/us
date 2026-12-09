@@ -432,22 +432,22 @@ export const DEFAULT_LANDING_COPY: LandingPageCopy = {
   highlightsTitle: 'Key program highlights',
   highlightsLines: [
     'Stated reward value of {amount}',
-    'No registration fee required on {site}',
-    'Direct link to external HTTPS partner portal',
+    'Simple survey-style entry with $0 cost to participate',
+    'Selected participants are contacted directly via email',
   ].join('\n'),
   beforeBeginTitle: 'Before you begin',
   beforeBeginLines: [
-    'Active personal email address for sponsor confirmation',
+    'Active personal email address (used for selection & reward delivery)',
     'Accurate US residential details (18+ verification)',
     'Standard browser with VPN or ad-blockers paused',
   ].join('\n'),
   stepsKicker: '02. Step-by-step guide',
   stepsHeadingTemplate: 'How to claim {name}',
   stepsSubheading:
-    'Review each step below before visiting the sponsor portal. Check off steps as you prepare.',
+    'Open the offer link via the action button, complete the short survey with your email, and watch your inbox if selected.',
   stepsReviewedSuffix: 'reviewed',
   stepsCompleteMessage:
-    'All steps reviewed. You are ready to open the {brand} promotion portal.',
+    'All steps reviewed. Click below to open the {brand} offer link and submit your email.',
   eligibilityKicker: '03. Qualification rules',
   eligibilityHeading: 'Eligibility requirements & terms',
   eligibilityDefaultText:
@@ -457,14 +457,14 @@ export const DEFAULT_LANDING_COPY: LandingPageCopy = {
     'Legal residents of the 50 United States & DC',
     'Individuals aged 18 years or older',
     'New participants for the current promotion cycle',
-    'Users registering with a valid personal email',
+    'Users submitting a valid personal email address',
   ].join('\n'),
   conditionsTitle: 'Important conditions',
   conditionsLines: [
-    'Typically limited to one claim per household',
-    'Sponsor verification & activity rules apply',
-    'Avoid VPNs or duplicate entries during sign-up',
-    'Fulfillment is managed directly by the sponsor',
+    'Typically limited to one entry per household',
+    'Complete the short survey steps and submit your email',
+    'Gift cards & rewards are issued to selected participants',
+    'All reward notifications & delivery happen via email',
   ].join('\n'),
   termsSummaryTitle: 'Official terms summary',
   factsKicker: '04. Quick reference',
@@ -473,7 +473,7 @@ export const DEFAULT_LANDING_COPY: LandingPageCopy = {
   tableBrandLabel: 'Featured Brand',
   tableValueLabel: 'Stated Reward Value',
   tableFeeLabel: 'Participation Fee',
-  tableFeeValue: '$0 to start (sponsor verification steps required)',
+  tableFeeValue: '$0 to enter (short survey & email submission required)',
   tableCategoryLabel: 'Category',
   tableRegionLabel: 'Eligible Region',
   tableRegionValue: 'United States (50 States & DC)',
@@ -513,7 +513,7 @@ export const DEFAULT_LANDING_COPY: LandingPageCopy = {
   closingEyebrowTemplate: '{brand} · {amount} Reward · US Residents 18+',
   closingHeadingTemplate: 'Ready to check eligibility for {name}?',
   closingSubheading:
-    'Continue directly to the external HTTPS sponsor page to confirm your email and review official qualification requirements.',
+    'Click the action button to open the offer link, complete the short survey steps, and submit your valid email so you can be contacted if selected.',
   closingFootnote: 'Free to open · Sponsored partner link',
   relatedHeadingTemplate: 'More verified {category} & US offers',
   relatedSubheading: 'Compare similar reviewed reward programs available to US residents.',
@@ -1568,17 +1568,17 @@ export function buildOfferStepItems(
     rawSteps.length > 0
       ? rawSteps
       : [
-          `Open the official ${offer.brand} promotional portal using the secure claim button on this page and confirm your email address.`,
-          `Review the sponsor participation guide and complete the required verification steps or partner offer tiers.`,
-          `Submit your confirmation details through the promotion portal so the sponsor can verify eligibility for the ${offer.amount} reward.`,
+          `Open the Offer Link: Click the action button on this page to enter the official ${offer.brand} offer link.`,
+          `Complete the Short Survey & Submit Your Email: Answer the simple survey-style questions, provide the requested basic information, and enter your valid email address at the end to finish.`,
+          `Selection & Reward Delivery via Email: Completed entries become eligible for reward selection. If selected, you will be contacted directly at your submitted email address to receive your ${offer.amount} gift card or reward.`,
         ];
 
   const defaultTitles = [
-    'Open Official Promotion Portal',
-    'Complete Required Verification Steps',
-    'Confirm Eligibility & Delivery',
-    'Track Reward Status',
-    'Final Review & Claim',
+    'Open the Offer Link',
+    'Complete Survey & Submit Email',
+    'Selection & Email Reward Delivery',
+    'Watch Your Inbox',
+    'Confirm Delivery Details',
   ];
 
   return lines.map((line, idx) => {
@@ -1625,24 +1625,28 @@ export function buildOfferFaqs(
     : `This listing is reviewed by the ${site} editorial desk using ${offer.verifiedSource || 'the partner promotional portal'} to check active destination links and disclosed terms.`;
   const termsNote = offer.terms?.trim()
     ? ` Official summary: ${offer.terms.trim()}`
-    : ' Final approval and fulfillment are governed by the sponsor’s terms and verification checks.';
+    : ' Selection and reward delivery are sent directly to the email address submitted at the end of the survey.';
 
   return [
     {
-      question: `What is ${offer.name} and how do I claim it?`,
-      answer: `${descLead ? `${descLead} ` : ''}To participate in the ${offer.name} (${offer.amount}) promotion, follow these steps: ${stepSummary}`,
+      question: `How do I claim ${offer.name} (${offer.amount})?`,
+      answer: `${descLead ? `${descLead} ` : ''}Follow these simple steps: ${stepSummary}`,
     },
     {
-      question: `Who is eligible for the ${offer.name} promotion?`,
+      question: `How will I receive the ${offer.amount} gift card or reward if selected?`,
+      answer: `After opening the offer link behind the action button, answering the brief survey-style questions, and submitting your email address at the end, your entry is queued for selection. If you are selected, we or the promotion partner will contact you directly at your submitted email address to deliver your ${offer.amount} reward.`,
+    },
+    {
+      question: `Who is eligible for the ${offer.name} offer?`,
       answer: `${eligibilityText}${termsNote}`,
     },
     {
-      question: `Does it cost anything to browse or start ${offer.name} on ${site}?`,
-      answer: `Checking eligibility and opening listings on ${site} is completely free ($0). Individual third-party sponsors may require completing partner deals, trials, or verification milestones before approving a ${offer.amount} reward—always review the partner’s official rules before participating.`,
+      question: `Does it cost anything to enter ${offer.name} on ${site}?`,
+      answer: `No. Browsing ${site}, opening the offer link, and completing the short survey with your email are completely free ($0). Make sure you enter an active email address so you do not miss selection updates.`,
     },
     {
-      question: `When was the ${offer.name} link last verified?`,
-      answer: `${verifiedText} If a destination page becomes unavailable or terms change, visitors can alert our team anytime via the Contact page.`,
+      question: `When was the ${offer.name} offer link last verified?`,
+      answer: `${verifiedText} If an offer link becomes unavailable or needs an update, visitors can alert our team anytime via the Contact page.`,
     },
     {
       question: `Is ${site} officially affiliated with ${offer.brand}?`,
