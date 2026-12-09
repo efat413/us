@@ -59,6 +59,7 @@ interface OfferDetailPageProps {
   onSelectOffer: (offerId: string) => void;
   onEditOffer: (offerId: string) => void;
   onEditLandingCopy?: (section?: LandingCopySectionKey) => void;
+  isPreview?: boolean;
 }
 
 const OBJECT_POS_CLASS: Record<BannerFocusPosition, string> = {
@@ -105,6 +106,7 @@ export function OfferDetailPage({
   onSelectOffer,
   onEditOffer,
   onEditLandingCopy,
+  isPreview = false,
 }: OfferDetailPageProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -120,7 +122,7 @@ export function OfferDetailPage({
   }, [offer?.id, offer?.image]);
 
   useEffect(() => {
-    if (!offer) {
+    if (!offer || isPreview) {
       setShowMobileSticky(false);
       return;
     }
@@ -130,7 +132,7 @@ export function OfferDetailPage({
     handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [offer]);
+  }, [offer, isPreview]);
 
   const brandName = siteConfig.brandName || 'Reward Radar US';
   const copy = useMemo(() => resolveLandingCopy(siteConfig), [siteConfig]);
@@ -1200,7 +1202,11 @@ export function OfferDetailPage({
             </div>
 
             {/* Sticky Desktop Action Sidebar */}
-            <aside className="lg:col-span-4 hidden lg:block sticky top-24 space-y-6">
+            <aside
+              className={`lg:col-span-4 hidden lg:block sticky space-y-6 ${
+                isPreview ? 'top-6' : 'top-24'
+              }`}
+            >
               <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -1463,29 +1469,31 @@ export function OfferDetailPage({
       )}
 
       {/* Compact Sticky Mobile CTA Bar (56px height, appears only after scrolling past hero) */}
-      <div
-        className={`lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 flex items-center justify-between gap-3 transition-transform duration-200 ${
-          showMobileSticky ? 'translate-y-0' : 'translate-y-full pointer-events-none'
-        }`}
-        aria-hidden={!showMobileSticky}
-      >
-        <div className="min-w-0">
-          <div className="text-sm font-bold text-slate-950 leading-tight tabular-nums font-mono">
-            {offer.amount}
-          </div>
-          <div className="text-xs font-medium text-slate-600 truncate">{offer.name}</div>
-        </div>
-        <a
-          href={offer.url}
-          target="_blank"
-          rel="noopener noreferrer sponsored"
-          tabIndex={showMobileSticky ? 0 : -1}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-brand-red text-white rounded-lg text-xs font-bold hover:bg-[#9E0827] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+      {!isPreview && (
+        <div
+          className={`lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 flex items-center justify-between gap-3 transition-transform duration-200 ${
+            showMobileSticky ? 'translate-y-0' : 'translate-y-full pointer-events-none'
+          }`}
+          aria-hidden={!showMobileSticky}
         >
-          <span>{primaryCtaLabel}</span>
-          <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        </a>
-      </div>
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-slate-950 leading-tight tabular-nums font-mono">
+              {offer.amount}
+            </div>
+            <div className="text-xs font-medium text-slate-600 truncate">{offer.name}</div>
+          </div>
+          <a
+            href={offer.url}
+            target="_blank"
+            rel="noopener noreferrer sponsored"
+            tabIndex={showMobileSticky ? 0 : -1}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-brand-red text-white rounded-lg text-xs font-bold hover:bg-[#9E0827] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+          >
+            <span>{primaryCtaLabel}</span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          </a>
+        </div>
+      )}
     </div>
   );
 }

@@ -29,7 +29,7 @@ import { useCms, type AiOfferProvider } from '../contexts/CmsContext';
 import { PRESET_IMAGES } from '../data/defaultContent';
 import { ImageUploadField } from './ImageUploadField';
 import { LandingCopyEditorTab, OfferLandingOverrideCard } from './LandingCopyEditorTab';
-import type { LandingCopySectionKey } from './OfferDetailPage';
+import { OfferDetailPage, type LandingCopySectionKey } from './OfferDetailPage';
 import {
   BLUEPRINT_LIMITS,
   DEFAULT_OFFER_CATEGORY,
@@ -40,6 +40,7 @@ import {
   buildOfferMetaTitle,
   buildOfferSlugMaps,
   extractOfferKeywords,
+  getActiveCategories,
   getBannerAspectMeta,
   resolveLandingCopy,
   sanitizeOfferLandingOverride,
@@ -241,14 +242,17 @@ export function AdminPanelDrawer({
 
   // Grant admin form
   const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [previewOfferTarget, setPreviewOfferTarget] = useState<OfferItem | null>(null);
   const wasOpenRef = useRef(false);
   const mainViewportRef = useRef<HTMLElement | null>(null);
+  const previewBodyRef = useRef<HTMLDivElement | null>(null);
 
   const closeAllEditors = () => {
     setOfferEditorOpen(false);
     setFaqEditorOpen(false);
     setConfirmDeleteOfferId(null);
     setConfirmDeleteFaqId(null);
+    setPreviewOfferTarget(null);
   };
 
   useEffect(() => {
@@ -302,7 +306,9 @@ export function AdminPanelDrawer({
     if (!open || !isAdmin) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (confirmDeleteOfferId || confirmDeleteFaqId) {
+      if (previewOfferTarget) {
+        setPreviewOfferTarget(null);
+      } else if (confirmDeleteOfferId || confirmDeleteFaqId) {
         setConfirmDeleteOfferId(null);
         setConfirmDeleteFaqId(null);
       } else if (offerEditorOpen || faqEditorOpen) {
@@ -313,7 +319,16 @@ export function AdminPanelDrawer({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, isAdmin, offerEditorOpen, faqEditorOpen, confirmDeleteOfferId, confirmDeleteFaqId, onClose]);
+  }, [
+    open,
+    isAdmin,
+    previewOfferTarget,
+    offerEditorOpen,
+    faqEditorOpen,
+    confirmDeleteOfferId,
+    confirmDeleteFaqId,
+    onClose,
+  ]);
 
   const { offerSlugById } = useMemo(() => buildOfferSlugMaps(offers), [offers]);
 
@@ -417,6 +432,13 @@ export function AdminPanelDrawer({
 
   const notify = (type: 'ok' | 'err', text: string) => {
     setStatusBanner({ type, text });
+  };
+
+  const openOfferPreview = (offer: OfferItem) => {
+    setPreviewOfferTarget(offer);
+    requestAnimationFrame(() => {
+      previewBodyRef.current?.scrollTo({ top: 0 });
+    });
   };
 
   const handleSelectTab = (tab: AdminTab) => {
@@ -871,13 +893,18 @@ export function AdminPanelDrawer({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {activeTab === 'offers' && offerEditorOpen && offerDraft.id && onPreviewOffer && (
+              {activeTab === 'offers' && offerEditorOpen && (
                 <button
                   type="button"
-                  onClick={() => onPreviewOffer(offerDraft.id)}
+                  onClick={() =>
+                    openOfferPreview({
+                      ...offerDraft,
+                      id: offerDraft.id || '__draft_preview__',
+                    })
+                  }
                   className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                  <Eye className="w-3.5 h-3.5 text-slate-500" />
                   <span>Preview page</span>
                 </button>
               )}
@@ -1596,16 +1623,19 @@ export function AdminPanelDrawer({
                       </div>
 
                       <div className="pt-3 border-t border-slate-100 flex items-center gap-2">
-                        {offerDraft.id && onPreviewOffer && (
-                          <button
-                            type="button"
-                            onClick={() => onPreviewOffer(offerDraft.id)}
-                            className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 text-xs font-semibold text-brand-blue bg-blue-50/70 hover:bg-blue-100 border border-blue-200/80 rounded-lg transition-colors whitespace-nowrap"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                            <span>Preview</span>
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openOfferPreview({
+                              ...offerDraft,
+                              id: offerDraft.id || '__draft_preview__',
+                            })
+                          }
+                          className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3.5 text-xs font-semibold text-brand-blue bg-blue-50/70 hover:bg-blue-100 border border-blue-200/80 rounded-lg transition-colors whitespace-nowrap"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Preview</span>
+                        </button>
                         <button
                           type="submit"
                           disabled={saving || generatingAi}
@@ -1927,18 +1957,16 @@ export function AdminPanelDrawer({
                                   </div>
                                 ) : (
                                   <div className="flex items-center gap-1">
-                                    {onPreviewOffer && (
-                                      <button
-                                        type="button"
-                                        onClick={() => onPreviewOffer(offer.id)}
-                                        title="Preview landing page"
-                                        aria-label={`Preview ${offer.name}`}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-brand-blue bg-blue-50/70 hover:bg-brand-blue hover:text-white border border-blue-200/80 rounded-lg transition-colors whitespace-nowrap"
-                                      >
-                                        <ExternalLink className="w-3.5 h-3.5" />
-                                        <span>Preview</span>
-                                      </button>
-                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => openOfferPreview(offer)}
+                                      title="Preview landing page"
+                                      aria-label={`Preview ${offer.name}`}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-brand-blue bg-blue-50/70 hover:bg-brand-blue hover:text-white border border-blue-200/80 rounded-lg transition-colors whitespace-nowrap"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                      <span>Preview</span>
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={() => openEditOffer(offer)}
@@ -2900,6 +2928,174 @@ export function AdminPanelDrawer({
           </label>
         </div>
       </EditorSlideOver>
+
+      {/* In-Admin Offer Landing Page Preview Modal */}
+      {previewOfferTarget && (() => {
+        const isDraftPreview = previewOfferTarget.id === '__draft_preview__';
+        const isLiveEditingTarget =
+          offerEditorOpen &&
+          (isDraftPreview || previewOfferTarget.id === offerDraft.id);
+        const modalConfig: SiteConfig = {
+          ...configDraft,
+          offerLandingOverrides: isLiveEditingTarget
+            ? {
+                ...(configDraft.offerLandingOverrides ?? {}),
+                [previewOfferTarget.id]: offerOverrideDraft,
+              }
+            : configDraft.offerLandingOverrides,
+        };
+        const previewSlug =
+          (isLiveEditingTarget ? liveSlugPreview.finalSlug : offerSlugById.get(previewOfferTarget.id)) ||
+          buildAutoOfferSlug(previewOfferTarget);
+        const activeCategories = getActiveCategories(offers);
+        const sameCategory = offers.filter(
+          (o) =>
+            o.active &&
+            o.id !== previewOfferTarget.id &&
+            o.category === previewOfferTarget.category,
+        );
+        const otherCategory = offers.filter(
+          (o) =>
+            o.active &&
+            o.id !== previewOfferTarget.id &&
+            o.category !== previewOfferTarget.category,
+        );
+        const previewRelatedOffers = [...sameCategory, ...otherCategory].slice(0, 3);
+        const previewLogoUrl = modalConfig.logoUrl || siteConfig.logoUrl;
+
+        return (
+          <div
+            className="fixed inset-0 z-80 flex items-center justify-center p-2 sm:p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Preview landing page: ${previewOfferTarget.name || 'Offer'}`}
+          >
+            <div
+              className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs"
+              onClick={() => setPreviewOfferTarget(null)}
+              aria-hidden="true"
+            />
+            <div className="relative z-10 w-full max-w-6xl h-[92vh] bg-[#F8FAFC] rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+              {/* Popup Preview Top Bar */}
+              <div className="h-14 px-4 sm:px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {previewLogoUrl ? (
+                    <img
+                      src={previewLogoUrl}
+                      alt={brandName}
+                      referrerPolicy="no-referrer"
+                      className="w-6 h-6 rounded-md object-cover border border-slate-200 bg-white shrink-0"
+                    />
+                  ) : (
+                    <div className="w-6 h-6 rounded-md bg-brand-blue text-white flex items-center justify-center shrink-0">
+                      <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    </div>
+                  )}
+                  <span className="text-xs sm:text-sm font-bold text-slate-950 truncate shrink-0">
+                    {brandName}
+                  </span>
+                  <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
+                    /
+                  </span>
+                  <span className="hidden sm:inline font-mono text-xs text-slate-500 truncate">
+                    /{previewSlug}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                      isDraftPreview
+                        ? 'bg-blue-50 text-brand-blue border border-blue-200/80'
+                        : previewOfferTarget.active
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-amber-50 text-amber-800 border border-amber-200'
+                    }`}
+                  >
+                    {isDraftPreview
+                      ? 'Unsaved draft'
+                      : previewOfferTarget.active
+                        ? 'Active live'
+                        : 'Hidden draft'}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {!offerEditorOpen && !isDraftPreview && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = previewOfferTarget;
+                        setPreviewOfferTarget(null);
+                        openEditOffer(target);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:border-brand-blue hover:text-brand-blue rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Edit offer</span>
+                    </button>
+                  )}
+                  {onPreviewOffer && !isDraftPreview && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = previewOfferTarget.id;
+                        setPreviewOfferTarget(null);
+                        onPreviewOffer(targetId);
+                      }}
+                      className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Open full page</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewOfferTarget(null)}
+                    aria-label="Close preview"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-brand-blue rounded-lg transition-colors whitespace-nowrap"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Close</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable Landing Page Body */}
+              <div
+                ref={previewBodyRef}
+                className="flex-1 overflow-y-auto overscroll-contain bg-[#F8FAFC]"
+              >
+                <OfferDetailPage
+                  offer={previewOfferTarget}
+                  relatedOffers={previewRelatedOffers}
+                  categories={activeCategories}
+                  siteConfig={modalConfig}
+                  loading={false}
+                  isAdmin={false}
+                  isPreview
+                  getOfferPath={(id) =>
+                    `/${offerSlugById.get(id) || buildAutoOfferSlug(offers.find((o) => o.id === id) || previewOfferTarget)}`
+                  }
+                  onNavigatePath={(path) => {
+                    if (path === '/' || path === '/#offers') {
+                      setPreviewOfferTarget(null);
+                    } else if (onPreviewOffer && !isDraftPreview) {
+                      setPreviewOfferTarget(null);
+                    }
+                  }}
+                  onSelectOffer={(nextId) => {
+                    const next = offers.find((o) => o.id === nextId);
+                    if (next) openOfferPreview(next);
+                  }}
+                  onEditOffer={(editId) => {
+                    const target = offers.find((o) => o.id === editId);
+                    setPreviewOfferTarget(null);
+                    if (target) openEditOffer(target);
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
