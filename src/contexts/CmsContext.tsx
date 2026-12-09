@@ -49,6 +49,8 @@ export interface GeneratedOfferDraft {
 export interface GenerateOfferResult {
   suggestion: GeneratedOfferDraft;
   providerUsed: 'gemini' | 'openai' | 'grok' | 'claude';
+  geminiKeySlot?: number;
+  geminiTotalKeys?: number;
 }
 
 interface CmsContextValue {

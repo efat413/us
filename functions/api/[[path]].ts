@@ -13,6 +13,7 @@ interface PagesEnv {
   APP_URL?: string;
   GOOGLE_SITE_VERIFICATION?: string;
   GEMINI_API_KEY?: string;
+  GEMINI_API_KEYS?: string;
   GROK_API_KEY?: string;
   XAI_API_KEY?: string;
   GROK_MODEL?: string;
@@ -22,6 +23,7 @@ interface PagesEnv {
   OPENAI_API_KEY?: string;
   CHATGPT_API_KEY?: string;
   OPENAI_MODEL?: string;
+  [key: string]: unknown;
 }
 
 interface PagesFunctionContext {

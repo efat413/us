@@ -514,7 +514,7 @@ export function AdminPanelDrawer({
     setGeneratingAi(true);
     setStatusBanner(null);
     try {
-      const { suggestion, providerUsed } = await generateOfferWithAi({
+      const { suggestion, providerUsed, geminiKeySlot, geminiTotalKeys } = await generateOfferWithAi({
         name: trimmedName,
         brand: offerDraft.brand,
         amount: offerDraft.amount,
@@ -546,7 +546,9 @@ export function AdminPanelDrawer({
             ? 'Grok AI'
             : providerUsed === 'claude'
               ? 'Claude AI'
-              : 'Gemini';
+              : geminiTotalKeys && geminiTotalKeys > 1 && geminiKeySlot
+                ? `Gemini (Key ${geminiKeySlot}/${geminiTotalKeys})`
+                : 'Gemini';
       notify(
         'ok',
         `${providerLabel} filled all offer fields with trustworthy US copy. Review and save when ready.`,

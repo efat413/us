@@ -208,7 +208,15 @@ async function startServer() {
   const port = Number(process.env.PORT || 3000);
   const { db, mode: dbMode } = createD1Database();
 
+  const extraGeminiEnv: Record<string, string | undefined> = {};
+  for (const [envName, envValue] of Object.entries(process.env)) {
+    if (/^GEMINI_API_KEY(?:_?\d+|S)?$/i.test(envName) && envValue) {
+      extraGeminiEnv[envName] = envValue;
+    }
+  }
+
   const envBindings: EnvBindings = {
+    ...extraGeminiEnv,
     DB: db,
     DB_MODE: dbMode,
     AUTH_SECRET: process.env.AUTH_SECRET,
@@ -219,6 +227,7 @@ async function startServer() {
     APP_URL: process.env.APP_URL,
     GOOGLE_SITE_VERIFICATION: process.env.GOOGLE_SITE_VERIFICATION,
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMINI_API_KEYS: process.env.GEMINI_API_KEYS,
     GROK_API_KEY: process.env.GROK_API_KEY,
     XAI_API_KEY: process.env.XAI_API_KEY,
     GROK_MODEL: process.env.GROK_MODEL,
