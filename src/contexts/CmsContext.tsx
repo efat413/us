@@ -53,6 +53,35 @@ export interface GenerateOfferResult {
   geminiTotalKeys?: number;
 }
 
+export type ApiKeyPingStatus = 'ok' | 'rate_limited' | 'invalid' | 'error';
+
+export interface ApiKeyPingResult {
+  id: string;
+  provider: 'gemini' | 'openai' | 'grok' | 'claude';
+  label: string;
+  envName: string;
+  maskedKey: string;
+  status: ApiKeyPingStatus;
+  httpStatus: number;
+  latencyMs: number;
+  cooldownActive: boolean;
+  message: string;
+}
+
+export interface ApiKeyPingResponse {
+  checkedAt: string;
+  summary: {
+    totalConfigured: number;
+    working: number;
+    rateLimited: number;
+    invalid: number;
+    error: number;
+    geminiTotal: number;
+    geminiWorking: number;
+  };
+  results: ApiKeyPingResult[];
+}
+
 interface CmsContextValue {
   authReady: boolean;
   user: AuthUser | null;
@@ -94,6 +123,7 @@ interface CmsContextValue {
     provider?: AiOfferProvider;
     instructions?: string;
   }) => Promise<GenerateOfferResult>;
+  pingAiKeys: (provider?: 'all' | 'gemini' | 'openai' | 'grok' | 'claude') => Promise<ApiKeyPingResponse>;
   upsertWinner: (winner: WinnerItem) => Promise<void>;
   deleteWinner: (id: string) => Promise<void>;
   upsertReview: (review: ReviewItem) => Promise<void>;
@@ -804,6 +834,23 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     [authToken, handleUnauthorized],
   );
 
+  const pingAiKeys = useCallback(
+    async (
+      provider: 'all' | 'gemini' | 'openai' | 'grok' | 'claude' = 'all',
+    ): Promise<ApiKeyPingResponse> => {
+      return apiRequest<ApiKeyPingResponse>(
+        '/api/admin/ai/ping',
+        {
+          method: 'POST',
+          body: JSON.stringify({ provider }),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+    },
+    [authToken, handleUnauthorized],
+  );
+
   const value = useMemo<CmsContextValue>(
     () => ({
       authReady,
@@ -833,6 +880,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       deleteOffer,
       reorderOffers,
       generateOfferWithAi,
+      pingAiKeys,
       upsertWinner,
       deleteWinner,
       upsertReview,
@@ -873,6 +921,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       deleteOffer,
       reorderOffers,
       generateOfferWithAi,
+      pingAiKeys,
       upsertWinner,
       deleteWinner,
       upsertReview,

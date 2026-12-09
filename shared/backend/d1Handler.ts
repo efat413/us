@@ -95,35 +95,56 @@ function parseApiKeyList(raw: unknown): string[] {
     .filter(Boolean);
 }
 
-export function resolveGeminiApiKeys(env: EnvBindings): string[] {
-  const ordered: string[] = [];
+export interface ResolvedApiKeyEntry {
+  key: string;
+  envName: string;
+  slot: number;
+}
+
+export function resolveGeminiApiKeyEntries(env: EnvBindings): ResolvedApiKeyEntry[] {
+  const ordered: ResolvedApiKeyEntry[] = [];
   const seen = new Set<string>();
 
-  const pushUnique = (raw: unknown) => {
-    for (const key of parseApiKeyList(raw)) {
+  const pushUnique = (raw: unknown, envName: string) => {
+    const parsed = parseApiKeyList(raw);
+    parsed.forEach((key, idx) => {
       if (!seen.has(key)) {
         seen.add(key);
-        ordered.push(key);
+        ordered.push({
+          key,
+          envName: parsed.length > 1 ? `${envName} #${idx + 1}` : envName,
+          slot: ordered.length + 1,
+        });
       }
-    }
+    });
   };
 
-  pushUnique(env.GEMINI_API_KEY);
+  pushUnique(env.GEMINI_API_KEY, 'GEMINI_API_KEY');
 
-  const numberedEntries: Array<{ index: number; value: unknown }> = [];
+  const numberedEntries: Array<{ envName: string; index: number; value: unknown }> = [];
   for (const [envName, envValue] of Object.entries(env as Record<string, unknown>)) {
     const match = envName.match(/^GEMINI_API_KEY_?(\d+)$/i);
     if (match) {
-      numberedEntries.push({ index: Number.parseInt(match[1], 10), value: envValue });
+      numberedEntries.push({ envName, index: Number.parseInt(match[1], 10), value: envValue });
     }
   }
   numberedEntries.sort((a, b) => a.index - b.index);
   for (const entry of numberedEntries) {
-    pushUnique(entry.value);
+    pushUnique(entry.value, entry.envName);
   }
 
-  pushUnique(env.GEMINI_API_KEYS);
+  pushUnique(env.GEMINI_API_KEYS, 'GEMINI_API_KEYS');
   return ordered;
+}
+
+export function resolveGeminiApiKeys(env: EnvBindings): string[] {
+  return resolveGeminiApiKeyEntries(env).map((entry) => entry.key);
+}
+
+function maskApiKey(key: string): string {
+  const trimmed = key.trim();
+  if (trimmed.length <= 10) return '••••';
+  return `${trimmed.slice(0, 4)}••••${trimmed.slice(-4)}`;
 }
 
 function fingerprintApiKey(key: string): string {
@@ -2846,6 +2867,443 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
           terms: sanitizedSuggestion.terms,
           verifiedSource: sanitizedSuggestion.verifiedSource,
         },
+      });
+    }
+
+    // Live Ping Test for all configured AI API keys (Gemini slots + optional OpenAI/Grok/Claude)
+    if (method === 'POST' && path === '/api/admin/ai/ping') {
+      type PingProviderFilter = 'all' | 'gemini' | 'openai' | 'grok' | 'claude';
+      type PingKeyStatus = 'ok' | 'rate_limited' | 'invalid' | 'error';
+
+      interface PingResultItem {
+        id: string;
+        provider: 'gemini' | 'openai' | 'grok' | 'claude';
+        label: string;
+        envName: string;
+        maskedKey: string;
+        status: PingKeyStatus;
+        httpStatus: number;
+        latencyMs: number;
+        cooldownActive: boolean;
+        message: string;
+      }
+
+      const body = await parseJsonBody<{ provider?: string }>(request).catch(() => null);
+      const rawFilter = typeof body?.provider === 'string' ? body.provider.trim().toLowerCase() : 'all';
+      const filter: PingProviderFilter =
+        rawFilter === 'gemini' ||
+        rawFilter === 'openai' ||
+        rawFilter === 'grok' ||
+        rawFilter === 'claude'
+          ? rawFilter
+          : 'all';
+
+      const geminiEntries = resolveGeminiApiKeyEntries(env);
+      const openaiApiKey = env.OPENAI_API_KEY?.trim() || env.CHATGPT_API_KEY?.trim() || '';
+      const openaiEnvName = env.OPENAI_API_KEY?.trim() ? 'OPENAI_API_KEY' : 'CHATGPT_API_KEY';
+      const grokApiKey = env.GROK_API_KEY?.trim() || env.XAI_API_KEY?.trim() || '';
+      const grokEnvName = env.GROK_API_KEY?.trim() ? 'GROK_API_KEY' : 'XAI_API_KEY';
+      const claudeApiKey = env.CLAUDE_API_KEY?.trim() || env.ANTHROPIC_API_KEY?.trim() || '';
+      const claudeEnvName = env.CLAUDE_API_KEY?.trim() ? 'CLAUDE_API_KEY' : 'ANTHROPIC_API_KEY';
+
+      const tasks: Array<Promise<PingResultItem>> = [];
+
+      if (filter === 'all' || filter === 'gemini') {
+        for (const entry of geminiEntries) {
+          tasks.push(
+            (async (): Promise<PingResultItem> => {
+              const started = Date.now();
+              const fp = fingerprintApiKey(entry.key);
+              const existingCooldown = geminiKeyCooldowns.get(fp);
+              const hadCooldown = Boolean(existingCooldown && existingCooldown.until > started);
+
+              try {
+                const ai = new GoogleGenAI({
+                  apiKey: entry.key,
+                  httpOptions: {
+                    headers: {
+                      'User-Agent': 'aistudio-build',
+                    },
+                  },
+                });
+                const response = await ai.models.generateContent({
+                  model: 'gemini-4-hydrogen',
+                  contents: 'Reply with OK',
+                  config: {
+                    maxOutputTokens: 8,
+                    temperature: 0,
+                  },
+                });
+                const latencyMs = Math.max(1, Date.now() - started);
+                const text = (response.text ?? '').trim();
+                geminiKeyCooldowns.delete(fp);
+                return {
+                  id: `gemini-${entry.slot}`,
+                  provider: 'gemini',
+                  label: `Gemini Key #${entry.slot}`,
+                  envName: entry.envName,
+                  maskedKey: maskApiKey(entry.key),
+                  status: 'ok',
+                  httpStatus: 200,
+                  latencyMs,
+                  cooldownActive: false,
+                  message: text
+                    ? 'Working — valid key & quota available.'
+                    : 'Connected — key accepted (empty ping reply).',
+                };
+              } catch (err) {
+                const latencyMs = Math.max(1, Date.now() - started);
+                const classified = classifyGeminiFailure(err);
+                const now = Date.now();
+
+                if (classified.reason === 'rate_limit') {
+                  geminiKeyCooldowns.set(fp, {
+                    reason: 'rate_limit',
+                    until: now + GEMINI_RATE_LIMIT_COOLDOWN_MS,
+                  });
+                  return {
+                    id: `gemini-${entry.slot}`,
+                    provider: 'gemini',
+                    label: `Gemini Key #${entry.slot}`,
+                    envName: entry.envName,
+                    maskedKey: maskApiKey(entry.key),
+                    status: 'rate_limited',
+                    httpStatus: 429,
+                    latencyMs,
+                    cooldownActive: true,
+                    message: 'Rate limit or daily quota reached (429).',
+                  };
+                }
+
+                if (classified.reason === 'invalid') {
+                  geminiKeyCooldowns.set(fp, {
+                    reason: 'invalid',
+                    until: now + GEMINI_INVALID_KEY_COOLDOWN_MS,
+                  });
+                  return {
+                    id: `gemini-${entry.slot}`,
+                    provider: 'gemini',
+                    label: `Gemini Key #${entry.slot}`,
+                    envName: entry.envName,
+                    maskedKey: maskApiKey(entry.key),
+                    status: 'invalid',
+                    httpStatus: classified.status,
+                    latencyMs,
+                    cooldownActive: true,
+                    message: 'Key rejected or permission denied (401/403). Check secret value.',
+                  };
+                }
+
+                return {
+                  id: `gemini-${entry.slot}`,
+                  provider: 'gemini',
+                  label: `Gemini Key #${entry.slot}`,
+                  envName: entry.envName,
+                  maskedKey: maskApiKey(entry.key),
+                  status: 'error',
+                  httpStatus: classified.status,
+                  latencyMs,
+                  cooldownActive: hadCooldown,
+                  message: classified.message.slice(0, 180),
+                };
+              }
+            })(),
+          );
+        }
+      }
+
+      if ((filter === 'all' || filter === 'openai') && openaiApiKey) {
+        tasks.push(
+          (async (): Promise<PingResultItem> => {
+            const started = Date.now();
+            try {
+              const openaiModel = env.OPENAI_MODEL?.trim() || 'gpt-5-mini';
+              const res = await fetch('https://api.openai.com/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${openaiApiKey}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  model: openaiModel,
+                  max_completion_tokens: 8,
+                  messages: [{ role: 'user', content: 'Reply OK' }],
+                }),
+              });
+              const latencyMs = Math.max(1, Date.now() - started);
+              if (res.ok) {
+                return {
+                  id: 'openai-1',
+                  provider: 'openai',
+                  label: 'ChatGPT (OpenAI)',
+                  envName: openaiEnvName,
+                  maskedKey: maskApiKey(openaiApiKey),
+                  status: 'ok',
+                  httpStatus: res.status,
+                  latencyMs,
+                  cooldownActive: false,
+                  message: `Working (${openaiModel}) — valid key & quota available.`,
+                };
+              }
+              if (res.status === 429) {
+                return {
+                  id: 'openai-1',
+                  provider: 'openai',
+                  label: 'ChatGPT (OpenAI)',
+                  envName: openaiEnvName,
+                  maskedKey: maskApiKey(openaiApiKey),
+                  status: 'rate_limited',
+                  httpStatus: 429,
+                  latencyMs,
+                  cooldownActive: false,
+                  message: 'OpenAI rate limit or billing quota reached (429).',
+                };
+              }
+              if (res.status === 401 || res.status === 403) {
+                return {
+                  id: 'openai-1',
+                  provider: 'openai',
+                  label: 'ChatGPT (OpenAI)',
+                  envName: openaiEnvName,
+                  maskedKey: maskApiKey(openaiApiKey),
+                  status: 'invalid',
+                  httpStatus: res.status,
+                  latencyMs,
+                  cooldownActive: false,
+                  message: 'OpenAI API key rejected (401/403).',
+                };
+              }
+              const errText = await res.text().catch(() => '');
+              return {
+                id: 'openai-1',
+                provider: 'openai',
+                label: 'ChatGPT (OpenAI)',
+                envName: openaiEnvName,
+                maskedKey: maskApiKey(openaiApiKey),
+                status: 'error',
+                httpStatus: res.status,
+                latencyMs,
+                cooldownActive: false,
+                message: errText.slice(0, 160) || `HTTP ${res.status}`,
+              };
+            } catch (err) {
+              return {
+                id: 'openai-1',
+                provider: 'openai',
+                label: 'ChatGPT (OpenAI)',
+                envName: openaiEnvName,
+                maskedKey: maskApiKey(openaiApiKey),
+                status: 'error',
+                httpStatus: 502,
+                latencyMs: Math.max(1, Date.now() - started),
+                cooldownActive: false,
+                message: err instanceof Error ? err.message.slice(0, 160) : 'Network error',
+              };
+            }
+          })(),
+        );
+      }
+
+      if ((filter === 'all' || filter === 'grok') && grokApiKey) {
+        tasks.push(
+          (async (): Promise<PingResultItem> => {
+            const started = Date.now();
+            try {
+              const grokModel = env.GROK_MODEL?.trim() || 'grok-4.7';
+              const res = await fetch('https://api.x.ai/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${grokApiKey}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  model: grokModel,
+                  max_tokens: 8,
+                  messages: [{ role: 'user', content: 'Reply OK' }],
+                }),
+              });
+              const latencyMs = Math.max(1, Date.now() - started);
+              if (res.ok) {
+                return {
+                  id: 'grok-1',
+                  provider: 'grok',
+                  label: 'Grok AI (xAI)',
+                  envName: grokEnvName,
+                  maskedKey: maskApiKey(grokApiKey),
+                  status: 'ok',
+                  httpStatus: res.status,
+                  latencyMs,
+                  cooldownActive: false,
+                  message: `Working (${grokModel}) — valid key & quota available.`,
+                };
+              }
+              if (res.status === 429) {
+                return {
+                  id: 'grok-1',
+                  provider: 'grok',
+                  label: 'Grok AI (xAI)',
+                  envName: grokEnvName,
+                  maskedKey: maskApiKey(grokApiKey),
+                  status: 'rate_limited',
+                  httpStatus: 429,
+                  latencyMs,
+                  cooldownActive: false,
+                  message: 'Grok rate limit reached (429).',
+                };
+              }
+              if (res.status === 401 || res.status === 403) {
+                return {
+                  id: 'grok-1',
+                  provider: 'grok',
+                  label: 'Grok AI (xAI)',
+                  envName: grokEnvName,
+                  maskedKey: maskApiKey(grokApiKey),
+                  status: 'invalid',
+                  httpStatus: res.status,
+                  latencyMs,
+                  cooldownActive: false,
+                  message: 'Grok API key rejected (401/403).',
+                };
+              }
+              const errText = await res.text().catch(() => '');
+              return {
+                id: 'grok-1',
+                provider: 'grok',
+                label: 'Grok AI (xAI)',
+                envName: grokEnvName,
+                maskedKey: maskApiKey(grokApiKey),
+                status: 'error',
+                httpStatus: res.status,
+                latencyMs,
+                cooldownActive: false,
+                message: errText.slice(0, 160) || `HTTP ${res.status}`,
+              };
+            } catch (err) {
+              return {
+                id: 'grok-1',
+                provider: 'grok',
+                label: 'Grok AI (xAI)',
+                envName: grokEnvName,
+                maskedKey: maskApiKey(grokApiKey),
+                status: 'error',
+                httpStatus: 502,
+                latencyMs: Math.max(1, Date.now() - started),
+                cooldownActive: false,
+                message: err instanceof Error ? err.message.slice(0, 160) : 'Network error',
+              };
+            }
+          })(),
+        );
+      }
+
+      if ((filter === 'all' || filter === 'claude') && claudeApiKey) {
+        tasks.push(
+          (async (): Promise<PingResultItem> => {
+            const started = Date.now();
+            try {
+              const claudeModel = env.CLAUDE_MODEL?.trim() || 'claude-sonnet-5-5';
+              const res = await fetch('https://api.anthropic.com/v1/messages', {
+                method: 'POST',
+                headers: {
+                  'x-api-key': claudeApiKey,
+                  'anthropic-version': '2023-06-01',
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  model: claudeModel,
+                  max_tokens: 8,
+                  messages: [{ role: 'user', content: 'Reply OK' }],
+                }),
+              });
+              const latencyMs = Math.max(1, Date.now() - started);
+              if (res.ok) {
+                return {
+                  id: 'claude-1',
+                  provider: 'claude',
+                  label: 'Claude AI (Anthropic)',
+                  envName: claudeEnvName,
+                  maskedKey: maskApiKey(claudeApiKey),
+                  status: 'ok',
+                  httpStatus: res.status,
+                  latencyMs,
+                  cooldownActive: false,
+                  message: `Working (${claudeModel}) — valid key & quota available.`,
+                };
+              }
+              if (res.status === 429) {
+                return {
+                  id: 'claude-1',
+                  provider: 'claude',
+                  label: 'Claude AI (Anthropic)',
+                  envName: claudeEnvName,
+                  maskedKey: maskApiKey(claudeApiKey),
+                  status: 'rate_limited',
+                  httpStatus: 429,
+                  latencyMs,
+                  cooldownActive: false,
+                  message: 'Claude rate limit reached (429).',
+                };
+              }
+              if (res.status === 401 || res.status === 403) {
+                return {
+                  id: 'claude-1',
+                  provider: 'claude',
+                  label: 'Claude AI (Anthropic)',
+                  envName: claudeEnvName,
+                  maskedKey: maskApiKey(claudeApiKey),
+                  status: 'invalid',
+                  httpStatus: res.status,
+                  latencyMs,
+                  cooldownActive: false,
+                  message: 'Claude API key rejected (401/403).',
+                };
+              }
+              const errText = await res.text().catch(() => '');
+              return {
+                id: 'claude-1',
+                provider: 'claude',
+                label: 'Claude AI (Anthropic)',
+                envName: claudeEnvName,
+                maskedKey: maskApiKey(claudeApiKey),
+                status: 'error',
+                httpStatus: res.status,
+                latencyMs,
+                cooldownActive: false,
+                message: errText.slice(0, 160) || `HTTP ${res.status}`,
+              };
+            } catch (err) {
+              return {
+                id: 'claude-1',
+                provider: 'claude',
+                label: 'Claude AI (Anthropic)',
+                envName: claudeEnvName,
+                maskedKey: maskApiKey(claudeApiKey),
+                status: 'error',
+                httpStatus: 502,
+                latencyMs: Math.max(1, Date.now() - started),
+                cooldownActive: false,
+                message: err instanceof Error ? err.message.slice(0, 160) : 'Network error',
+              };
+            }
+          })(),
+        );
+      }
+
+      const results = await Promise.all(tasks);
+      const summary = {
+        totalConfigured: results.length,
+        working: results.filter((r) => r.status === 'ok').length,
+        rateLimited: results.filter((r) => r.status === 'rate_limited').length,
+        invalid: results.filter((r) => r.status === 'invalid').length,
+        error: results.filter((r) => r.status === 'error').length,
+        geminiTotal: results.filter((r) => r.provider === 'gemini').length,
+        geminiWorking: results.filter((r) => r.provider === 'gemini' && r.status === 'ok').length,
+      };
+
+      return jsonResponse({
+        checkedAt: new Date().toISOString(),
+        summary,
+        results,
       });
     }
 

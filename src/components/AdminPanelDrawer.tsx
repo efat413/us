@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
+  Activity,
   ArrowDown,
   ArrowDownToLine,
   ArrowLeft,
@@ -30,7 +31,11 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { useCms, type AiOfferProvider } from '../contexts/CmsContext';
+import {
+  useCms,
+  type AiOfferProvider,
+  type ApiKeyPingResponse,
+} from '../contexts/CmsContext';
 import { PRESET_IMAGES } from '../data/defaultContent';
 import { ImageUploadField } from './ImageUploadField';
 import { LandingCopyEditorTab, OfferLandingOverrideCard } from './LandingCopyEditorTab';
@@ -57,7 +62,14 @@ import {
   type SiteConfig,
 } from '../types/cms';
 
-export type AdminTab = 'offers' | 'landing' | 'hero' | 'sections' | 'faqs' | 'settings';
+export type AdminTab =
+  | 'offers'
+  | 'landing'
+  | 'hero'
+  | 'sections'
+  | 'faqs'
+  | 'api-health'
+  | 'settings';
 
 interface AdminPanelDrawerProps {
   open: boolean;
@@ -213,6 +225,7 @@ export function AdminPanelDrawer({
     seedDefaultsToDatabase,
     grantAdminRole,
     uploadMedia,
+    pingAiKeys,
     logout,
   } = useCms();
 
@@ -224,6 +237,8 @@ export function AdminPanelDrawer({
   const [generatingAi, setGeneratingAi] = useState(false);
   const [aiProvider, setAiProvider] = useState<AiOfferProvider>('auto');
   const [aiInstructions, setAiInstructions] = useState('');
+  const [pingingAi, setPingingAi] = useState(false);
+  const [pingReport, setPingReport] = useState<ApiKeyPingResponse | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null,
   );
@@ -564,6 +579,40 @@ export function AdminPanelDrawer({
     }
   };
 
+  const handleRunPingTest = async (providerFilter: 'all' | 'gemini' = 'all') => {
+    setPingingAi(true);
+    setStatusBanner(null);
+    try {
+      const report = await pingAiKeys(providerFilter);
+      setPingReport(report);
+      if (report.summary.totalConfigured === 0) {
+        notify(
+          'err',
+          'No AI API keys found on the server. Add GEMINI_API_KEY in Cloudflare Variables & Secrets.',
+        );
+      } else if (report.summary.working === report.summary.totalConfigured) {
+        notify(
+          'ok',
+          `All ${report.summary.working}/${report.summary.totalConfigured} configured API key(s) passed the ping test.`,
+        );
+      } else if (report.summary.working > 0) {
+        notify(
+          'ok',
+          `${report.summary.working}/${report.summary.totalConfigured} API key(s) working. Auto-failover will use active keys.`,
+        );
+      } else {
+        notify(
+          'err',
+          `0/${report.summary.totalConfigured} API keys passed. Check rate limits or secret values below.`,
+        );
+      }
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to run API ping test.');
+    } finally {
+      setPingingAi(false);
+    }
+  };
+
   const handleSaveConfig = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -803,7 +852,10 @@ export function AdminPanelDrawer({
     },
     {
       group: 'Workspace',
-      items: [{ id: 'settings', label: 'Database & Access', icon: Settings }],
+      items: [
+        { id: 'api-health', label: 'API Ping Test', icon: Activity },
+        { id: 'settings', label: 'Database & Access', icon: Settings },
+      ],
     },
   ];
 
@@ -816,6 +868,7 @@ export function AdminPanelDrawer({
     hero: 'Update your brand identity, favicon, homepage headline, and hero visual.',
     sections: 'Configure Google Search Console, editorial disclosures, contact info, and legal pages.',
     faqs: 'Manage homepage questions published to visitors and FAQPage schema.',
+    'api-health': 'Ping all configured Gemini and AI provider API keys live to check quota and status.',
     settings: 'Sync database snapshots and manage team administrator accounts.',
   };
 
@@ -3034,6 +3087,189 @@ export function AdminPanelDrawer({
                     saving={saving}
                     initialSection={initialLandingSection}
                   />
+                </div>
+              )}
+
+              {/* ============================================================
+                  API PING TEST TAB
+                 ============================================================ */}
+              {activeTab === 'api-health' && (
+                <div className="max-w-4xl space-y-6 pb-8">
+                  <section className={SECTION_CARD}>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Activity className="w-4 h-4 text-brand-blue" />
+                          <h2 className="text-sm font-bold text-slate-950">
+                            Live AI API Key Ping Test
+                          </h2>
+                        </div>
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                          Send a lightweight test request to every configured Gemini and AI provider
+                          API key to verify whether each key is active, valid, and has remaining quota.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={pingingAi}
+                          onClick={() => void handleRunPingTest('gemini')}
+                          className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
+                        >
+                          Test Gemini Only
+                        </button>
+                        <button
+                          type="button"
+                          disabled={pingingAi}
+                          onClick={() => void handleRunPingTest('all')}
+                          className="px-4 py-2 bg-brand-blue hover:bg-slate-900 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-2 transition-colors disabled:opacity-50 whitespace-nowrap"
+                        >
+                          {pingingAi ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Pinging keys...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Activity className="w-3.5 h-3.5" />
+                              <span>Run Ping Test</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {pingReport && (
+                      <div className="space-y-4 pt-2 border-t border-slate-100">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                            <div className="text-[11px] font-medium text-slate-500">
+                              Total Keys
+                            </div>
+                            <div className="text-lg font-bold font-mono tabular-nums text-slate-950 mt-0.5">
+                              {pingReport.summary.totalConfigured}
+                            </div>
+                          </div>
+                          <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5">
+                            <div className="text-[11px] font-medium text-emerald-700">
+                              Working
+                            </div>
+                            <div className="text-lg font-bold font-mono tabular-nums text-emerald-800 mt-0.5">
+                              {pingReport.summary.working}
+                            </div>
+                          </div>
+                          <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5">
+                            <div className="text-[11px] font-medium text-amber-700">
+                              Rate Limited
+                            </div>
+                            <div className="text-lg font-bold font-mono tabular-nums text-amber-800 mt-0.5">
+                              {pingReport.summary.rateLimited}
+                            </div>
+                          </div>
+                          <div className="rounded-lg border border-red-200 bg-red-50/70 px-3.5 py-2.5">
+                            <div className="text-[11px] font-medium text-red-700">
+                              Invalid / Error
+                            </div>
+                            <div className="text-lg font-bold font-mono tabular-nums text-red-800 mt-0.5">
+                              {pingReport.summary.invalid + pingReport.summary.error}
+                            </div>
+                          </div>
+                        </div>
+
+                        {pingReport.results.length === 0 ? (
+                          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                            No AI API keys are currently detected on the server. Add{' '}
+                            <code className="font-mono font-semibold">GEMINI_API_KEY</code>,{' '}
+                            <code className="font-mono font-semibold">GEMINI_API_KEY_2</code>, or{' '}
+                            <code className="font-mono font-semibold">GEMINI_API_KEYS</code> in
+                            Cloudflare Variables &amp; Secrets, then redeploy and run this test
+                            again.
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 overflow-hidden bg-white">
+                            {pingReport.results.map((item) => {
+                              const badgeClasses =
+                                item.status === 'ok'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : item.status === 'rate_limited'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-red-50 text-red-700 border-red-200';
+                              const badgeLabel =
+                                item.status === 'ok'
+                                  ? 'Working'
+                                  : item.status === 'rate_limited'
+                                    ? 'Rate Limited'
+                                    : item.status === 'invalid'
+                                      ? 'Invalid Key'
+                                      : 'Error';
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                >
+                                  <div className="space-y-1 min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="text-xs font-bold text-slate-950">
+                                        {item.label}
+                                      </span>
+                                      <code className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                                        {item.envName}
+                                      </code>
+                                      <code className="text-[11px] font-mono text-slate-500">
+                                        {item.maskedKey}
+                                      </code>
+                                    </div>
+                                    <p className="text-xs text-slate-600 break-words">
+                                      {item.message}
+                                    </p>
+                                  </div>
+                                  <div className="flex items-center gap-2.5 shrink-0">
+                                    <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                                      {item.latencyMs} ms
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap ${badgeClasses}`}
+                                    >
+                                      {badgeLabel}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        <div className="text-[11px] text-slate-400 font-mono">
+                          Last checked: {new Date(pingReport.checkedAt).toLocaleString()}
+                        </div>
+                      </div>
+                    )}
+                  </section>
+
+                  <section className={SECTION_CARD}>
+                    <h3 className="text-xs font-bold text-slate-900">
+                      How to configure multiple Gemini API keys in Cloudflare
+                    </h3>
+                    <div className="text-xs text-slate-600 space-y-2 leading-relaxed">
+                      <p>
+                        In Cloudflare Dashboard → <strong>Settings → Variables and Secrets</strong>,
+                        add keys as <strong>Secret</strong> using either:
+                      </p>
+                      <ul className="list-disc pl-5 space-y-1">
+                        <li>
+                          Separate numbered secrets:{' '}
+                          <code className="font-mono text-slate-800">GEMINI_API_KEY</code>,{' '}
+                          <code className="font-mono text-slate-800">GEMINI_API_KEY_2</code>,{' '}
+                          <code className="font-mono text-slate-800">GEMINI_API_KEY_3</code>, etc.
+                        </li>
+                        <li>
+                          Or one comma-separated secret:{' '}
+                          <code className="font-mono text-slate-800">GEMINI_API_KEYS</code> with{' '}
+                          <code className="font-mono text-slate-800">key1,key2,key3</code>.
+                        </li>
+                      </ul>
+                    </div>
+                  </section>
                 </div>
               )}
 
