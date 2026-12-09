@@ -897,7 +897,7 @@ export default function App() {
                 e.preventDefault();
                 navigateToPath('/');
               }}
-              className="font-display text-base sm:text-lg font-black tracking-tight text-brand-blue whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
+              className="font-display text-lg font-black tracking-tight text-brand-blue whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity"
             >
               {renderBrandWordmark()}
             </a>
@@ -973,7 +973,7 @@ export default function App() {
                 </div>
               )}
               <div className="min-w-0">
-                <span className="font-display block text-[15px] sm:text-xl md:text-2xl font-black tracking-tight text-brand-blue leading-tight break-words">
+                <span className="font-display block text-[19px] sm:text-xl md:text-2xl font-black tracking-tight text-brand-blue leading-tight break-words">
                   {renderBrandWordmark()}
                 </span>
                 <span className="hidden sm:block text-[10px] font-semibold text-slate-500 tracking-[0.14em] uppercase leading-tight truncate">
