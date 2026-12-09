@@ -1369,7 +1369,7 @@ ${
               </div>
               <div class="px-5 sm:px-7">
                 <div class="text-xs text-slate-500">${escapeHtml(landingCopy.metricCostLabel)}</div>
-                <div class="mt-0.5 text-lg sm:text-xl font-bold text-slate-900 tabular-nums leading-none">${escapeHtml(metricCostValue)}</div>
+                <div class="mt-0.5 text-base sm:text-lg font-bold text-slate-900 tabular-nums leading-snug">${escapeHtml(metricCostValue)}</div>
               </div>
               <div class="pl-5 sm:pl-7">
                 <div class="text-xs text-slate-500">${escapeHtml(landingCopy.metricAudienceLabel)}</div>
@@ -1498,7 +1498,7 @@ ${
               <p class="text-sm font-semibold text-slate-800 leading-snug [text-wrap:balance]">${escapeHtml(activeOffer.name)}</p>
             </div>
             <dl class="divide-y divide-slate-100 text-xs border-y border-slate-100">
-              <div class="py-2.5 flex items-center justify-between gap-2"><dt class="text-slate-500">${escapeHtml(landingCopy.sidebarFeeLabel)}</dt><dd class="font-semibold text-slate-900 tabular-nums">${escapeHtml(metricCostValue)}</dd></div>
+              <div class="py-2.5 flex items-center justify-between gap-2"><dt class="text-slate-500 shrink-0">${escapeHtml(landingCopy.sidebarFeeLabel)}</dt><dd class="font-semibold text-slate-900 tabular-nums text-right">${escapeHtml(metricCostValue)}</dd></div>
               <div class="py-2.5 flex items-center justify-between gap-2"><dt class="text-slate-500">${escapeHtml(landingCopy.sidebarResidencyLabel)}</dt><dd class="font-semibold text-slate-900">${escapeHtml(landingCopy.sidebarResidencyValue)}</dd></div>
               <div class="py-2.5 flex items-center justify-between gap-2"><dt class="text-slate-500">${escapeHtml(landingCopy.sidebarAgeLabel)}</dt><dd class="font-semibold text-slate-900 tabular-nums">${escapeHtml(landingCopy.sidebarAgeValue)}</dd></div>
               <div class="py-2.5 flex items-center justify-between gap-2"><dt class="text-slate-500">${escapeHtml(landingCopy.sidebarVerifiedLabel)}</dt><dd class="font-semibold text-slate-900 tabular-nums">${escapeHtml(formattedDate)}</dd></div>

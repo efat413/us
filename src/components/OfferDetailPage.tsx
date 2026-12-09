@@ -590,7 +590,7 @@ export function OfferDetailPage({
                   </div>
                   <div className="px-5 sm:px-7">
                     <div className="text-xs text-slate-500">{copy.metricCostLabel}</div>
-                    <div className="mt-0.5 text-lg sm:text-xl font-bold text-slate-900 tabular-nums leading-none">
+                    <div className="mt-0.5 text-base sm:text-lg font-bold text-slate-900 tabular-nums leading-snug">
                       {metricCostValue}
                     </div>
                   </div>
@@ -1225,8 +1225,8 @@ export function OfferDetailPage({
 
                 <dl className="divide-y divide-slate-100 text-xs border-y border-slate-100">
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <dt className="text-slate-500">{copy.sidebarFeeLabel}</dt>
-                    <dd className="font-semibold text-slate-900 tabular-nums">{metricCostValue}</dd>
+                    <dt className="text-slate-500 shrink-0">{copy.sidebarFeeLabel}</dt>
+                    <dd className="font-semibold text-slate-900 tabular-nums text-right">{metricCostValue}</dd>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
                     <dt className="text-slate-500">{copy.sidebarResidencyLabel}</dt>

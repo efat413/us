@@ -504,8 +504,8 @@ export function LandingCopyEditorTab({
           {renderText('Row: Minimum Age value', 'tableAgeValue', { maxLength: 80 })}
           {renderText('Row: Destination Portal label', 'tablePortalLabel', { maxLength: 60 })}
           {renderText('Row: Destination Portal value', 'tablePortalValue', { maxLength: 120 })}
-          {renderText('Row: Verified Source label', 'tableSourceLabel', { maxLength: 60 })}
-          {renderText('Row: Verified Source fallback', 'tableSourceFallback', { maxLength: 100 })}
+          {renderText('Row: Offer Destination label', 'tableSourceLabel', { maxLength: 60 })}
+          {renderText('Row: Offer Destination fallback', 'tableSourceFallback', { maxLength: 100 })}
           {renderText('Row: Last Check label', 'tableCheckedLabel', { maxLength: 60 })}
           {renderText('Row: Reviewed By label', 'tableReviewedByLabel', { maxLength: 60 })}
         </div>
@@ -732,7 +732,7 @@ export function OfferLandingOverrideCard({
                 maxLength={48}
                 value={override.metricCostValue ?? ''}
                 onChange={(e) => setVal('metricCostValue', e.target.value)}
-                placeholder="$0 Free"
+                placeholder="No Fee to Access the Offer"
                 className={INPUT_CLASS}
               />
             </div>

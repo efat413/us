@@ -85,7 +85,7 @@ export const DEFAULT_SEED_OFFERS: OfferItem[] = [
       'Open the Offer Link: Click the action button on this page to enter the official CashApp $850 offer link.\nComplete Survey & Submit Email: Answer the simple survey-style questions, provide the requested basic details, and submit your valid email address at the end.\nSelection & Email Reward Delivery: Completed entries qualify for reward selection; if selected, you will be contacted directly at your submitted email address to receive your $850 reward.',
     terms:
       'Limit one entry per person or household per promotional cycle. Reward delivery is awarded to selected participants via the email address submitted in the survey. Reward Radar US is an independent directory and is not affiliated with Block, Inc. or CashApp.',
-    verifiedSource: 'Partner Promotional Portal (Manual URL & Terms Check)',
+    verifiedSource: 'External Partner Portal',
     lastVerifiedAt: '2026-12-01',
     active: true,
     sortOrder: 1,

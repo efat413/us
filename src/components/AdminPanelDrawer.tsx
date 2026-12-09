@@ -1559,7 +1559,7 @@ export function AdminPanelDrawer({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className={LABEL_CLASS}>Verified source</label>
+                          <label className={LABEL_CLASS}>Offer destination</label>
                           <input
                             type="text"
                             maxLength={BLUEPRINT_LIMITS.offerSourceMax}
@@ -1567,7 +1567,7 @@ export function AdminPanelDrawer({
                             onChange={(e) =>
                               setOfferDraft({ ...offerDraft, verifiedSource: e.target.value })
                             }
-                            placeholder="Official Partner Portal"
+                            placeholder="External Partner Portal"
                             className={INPUT_CLASS}
                           />
                         </div>

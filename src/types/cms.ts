@@ -409,8 +409,8 @@ export const DEFAULT_LANDING_COPY: LandingPageCopy = {
   draftStatusLabel: 'Hidden draft',
   amountKickerSuffix: 'Reward Opportunity',
   metricRewardLabel: 'Reward value',
-  metricCostLabel: 'Cost to start',
-  metricCostValue: '$0 Free',
+  metricCostLabel: 'Entry Fee',
+  metricCostValue: 'No Fee to Access the Offer',
   metricAudienceLabel: 'Audience',
   metricAudienceValue: 'US Residents 18+',
   secondaryCtaLabel: 'See how it works',
@@ -422,7 +422,7 @@ export const DEFAULT_LANDING_COPY: LandingPageCopy = {
   factValueLabel: 'Program value',
   factBrandLabel: 'Featured brand',
   factStatusLabel: 'Editorial status',
-  factStatusActive: 'Active & Verified',
+  factStatusActive: 'Partner Link Reviewed',
   factStatusDraft: 'Archived Draft',
   factReviewedLabel: 'Last reviewed',
   overviewKicker: '01. Program overview',
@@ -481,8 +481,8 @@ export const DEFAULT_LANDING_COPY: LandingPageCopy = {
   tableAgeValue: '18 years or older',
   tablePortalLabel: 'Destination Portal',
   tablePortalValue: 'External HTTPS Partner Page',
-  tableSourceLabel: 'Verified Source',
-  tableSourceFallback: 'Partner Promotional Portal',
+  tableSourceLabel: 'Offer Destination',
+  tableSourceFallback: 'External Partner Portal',
   tableCheckedLabel: 'Last Editorial Check',
   tableReviewedByLabel: 'Reviewed By',
   faqKicker: '05. Common questions',
@@ -1832,8 +1832,8 @@ export function buildOfferFaqs(
     offer.eligibility?.trim() ||
     'Legal residents of the 50 United States and Washington, DC who are 18 years or older with a valid email address.';
   const verifiedText = offer.lastVerifiedAt
-    ? `This listing was last reviewed by our editorial desk on ${offer.lastVerifiedAt} using ${offer.verifiedSource || 'the partner promotional portal'}.`
-    : `This listing is reviewed by the ${site} editorial desk using ${offer.verifiedSource || 'the partner promotional portal'} to check active destination links and disclosed terms.`;
+    ? `This listing was last reviewed by our editorial desk on ${offer.lastVerifiedAt} using ${offer.verifiedSource || 'the external partner portal'}.`
+    : `This listing is reviewed by the ${site} editorial desk using ${offer.verifiedSource || 'the external partner portal'} to check active destination links and disclosed terms.`;
   const termsNote = offer.terms?.trim()
     ? ` Official summary: ${offer.terms.trim()}`
     : ' Selection and reward delivery are sent directly to the email address submitted at the end of the survey.';

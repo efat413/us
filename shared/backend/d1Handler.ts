@@ -1243,6 +1243,66 @@ async function runEnsureInitialized(db: D1DatabaseLike): Promise<void> {
     }
   }
 
+  await db
+    .prepare(
+      `UPDATE offers
+       SET verified_source = ?
+       WHERE verified_source IN (?, ?)`,
+    )
+    .bind(
+      'External Partner Portal',
+      'Partner Promotional Portal',
+      'Partner Promotional Portal (Manual URL & Terms Check)',
+    )
+    .run();
+
+  const currentConfigRow = await db
+    .prepare('SELECT config_json FROM site_config WHERE id = ?')
+    .bind('main')
+    .first<{ config_json: string }>();
+  if (currentConfigRow?.config_json) {
+    try {
+      const parsedConfig = JSON.parse(currentConfigRow.config_json) as Partial<SiteConfig>;
+      const lc = parsedConfig.landingCopy;
+      if (lc && typeof lc === 'object') {
+        let changed = false;
+        const nextLc = { ...lc };
+        if (nextLc.metricCostLabel === 'Cost to start') {
+          nextLc.metricCostLabel = 'Entry Fee';
+          changed = true;
+        }
+        if (nextLc.metricCostValue === '$0 Free') {
+          nextLc.metricCostValue = 'No Fee to Access the Offer';
+          changed = true;
+        }
+        if (nextLc.factStatusActive === 'Active & Verified') {
+          nextLc.factStatusActive = 'Partner Link Reviewed';
+          changed = true;
+        }
+        if (nextLc.tableSourceLabel === 'Verified Source') {
+          nextLc.tableSourceLabel = 'Offer Destination';
+          changed = true;
+        }
+        if (nextLc.tableSourceFallback === 'Partner Promotional Portal') {
+          nextLc.tableSourceFallback = 'External Partner Portal';
+          changed = true;
+        }
+        if (changed) {
+          const updatedConfig = sanitizeSiteConfigServer(
+            { ...parsedConfig, landingCopy: nextLc },
+            true,
+          );
+          await db
+            .prepare('UPDATE site_config SET config_json = ?, updated_at = ? WHERE id = ?')
+            .bind(JSON.stringify(updatedConfig), new Date().toISOString(), 'main')
+            .run();
+        }
+      }
+    } catch {
+      // Ignore malformed config JSON
+    }
+  }
+
   initializedDbs.add(db);
 }
 
@@ -2481,7 +2541,7 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         '  "howItWorks": "Exactly 3 newline-separated lines in Title: Description format explaining (1) open offer link, (2) complete short survey and submit email, (3) selected entrants contacted via email",',
         '  "eligibility": "Clear US residency (50 states & DC), 18+ age requirement, and valid email requirement (120-260 chars)",',
         '  "terms": "Transparent terms covering one entry per household, sponsor selection rules, and independent directory disclaimer (180-360 chars)",',
-        '  "verifiedSource": "Editorial source label such as Partner Promotional Portal or Official Brand Reward Campaign (max 60 chars)"',
+        '  "verifiedSource": "Offer destination label such as External Partner Portal or External Partner Campaign Page (max 60 chars)"',
         '}',
       ].join('\n');
 
@@ -2564,7 +2624,7 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
                       },
                       verifiedSource: {
                         type: Type.STRING,
-                        description: 'Editorial source label such as "Partner Promotional Portal" or "Official Brand Reward Campaign" (max 60 chars).',
+                        description: 'Offer destination label such as "External Partner Portal" or "External Partner Campaign Page" (max 60 chars).',
                       },
                     },
                     required: [
@@ -2841,7 +2901,7 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         howItWorks: cleanHowItWorks,
         eligibility: typeof parsed.eligibility === 'string' ? parsed.eligibility : '',
         terms: typeof parsed.terms === 'string' ? parsed.terms : '',
-        verifiedSource: typeof parsed.verifiedSource === 'string' ? parsed.verifiedSource : 'Partner Promotional Portal',
+        verifiedSource: typeof parsed.verifiedSource === 'string' ? parsed.verifiedSource : 'External Partner Portal',
         url: hintUrl || 'https://example.com',
         active: true,
         sortOrder: 100,
