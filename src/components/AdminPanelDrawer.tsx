@@ -25,7 +25,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { useCms } from '../contexts/CmsContext';
+import { useCms, type AiOfferProvider } from '../contexts/CmsContext';
 import { PRESET_IMAGES } from '../data/defaultContent';
 import { ImageUploadField } from './ImageUploadField';
 import { LandingCopyEditorTab, OfferLandingOverrideCard } from './LandingCopyEditorTab';
@@ -212,6 +212,7 @@ export function AdminPanelDrawer({
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [saving, setSaving] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiProvider, setAiProvider] = useState<AiOfferProvider>('auto');
   const [statusBanner, setStatusBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null,
   );
@@ -482,12 +483,13 @@ export function AdminPanelDrawer({
     setGeneratingAi(true);
     setStatusBanner(null);
     try {
-      const suggestion = await generateOfferWithAi({
+      const { suggestion, providerUsed } = await generateOfferWithAi({
         name: trimmedName,
         brand: offerDraft.brand,
         amount: offerDraft.amount,
         category: offerDraft.category,
         url: offerDraft.url,
+        provider: aiProvider,
       });
       setOfferDraft((prev) => ({
         ...prev,
@@ -506,7 +508,18 @@ export function AdminPanelDrawer({
         verifiedSource: suggestion.verifiedSource || prev.verifiedSource,
         lastVerifiedAt: prev.lastVerifiedAt || new Date().toISOString().slice(0, 10),
       }));
-      notify('ok', 'AI filled all offer fields with trustworthy US copy. Review and save when ready.');
+      const providerLabel =
+        providerUsed === 'openai'
+          ? 'ChatGPT (OpenAI)'
+          : providerUsed === 'grok'
+            ? 'Grok AI'
+            : providerUsed === 'claude'
+              ? 'Claude AI'
+              : 'Gemini';
+      notify(
+        'ok',
+        `${providerLabel} filled all offer fields with trustworthy US copy. Review and save when ready.`,
+      );
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Failed to generate offer fields with AI.');
     } finally {
@@ -1042,7 +1055,7 @@ export function AdminPanelDrawer({
                             {offerDraft.name.length}/{BLUEPRINT_LIMITS.offerNameMax}
                           </span>
                         </div>
-                        <div className="flex flex-col sm:flex-row gap-2.5">
+                        <div className="flex flex-col sm:flex-row gap-2">
                           <input
                             type="text"
                             required
@@ -1052,30 +1065,44 @@ export function AdminPanelDrawer({
                             placeholder="CashApp $850 Gift"
                             className={`${INPUT_CLASS} font-medium flex-1`}
                           />
-                          <button
-                            type="button"
-                            disabled={generatingAi || saving}
-                            onClick={() => void handleGenerateWithAi()}
-                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-brand-blue hover:bg-slate-900 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
-                          >
-                            {generatingAi ? (
-                              <>
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                <span>Generating...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Sparkles className="w-3.5 h-3.5" />
-                                <span>Generate with AI</span>
-                              </>
-                            )}
-                          </button>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <select
+                              aria-label="AI provider"
+                              disabled={generatingAi || saving}
+                              value={aiProvider}
+                              onChange={(e) => setAiProvider(e.target.value as AiOfferProvider)}
+                              className="px-3 py-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 disabled:opacity-50"
+                            >
+                              <option value="auto">Auto AI</option>
+                              <option value="gemini">Gemini</option>
+                              <option value="openai">ChatGPT</option>
+                              <option value="grok">Grok AI</option>
+                              <option value="claude">Claude AI</option>
+                            </select>
+                            <button
+                              type="button"
+                              disabled={generatingAi || saving}
+                              onClick={() => void handleGenerateWithAi()}
+                              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-brand-blue hover:bg-slate-900 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                            >
+                              {generatingAi ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <span>Generating...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <span>Generate with AI</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
                         </div>
                         <p className="text-[11px] text-slate-500 mt-1.5">
-                          Enter an offer name and click <strong>Generate with AI</strong> to
-                          auto-fill every field with trustworthy US copy. Amounts like{' '}
-                          <span className="font-mono">$850</span> or{' '}
-                          <span className="font-mono">$1,000</span> are accented automatically.
+                          Enter an offer name, optionally choose Gemini, ChatGPT, Grok AI, or
+                          Claude AI, and click <strong>Generate with AI</strong> to auto-fill
+                          trustworthy US copy across every field.
                         </p>
                       </div>
 

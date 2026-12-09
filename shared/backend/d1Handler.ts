@@ -62,6 +62,15 @@ export interface EnvBindings {
   APP_URL?: string;
   GOOGLE_SITE_VERIFICATION?: string;
   GEMINI_API_KEY?: string;
+  GROK_API_KEY?: string;
+  XAI_API_KEY?: string;
+  GROK_MODEL?: string;
+  CLAUDE_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
+  CLAUDE_MODEL?: string;
+  OPENAI_API_KEY?: string;
+  CHATGPT_API_KEY?: string;
+  OPENAI_MODEL?: string;
 }
 
 function isD1DatabaseLike(candidate: unknown): candidate is D1DatabaseLike {
@@ -2154,14 +2163,18 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
       return jsonResponse({ siteConfig: sanitized });
     }
 
-    // AI Offer Content Generation (Server-side Gemini via GEMINI_API_KEY)
+    // AI Offer Content Generation (Server-side Gemini, ChatGPT OpenAI, Grok xAI, or Claude Anthropic)
     if (method === 'POST' && path === '/api/admin/offers/generate') {
+      type RequestedAiProvider = 'auto' | 'gemini' | 'openai' | 'grok' | 'claude';
+      type ResolvedAiProvider = 'gemini' | 'openai' | 'grok' | 'claude';
+
       const body = await parseJsonBody<{
         name?: string;
         brand?: string;
         amount?: string;
         category?: string;
         url?: string;
+        provider?: string;
       }>(request);
       if (!body) return errorResponse('Invalid request payload.');
 
@@ -2170,10 +2183,64 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         return errorResponse('Please enter an offer name first so AI can generate the listing details.', 400);
       }
 
-      const geminiApiKey = env.GEMINI_API_KEY?.trim();
-      if (!geminiApiKey) {
+      const rawProvider = typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : 'auto';
+      const normalizedProvider = rawProvider === 'chatgpt' ? 'openai' : rawProvider;
+      const requestedProvider: RequestedAiProvider =
+        normalizedProvider === 'gemini' ||
+        normalizedProvider === 'openai' ||
+        normalizedProvider === 'grok' ||
+        normalizedProvider === 'claude'
+          ? normalizedProvider
+          : 'auto';
+
+      const geminiApiKey = env.GEMINI_API_KEY?.trim() || '';
+      const openaiApiKey = env.OPENAI_API_KEY?.trim() || env.CHATGPT_API_KEY?.trim() || '';
+      const grokApiKey = env.GROK_API_KEY?.trim() || env.XAI_API_KEY?.trim() || '';
+      const claudeApiKey = env.CLAUDE_API_KEY?.trim() || env.ANTHROPIC_API_KEY?.trim() || '';
+
+      let activeProvider: ResolvedAiProvider | null = null;
+      if (requestedProvider === 'gemini') {
+        if (!geminiApiKey) {
+          return errorResponse(
+            'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in Cloudflare Variables & Secrets or your server environment.',
+            503,
+          );
+        }
+        activeProvider = 'gemini';
+      } else if (requestedProvider === 'openai') {
+        if (!openaiApiKey) {
+          return errorResponse(
+            'OPENAI_API_KEY (or CHATGPT_API_KEY) is not configured on the server. Add it in Cloudflare Variables & Secrets or your server environment.',
+            503,
+          );
+        }
+        activeProvider = 'openai';
+      } else if (requestedProvider === 'grok') {
+        if (!grokApiKey) {
+          return errorResponse(
+            'GROK_API_KEY (or XAI_API_KEY) is not configured on the server. Add it in Cloudflare Variables & Secrets or your server environment.',
+            503,
+          );
+        }
+        activeProvider = 'grok';
+      } else if (requestedProvider === 'claude') {
+        if (!claudeApiKey) {
+          return errorResponse(
+            'CLAUDE_API_KEY (or ANTHROPIC_API_KEY) is not configured on the server. Add it in Cloudflare Variables & Secrets or your server environment.',
+            503,
+          );
+        }
+        activeProvider = 'claude';
+      } else {
+        if (geminiApiKey) activeProvider = 'gemini';
+        else if (openaiApiKey) activeProvider = 'openai';
+        else if (grokApiKey) activeProvider = 'grok';
+        else if (claudeApiKey) activeProvider = 'claude';
+      }
+
+      if (!activeProvider) {
         return errorResponse(
-          'GEMINI_API_KEY is not configured on the server. Add GEMINI_API_KEY in your environment secrets to enable AI offer generation.',
+          'No AI provider key is configured on the server. Add GEMINI_API_KEY, OPENAI_API_KEY, GROK_API_KEY, or CLAUDE_API_KEY in Cloudflare Variables & Secrets or your server environment.',
           503,
         );
       }
@@ -2211,105 +2278,257 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         'For "metaDescription", keep it strictly between 140 and 158 characters.',
       ].filter(Boolean);
 
+      const parseAiJsonObject = (rawText: string): Record<string, unknown> => {
+        const stripped = rawText
+          .trim()
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/```$/i, '')
+          .trim();
+        const firstBrace = stripped.indexOf('{');
+        const lastBrace = stripped.lastIndexOf('}');
+        const candidate = firstBrace >= 0 && lastBrace > firstBrace ? stripped.slice(firstBrace, lastBrace + 1) : stripped;
+        const parsed = JSON.parse(candidate) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('AI response was not a JSON object.');
+        }
+        return parsed as Record<string, unknown>;
+      };
+
+      const jsonSchemaInstructions = [
+        'Return ONLY a valid JSON object (no markdown fences or commentary) with these exact string keys:',
+        '{',
+        '  "name": "Clean, trustworthy editorial H1 landing headline (max 85 chars)",',
+        '  "brand": "Featured US brand or program name (max 40 chars)",',
+        '  "amount": "Stated reward value, e.g. $500 or Free Trial (max 24 chars)",',
+        '  "category": "Exact match from: Cash Rewards | Gift Cards | Unclaimed Funds | Streaming & Entertainment",',
+        '  "desc": "Clear 1-2 sentence lead description summarizing the US reward program and survey/email entry flow (120-230 chars)",',
+        '  "buttonText": "Calm, clear action button label like Open $500 Offer Link or Continue to Offer (max 32 chars)",',
+        '  "badgeText": "Short editorial caption like Editorially reviewed US listing (max 34 chars)",',
+        '  "metaDescription": "SEO Google snippet meta description (strictly 140-158 chars)",',
+        '  "details": "Two concise, informative paragraphs (350-700 chars total) explaining the promotional offer, sponsor survey review, and email contact delivery",',
+        '  "howItWorks": "Exactly 3 newline-separated lines in Title: Description format explaining (1) open offer link, (2) complete short survey and submit email, (3) selected entrants contacted via email",',
+        '  "eligibility": "Clear US residency (50 states & DC), 18+ age requirement, and valid email requirement (120-260 chars)",',
+        '  "terms": "Transparent terms covering one entry per household, sponsor selection rules, and independent directory disclaimer (180-360 chars)",',
+        '  "verifiedSource": "Editorial source label such as Partner Promotional Portal or Official Brand Reward Campaign (max 60 chars)"',
+        '}',
+      ].join('\n');
+
       try {
-        const ai = new GoogleGenAI({
-          apiKey: geminiApiKey,
-          httpOptions: {
-            headers: {
-              'User-Agent': 'aistudio-build',
-            },
-          },
-        });
+        let rawJsonText = '';
 
-        const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: promptParts.join('\n'),
-          config: {
-            systemInstruction,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                name: {
-                  type: Type.STRING,
-                  description: 'Clean, trustworthy editorial H1 landing headline (max 85 chars, no spam words or exclamation marks).',
-                },
-                brand: {
-                  type: Type.STRING,
-                  description: 'Featured US brand or program name (max 40 chars).',
-                },
-                amount: {
-                  type: Type.STRING,
-                  description: 'Stated reward value, e.g. "$500", "$100", or "Free Trial" (max 24 chars).',
-                },
-                category: {
-                  type: Type.STRING,
-                  description: 'Exact category from: Cash Rewards, Gift Cards, Unclaimed Funds, Streaming & Entertainment.',
-                },
-                desc: {
-                  type: Type.STRING,
-                  description: 'Clear 1-2 sentence lead description summarizing the US reward program and survey/email entry flow (120-230 chars).',
-                },
-                buttonText: {
-                  type: Type.STRING,
-                  description: 'Calm, clear action button label like "Open $500 Offer Link" or "Continue to Offer" (max 32 chars).',
-                },
-                badgeText: {
-                  type: Type.STRING,
-                  description: 'Short editorial caption like "Editorially reviewed US listing" (max 34 chars).',
-                },
-                metaDescription: {
-                  type: Type.STRING,
-                  description: 'SEO Google snippet meta description (strictly 140-158 chars).',
-                },
-                details: {
-                  type: Type.STRING,
-                  description: 'Two concise, informative paragraphs (350-700 chars total) explaining the promotional offer, sponsor survey review, and email contact delivery.',
-                },
-                howItWorks: {
-                  type: Type.STRING,
-                  description: 'Exactly 3 newline-separated lines in "Title: Description" format explaining (1) open offer link, (2) complete short survey and submit email, (3) selected entrants contacted via email.',
-                },
-                eligibility: {
-                  type: Type.STRING,
-                  description: 'Clear US residency (50 states & DC), 18+ age requirement, and valid email requirement (120-260 chars).',
-                },
-                terms: {
-                  type: Type.STRING,
-                  description: 'Transparent terms covering one entry per household, sponsor selection rules, and independent directory disclaimer (180-360 chars).',
-                },
-                verifiedSource: {
-                  type: Type.STRING,
-                  description: 'Editorial source label such as "Partner Promotional Portal" or "Official Brand Reward Campaign" (max 60 chars).',
-                },
+        if (activeProvider === 'gemini') {
+          const ai = new GoogleGenAI({
+            apiKey: geminiApiKey,
+            httpOptions: {
+              headers: {
+                'User-Agent': 'aistudio-build',
               },
-              required: [
-                'name',
-                'brand',
-                'amount',
-                'category',
-                'desc',
-                'buttonText',
-                'badgeText',
-                'metaDescription',
-                'details',
-                'howItWorks',
-                'eligibility',
-                'terms',
-                'verifiedSource',
-              ],
             },
-          },
-        });
+          });
 
-        const rawJsonText = (response.text ?? '').trim();
+          const response = await ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: promptParts.join('\n'),
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  name: {
+                    type: Type.STRING,
+                    description: 'Clean, trustworthy editorial H1 landing headline (max 85 chars, no spam words or exclamation marks).',
+                  },
+                  brand: {
+                    type: Type.STRING,
+                    description: 'Featured US brand or program name (max 40 chars).',
+                  },
+                  amount: {
+                    type: Type.STRING,
+                    description: 'Stated reward value, e.g. "$500", "$100", or "Free Trial" (max 24 chars).',
+                  },
+                  category: {
+                    type: Type.STRING,
+                    description: 'Exact category from: Cash Rewards, Gift Cards, Unclaimed Funds, Streaming & Entertainment.',
+                  },
+                  desc: {
+                    type: Type.STRING,
+                    description: 'Clear 1-2 sentence lead description summarizing the US reward program and survey/email entry flow (120-230 chars).',
+                  },
+                  buttonText: {
+                    type: Type.STRING,
+                    description: 'Calm, clear action button label like "Open $500 Offer Link" or "Continue to Offer" (max 32 chars).',
+                  },
+                  badgeText: {
+                    type: Type.STRING,
+                    description: 'Short editorial caption like "Editorially reviewed US listing" (max 34 chars).',
+                  },
+                  metaDescription: {
+                    type: Type.STRING,
+                    description: 'SEO Google snippet meta description (strictly 140-158 chars).',
+                  },
+                  details: {
+                    type: Type.STRING,
+                    description: 'Two concise, informative paragraphs (350-700 chars total) explaining the promotional offer, sponsor survey review, and email contact delivery.',
+                  },
+                  howItWorks: {
+                    type: Type.STRING,
+                    description: 'Exactly 3 newline-separated lines in "Title: Description" format explaining (1) open offer link, (2) complete short survey and submit email, (3) selected entrants contacted via email.',
+                  },
+                  eligibility: {
+                    type: Type.STRING,
+                    description: 'Clear US residency (50 states & DC), 18+ age requirement, and valid email requirement (120-260 chars).',
+                  },
+                  terms: {
+                    type: Type.STRING,
+                    description: 'Transparent terms covering one entry per household, sponsor selection rules, and independent directory disclaimer (180-360 chars).',
+                  },
+                  verifiedSource: {
+                    type: Type.STRING,
+                    description: 'Editorial source label such as "Partner Promotional Portal" or "Official Brand Reward Campaign" (max 60 chars).',
+                  },
+                },
+                required: [
+                  'name',
+                  'brand',
+                  'amount',
+                  'category',
+                  'desc',
+                  'buttonText',
+                  'badgeText',
+                  'metaDescription',
+                  'details',
+                  'howItWorks',
+                  'eligibility',
+                  'terms',
+                  'verifiedSource',
+                ],
+              },
+            },
+          });
+
+          rawJsonText = (response.text ?? '').trim();
+        } else if (activeProvider === 'openai') {
+          const openaiModel = env.OPENAI_MODEL?.trim() || 'gpt-5-mini';
+          const openaiRes = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${openaiApiKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              model: openaiModel,
+              response_format: { type: 'json_object' },
+              messages: [
+                { role: 'system', content: systemInstruction },
+                { role: 'user', content: `${promptParts.join('\n')}\n\n${jsonSchemaInstructions}` },
+              ],
+            }),
+          });
+
+          if (!openaiRes.ok) {
+            const errText = await openaiRes.text().catch(() => '');
+            if (openaiRes.status === 401 || openaiRes.status === 403) {
+              return errorResponse(
+                'The configured OPENAI_API_KEY was rejected by OpenAI. Please check your key in Cloudflare Variables & Secrets or your server environment.',
+                403,
+              );
+            }
+            if (openaiRes.status === 429) {
+              return errorResponse('OpenAI API rate limit reached. Please wait a moment and try again.', 429);
+            }
+            return errorResponse(`ChatGPT (OpenAI) error (${openaiRes.status}): ${errText.slice(0, 220) || 'Request failed.'}`, 502);
+          }
+
+          const openaiJson = (await openaiRes.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          rawJsonText = (openaiJson.choices?.[0]?.message?.content ?? '').trim();
+        } else if (activeProvider === 'grok') {
+          const grokModel = env.GROK_MODEL?.trim() || 'grok-4.7';
+          const grokRes = await fetch('https://api.x.ai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${grokApiKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              model: grokModel,
+              response_format: { type: 'json_object' },
+              messages: [
+                { role: 'system', content: systemInstruction },
+                { role: 'user', content: `${promptParts.join('\n')}\n\n${jsonSchemaInstructions}` },
+              ],
+            }),
+          });
+
+          if (!grokRes.ok) {
+            const errText = await grokRes.text().catch(() => '');
+            if (grokRes.status === 401 || grokRes.status === 403) {
+              return errorResponse(
+                'The configured GROK_API_KEY was rejected by xAI. Please check your key in Cloudflare Variables & Secrets or your server environment.',
+                403,
+              );
+            }
+            if (grokRes.status === 429) {
+              return errorResponse('Grok API rate limit reached. Please wait a moment and try again.', 429);
+            }
+            return errorResponse(`Grok AI error (${grokRes.status}): ${errText.slice(0, 220) || 'Request failed.'}`, 502);
+          }
+
+          const grokJson = (await grokRes.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          rawJsonText = (grokJson.choices?.[0]?.message?.content ?? '').trim();
+        } else {
+          const claudeModel = env.CLAUDE_MODEL?.trim() || 'claude-sonnet-5-5';
+          const claudeRes = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+              'x-api-key': claudeApiKey,
+              'anthropic-version': '2023-06-01',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              model: claudeModel,
+              max_tokens: 1400,
+              system: systemInstruction,
+              messages: [
+                {
+                  role: 'user',
+                  content: `${promptParts.join('\n')}\n\n${jsonSchemaInstructions}`,
+                },
+              ],
+            }),
+          });
+
+          if (!claudeRes.ok) {
+            const errText = await claudeRes.text().catch(() => '');
+            if (claudeRes.status === 401 || claudeRes.status === 403) {
+              return errorResponse(
+                'The configured CLAUDE_API_KEY was rejected by Anthropic. Please check your key in Cloudflare Variables & Secrets or your server environment.',
+                403,
+              );
+            }
+            if (claudeRes.status === 429) {
+              return errorResponse('Claude API rate limit reached. Please wait a moment and try again.', 429);
+            }
+            return errorResponse(`Claude AI error (${claudeRes.status}): ${errText.slice(0, 220) || 'Request failed.'}`, 502);
+          }
+
+          const claudeJson = (await claudeRes.json()) as {
+            content?: Array<{ type?: string; text?: string }>;
+          };
+          rawJsonText = (claudeJson.content?.find((part) => part.type === 'text')?.text ?? '').trim();
+        }
+
         if (!rawJsonText) {
-          return errorResponse('Gemini returned an empty response. Please try again.', 502);
+          return errorResponse('AI provider returned an empty response. Please try again.', 502);
         }
 
         let parsed: Record<string, unknown>;
         try {
-          parsed = JSON.parse(rawJsonText) as Record<string, unknown>;
+          parsed = parseAiJsonObject(rawJsonText);
         } catch {
           return errorResponse('AI response could not be parsed as structured offer data. Please try again.', 502);
         }
@@ -2347,6 +2566,7 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         });
 
         return jsonResponse({
+          providerUsed: activeProvider,
           suggestion: {
             name: sanitizedSuggestion.name,
             brand: sanitizedSuggestion.brand,
@@ -2364,17 +2584,17 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
           },
         });
       } catch (err) {
-        console.error('Gemini offer generation failed:', err);
-        const msg = err instanceof Error ? err.message : 'Failed to generate offer content with Gemini.';
+        console.error('AI offer generation failed:', err);
+        const msg = err instanceof Error ? err.message : 'Failed to generate offer content with AI.';
         if (/API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg)) {
           return errorResponse(
-            'The configured GEMINI_API_KEY was rejected by the Gemini API. Please check your secret in Settings > Secrets or Cloudflare environment variables.',
+            'The configured AI API key was rejected. Please check your secret in Cloudflare Variables & Secrets or your server environment.',
             403,
           );
         }
         if (/RESOURCE_EXHAUSTED|429/i.test(msg)) {
           return errorResponse(
-            'Gemini API rate limit reached. Please wait a moment and try generating again.',
+            'AI provider rate limit reached. Please wait a moment and try generating again.',
             429,
           );
         }

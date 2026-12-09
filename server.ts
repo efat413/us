@@ -219,6 +219,15 @@ async function startServer() {
     APP_URL: process.env.APP_URL,
     GOOGLE_SITE_VERIFICATION: process.env.GOOGLE_SITE_VERIFICATION,
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GROK_API_KEY: process.env.GROK_API_KEY,
+    XAI_API_KEY: process.env.XAI_API_KEY,
+    GROK_MODEL: process.env.GROK_MODEL,
+    CLAUDE_API_KEY: process.env.CLAUDE_API_KEY,
+    ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+    CLAUDE_MODEL: process.env.CLAUDE_MODEL,
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+    CHATGPT_API_KEY: process.env.CHATGPT_API_KEY,
+    OPENAI_MODEL: process.env.OPENAI_MODEL,
   };
 
   app.disable('x-powered-by');

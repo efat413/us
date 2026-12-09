@@ -28,6 +28,8 @@ export interface AuthUser {
   role: 'user' | 'admin';
 }
 
+export type AiOfferProvider = 'auto' | 'gemini' | 'openai' | 'grok' | 'claude';
+
 export interface GeneratedOfferDraft {
   name: string;
   brand: string;
@@ -42,6 +44,11 @@ export interface GeneratedOfferDraft {
   eligibility: string;
   terms: string;
   verifiedSource: string;
+}
+
+export interface GenerateOfferResult {
+  suggestion: GeneratedOfferDraft;
+  providerUsed: 'gemini' | 'openai' | 'grok' | 'claude';
 }
 
 interface CmsContextValue {
@@ -81,7 +88,8 @@ interface CmsContextValue {
     amount?: string;
     category?: string;
     url?: string;
-  }) => Promise<GeneratedOfferDraft>;
+    provider?: AiOfferProvider;
+  }) => Promise<GenerateOfferResult>;
   upsertWinner: (winner: WinnerItem) => Promise<void>;
   deleteWinner: (id: string) => Promise<void>;
   upsertReview: (review: ReviewItem) => Promise<void>;
@@ -733,8 +741,9 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       amount?: string;
       category?: string;
       url?: string;
-    }): Promise<GeneratedOfferDraft> => {
-      const res = await apiRequest<{ suggestion: GeneratedOfferDraft }>(
+      provider?: AiOfferProvider;
+    }): Promise<GenerateOfferResult> => {
+      const res = await apiRequest<GenerateOfferResult>(
         '/api/admin/offers/generate',
         {
           method: 'POST',
@@ -744,12 +753,13 @@ export function CmsProvider({ children }: { children: ReactNode }) {
             amount: input.amount,
             category: input.category,
             url: input.url,
+            provider: input.provider || 'auto',
           }),
         },
         authToken,
         handleUnauthorized,
       );
-      return res.suggestion;
+      return res;
     },
     [authToken, handleUnauthorized],
   );
