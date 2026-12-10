@@ -2,8 +2,13 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, Image as ImageIcon, RotateCcw } from 'lucide-react';
 import {
   BANNER_ASPECT_OPTIONS,
+  CTA_COLOR_SWATCHES,
   DEFAULT_LANDING_COPY,
+  DEFAULT_LANDING_CTA_COLOR,
   getBannerAspectMeta,
+  normalizeHexColor,
+  resolveOfferLandingTheme,
+  splitLandingHeadline,
   type BannerFitMode,
   type BannerFocusPosition,
   type LandingPageCopy,
@@ -621,6 +626,301 @@ export function LandingCopyEditorTab({
         </button>
       </div>
     </form>
+  );
+}
+
+export interface OfferLandingStyleControlsProps {
+  override: OfferLandingOverride;
+  onChange: (next: OfferLandingOverride) => void;
+  offerName?: string;
+  offerAmount?: string;
+}
+
+export function OfferLandingStyleControls({
+  override,
+  onChange,
+  offerName = '',
+  offerAmount = '',
+}: OfferLandingStyleControlsProps) {
+  const theme = resolveOfferLandingTheme(override);
+  const [ctaHexInput, setCtaHexInput] = useState(theme.ctaColor);
+  const [highlightHexInput, setHighlightHexInput] = useState(theme.highlightColor);
+
+  useEffect(() => {
+    setCtaHexInput(theme.ctaColor);
+  }, [theme.ctaColor]);
+
+  useEffect(() => {
+    setHighlightHexInput(theme.highlightColor);
+  }, [theme.highlightColor]);
+
+  const previewHeadline = splitLandingHeadline(
+    { name: offerName || 'Your Offer Landing Headline', amount: offerAmount || '$100' },
+    override.headlineHighlightText,
+  );
+  const highlightedSegment = previewHeadline.segments.find((s) => s.accent)?.text;
+
+  const updateCtaColor = (hex: string) => {
+    const normalized = normalizeHexColor(hex);
+    if (!normalized) return;
+    const next: OfferLandingOverride = {
+      ...override,
+      ctaColor: normalized,
+    };
+    // Auto-match headline highlight when user selects a button color for the first time
+    if (!override.headlineHighlightColor) {
+      next.headlineHighlightColor = 'match';
+    }
+    onChange(next);
+  };
+
+  const resetCtaColor = () => {
+    const next = { ...override };
+    delete next.ctaColor;
+    onChange(next);
+  };
+
+  const toggleMatchHeadline = (matched: boolean) => {
+    if (matched) {
+      onChange({ ...override, headlineHighlightColor: 'match' });
+    } else {
+      onChange({ ...override, headlineHighlightColor: theme.highlightColor });
+    }
+  };
+
+  const updateHighlightColor = (hex: string) => {
+    const normalized = normalizeHexColor(hex);
+    if (!normalized) return;
+    onChange({
+      ...override,
+      headlineHighlightColor: normalized,
+    });
+  };
+
+  const resetHighlightColor = () => {
+    const next = { ...override };
+    delete next.headlineHighlightColor;
+    onChange(next);
+  };
+
+  return (
+    <div className="pt-4 border-t border-slate-100 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-bold text-slate-950">
+            Landing page button &amp; headline highlight colors
+          </h3>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            Choose the CTA button color for this offer&apos;s landing page and match or customize the highlighted text in the headline.
+          </p>
+        </div>
+        {(theme.isCustomCta ||
+          override.headlineHighlightColor ||
+          override.headlineHighlightText) && (
+          <button
+            type="button"
+            onClick={() => {
+              const next = { ...override };
+              delete next.ctaColor;
+              delete next.headlineHighlightColor;
+              delete next.headlineHighlightText;
+              onChange(next);
+            }}
+            className="text-[11px] font-semibold text-slate-500 hover:text-brand-red underline"
+          >
+            Reset colors
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Button Color Picker */}
+        <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-slate-700">
+              Landing CTA button color
+            </label>
+            {theme.isCustomCta ? (
+              <button
+                type="button"
+                onClick={resetCtaColor}
+                className="text-[11px] font-medium text-slate-500 hover:text-brand-red"
+              >
+                Use default ({DEFAULT_LANDING_CTA_COLOR})
+              </button>
+            ) : (
+              <span className="text-[11px] text-slate-400">Default red</span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              aria-label="Landing CTA button color picker"
+              value={theme.ctaColor}
+              onChange={(e) => updateCtaColor(e.target.value)}
+              className="w-9 h-9 p-0.5 bg-white border border-slate-200 rounded-md cursor-pointer shrink-0"
+            />
+            <input
+              type="text"
+              aria-label="Landing CTA button hex color"
+              maxLength={7}
+              value={ctaHexInput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setCtaHexInput(raw);
+                const valid = normalizeHexColor(raw);
+                if (valid) updateCtaColor(valid);
+              }}
+              onBlur={() => setCtaHexInput(theme.ctaColor)}
+              placeholder="#BF0A30"
+              className="w-24 px-2.5 py-1.5 text-xs font-mono uppercase bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              {CTA_COLOR_SWATCHES.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  aria-label={`Select button color ${hex}`}
+                  onClick={() => updateCtaColor(hex)}
+                  className={`w-6 h-6 rounded-md border transition-transform ${
+                    theme.ctaColor.toLowerCase() === hex.toLowerCase()
+                      ? 'border-slate-950 scale-110 ring-2 ring-slate-900/20'
+                      : 'border-slate-300'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Headline Highlight Color Picker + Match Toggle */}
+        <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-slate-700">
+              Headline highlight color
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-800 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={theme.isMatchingHeadline}
+                onChange={(e) => toggleMatchHeadline(e.target.checked)}
+                className="w-3.5 h-3.5 rounded border-slate-300 accent-brand-blue"
+              />
+              <span>Match button color</span>
+            </label>
+          </div>
+
+          {theme.isMatchingHeadline ? (
+            <div className="flex items-center justify-between gap-3 py-1.5 px-3 bg-white border border-slate-200 rounded-lg text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="w-4 h-4 rounded border border-slate-300 shrink-0"
+                  style={{ backgroundColor: theme.ctaColor }}
+                />
+                <span className="text-slate-700 truncate">
+                  Synced with button color (<span className="font-mono">{theme.ctaColor}</span>)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleMatchHeadline(false)}
+                className="text-[11px] font-semibold text-brand-blue hover:underline shrink-0"
+              >
+                Pick custom
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                aria-label="Headline highlight color picker"
+                value={theme.highlightColor}
+                onChange={(e) => updateHighlightColor(e.target.value)}
+                className="w-9 h-9 p-0.5 bg-white border border-slate-200 rounded-md cursor-pointer shrink-0"
+              />
+              <input
+                type="text"
+                aria-label="Headline highlight hex color"
+                maxLength={7}
+                value={highlightHexInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setHighlightHexInput(raw);
+                  const valid = normalizeHexColor(raw);
+                  if (valid) updateHighlightColor(valid);
+                }}
+                onBlur={() => setHighlightHexInput(theme.highlightColor)}
+                placeholder="#BF0A30"
+                className="w-24 px-2.5 py-1.5 text-xs font-mono uppercase bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                {CTA_COLOR_SWATCHES.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    aria-label={`Select headline highlight color ${hex}`}
+                    onClick={() => updateHighlightColor(hex)}
+                    className={`w-6 h-6 rounded-md border transition-transform ${
+                      theme.highlightColor.toLowerCase() === hex.toLowerCase()
+                        ? 'border-slate-950 scale-110 ring-2 ring-slate-900/20'
+                        : 'border-slate-300'
+                    }`}
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </div>
+              {override.headlineHighlightColor && (
+                <button
+                  type="button"
+                  onClick={resetHighlightColor}
+                  className="text-[11px] font-medium text-slate-500 hover:text-brand-red ml-auto"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Custom Headline Highlight Text */}
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          <label className="text-xs font-semibold text-slate-700">
+            Headline text to highlight (optional)
+          </label>
+          {highlightedSegment && (
+            <span className="text-[11px] text-slate-500">
+              Active highlight:{' '}
+              <strong
+                className="font-semibold underline underline-offset-2"
+                style={{
+                  color: theme.highlightColor,
+                  textDecorationColor: theme.highlightUnderlineRgba,
+                }}
+              >
+                {highlightedSegment}
+              </strong>
+            </span>
+          )}
+        </div>
+        <input
+          type="text"
+          maxLength={80}
+          value={override.headlineHighlightText ?? ''}
+          onChange={(e) =>
+            onChange({
+              ...override,
+              headlineHighlightText: e.target.value,
+            })
+          }
+          placeholder={`Auto-detects ${offerAmount || '$850'}, or type exact words from headline to highlight`}
+          className={INPUT_CLASS}
+        />
+      </div>
+    </div>
   );
 }
 

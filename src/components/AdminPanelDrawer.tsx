@@ -38,7 +38,11 @@ import {
 } from '../contexts/CmsContext';
 import { PRESET_IMAGES } from '../data/defaultContent';
 import { ImageUploadField } from './ImageUploadField';
-import { LandingCopyEditorTab, OfferLandingOverrideCard } from './LandingCopyEditorTab';
+import {
+  LandingCopyEditorTab,
+  OfferLandingOverrideCard,
+  OfferLandingStyleControls,
+} from './LandingCopyEditorTab';
 import { OfferDetailPage, type LandingCopySectionKey } from './OfferDetailPage';
 import {
   BLUEPRINT_LIMITS,
@@ -53,6 +57,7 @@ import {
   getActiveCategories,
   getBannerAspectMeta,
   resolveLandingCopy,
+  resolveOfferLandingTheme,
   sanitizeOfferLandingOverride,
   slugifyOfferTitle,
   splitLandingHeadline,
@@ -446,11 +451,18 @@ export function AdminPanelDrawer({
   );
   const liveHeadline = useMemo(
     () =>
-      splitLandingHeadline({
-        name: offerDraft.name || 'Your Offer Landing Headline',
-        amount: offerDraft.amount || '$100',
-      }),
-    [offerDraft.name, offerDraft.amount],
+      splitLandingHeadline(
+        {
+          name: offerDraft.name || 'Your Offer Landing Headline',
+          amount: offerDraft.amount || '$100',
+        },
+        offerOverrideDraft.headlineHighlightText,
+      ),
+    [offerDraft.name, offerDraft.amount, offerOverrideDraft.headlineHighlightText],
+  );
+  const liveLandingTheme = useMemo(
+    () => resolveOfferLandingTheme(offerOverrideDraft),
+    [offerOverrideDraft],
   );
 
   if (!open || !isAdmin) return null;
@@ -1699,6 +1711,16 @@ export function AdminPanelDrawer({
                           <span>Published on live site</span>
                         </label>
                       </div>
+
+                      <OfferLandingStyleControls
+                        override={offerOverrideDraft}
+                        onChange={(next) => {
+                          setOfferOverrideDraft(next);
+                          setOfferOverrideDirty(true);
+                        }}
+                        offerName={offerDraft.name}
+                        offerAmount={offerDraft.amount}
+                      />
                     </section>
 
                     {/* 4. Optional Per-Offer Landing Page Text & FAQ Overrides */}
@@ -1803,7 +1825,11 @@ export function AdminPanelDrawer({
                             seg.accent ? (
                               <span
                                 key={i}
-                                className="text-brand-red underline decoration-brand-red/25 underline-offset-4 decoration-2"
+                                className="underline underline-offset-4 decoration-2"
+                                style={{
+                                  color: liveLandingTheme.highlightColor,
+                                  textDecorationColor: liveLandingTheme.highlightUnderlineRgba,
+                                }}
                               >
                                 {seg.text}
                               </span>
@@ -1812,10 +1838,28 @@ export function AdminPanelDrawer({
                             ),
                           )}
                         </div>
-                        <div className="w-8 h-0.5 bg-brand-red rounded-full" />
+                        <div
+                          className="w-8 h-0.5 rounded-full"
+                          style={{ backgroundColor: liveLandingTheme.highlightColor }}
+                        />
                         <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">
                           {offerDraft.desc || 'Your lead description will appear right below the headline.'}
                         </p>
+                        <div className="pt-1">
+                          <span
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold shadow-xs"
+                            style={{
+                              backgroundColor: liveLandingTheme.ctaColor,
+                              color: liveLandingTheme.ctaTextColor,
+                            }}
+                          >
+                            <span>
+                              {offerDraft.buttonText?.trim() ||
+                                `Claim ${offerDraft.amount || '$100'} Offer`}
+                            </span>
+                            <ExternalLink className="w-3 h-3 shrink-0" />
+                          </span>
+                        </div>
                       </div>
 
                       <div className="pt-3 border-t border-slate-100 flex items-center gap-2">

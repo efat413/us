@@ -366,6 +366,9 @@ export interface LandingPageCopy {
 }
 
 export interface OfferLandingOverride {
+  ctaColor?: string;
+  headlineHighlightColor?: string;
+  headlineHighlightText?: string;
   bannerFit?: BannerFitMode | '';
   bannerPosition?: BannerFocusPosition | '';
   amountKicker?: string;
@@ -389,6 +392,102 @@ export interface OfferLandingOverride {
   closingSubheading?: string;
   closingCtaLabel?: string;
   closingFootnote?: string;
+}
+
+export const DEFAULT_LANDING_CTA_COLOR = '#BF0A30';
+export const CTA_COLOR_SWATCHES = [
+  '#BF0A30',
+  '#002868',
+  '#16A34A',
+  '#00A859',
+  '#0D9488',
+  '#7C3AED',
+  '#EA580C',
+  '#0F172A',
+] as const;
+
+export function normalizeHexColor(raw?: string | null): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const shortMatch = trimmed.match(/^#([0-9a-fA-F]{3})$/);
+  if (shortMatch) {
+    const [r, g, b] = shortMatch[1].split('');
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  return null;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  return [
+    Number.parseInt(clean.slice(0, 2), 16),
+    Number.parseInt(clean.slice(2, 4), 16),
+    Number.parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return `#${[clamp(r), clamp(g), clamp(b)]
+    .map((n) => n.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()}`;
+}
+
+function getRelativeLuminance(r: number, g: number, b: number): number {
+  const linearize = (channel: number) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b);
+}
+
+export interface OfferLandingTheme {
+  ctaColor: string;
+  ctaHoverColor: string;
+  ctaTextColor: string;
+  ctaShadowRgba: string;
+  highlightColor: string;
+  highlightUnderlineRgba: string;
+  isCustomCta: boolean;
+  isMatchingHeadline: boolean;
+}
+
+export function resolveOfferLandingTheme(
+  override?: Pick<OfferLandingOverride, 'ctaColor' | 'headlineHighlightColor'> | null,
+): OfferLandingTheme {
+  const customCta = normalizeHexColor(override?.ctaColor);
+  const ctaColor = customCta ?? DEFAULT_LANDING_CTA_COLOR;
+  const [r, g, b] = hexToRgb(ctaColor);
+  const lum = getRelativeLuminance(r, g, b);
+
+  // Darken slightly for hover; if already very dark (e.g. #0F172A), lighten slightly
+  const ctaHoverColor =
+    lum < 0.045 ? rgbToHex(r + 22, g + 26, b + 36) : rgbToHex(r * 0.83, g * 0.83, b * 0.83);
+  const ctaTextColor = lum > 0.42 ? '#0F172A' : '#FFFFFF';
+  const ctaShadowRgba = `rgba(${r}, ${g}, ${b}, 0.55)`;
+
+  const rawHighlight = (override?.headlineHighlightColor ?? '').trim();
+  const isMatchingHeadline = rawHighlight.toLowerCase() === 'match';
+  const customHighlight = isMatchingHeadline ? null : normalizeHexColor(rawHighlight);
+  const highlightColor = isMatchingHeadline
+    ? ctaColor
+    : (customHighlight ?? DEFAULT_LANDING_CTA_COLOR);
+  const [hr, hg, hb] = hexToRgb(highlightColor);
+
+  return {
+    ctaColor,
+    ctaHoverColor,
+    ctaTextColor,
+    ctaShadowRgba,
+    highlightColor,
+    highlightUnderlineRgba: `rgba(${hr}, ${hg}, ${hb}, 0.28)`,
+    isCustomCta: Boolean(customCta),
+    isMatchingHeadline,
+  };
 }
 
 export const DEFAULT_LANDING_COPY: LandingPageCopy = {
@@ -714,6 +813,21 @@ export function sanitizeOfferLandingOverride(
   };
 
   const out: OfferLandingOverride = {};
+  const cleanCtaColor = normalizeHexColor(input.ctaColor);
+  if (cleanCtaColor) {
+    out.ctaColor = cleanCtaColor;
+  }
+  if (typeof input.headlineHighlightColor === 'string') {
+    const rawHighlightColor = input.headlineHighlightColor.trim();
+    if (rawHighlightColor.toLowerCase() === 'match') {
+      out.headlineHighlightColor = 'match';
+    } else {
+      const cleanHighlightHex = normalizeHexColor(rawHighlightColor);
+      if (cleanHighlightHex) {
+        out.headlineHighlightColor = cleanHighlightHex;
+      }
+    }
+  }
   if (input.bannerFit === 'cover' || input.bannerFit === 'contain') {
     out.bannerFit = input.bannerFit;
   }
@@ -725,6 +839,7 @@ export function sanitizeOfferLandingOverride(
     out.bannerPosition = input.bannerPosition;
   }
   const fields: Array<[keyof OfferLandingOverride, number, boolean]> = [
+    ['headlineHighlightText', 80, false],
     ['amountKicker', 100, false],
     ['metricCostValue', 48, false],
     ['metricAudienceValue', 60, false],
@@ -1621,11 +1736,34 @@ export interface HeadlineSegment {
 
 export function splitLandingHeadline(
   offer: Pick<OfferItem, 'name' | 'amount'>,
+  customHighlightText?: string,
 ): { segments: HeadlineSegment[]; amountAlreadyInTitle: boolean } {
   const title = (offer.name || '').trim();
   const amount = (offer.amount || '').trim();
   if (!title) {
     return { segments: [{ text: 'Verified US Offer', accent: false }], amountAlreadyInTitle: false };
+  }
+
+  const amountAlreadyInTitle = Boolean(
+    amount && amount.toLowerCase() !== 'varies' && title.toLowerCase().includes(amount.toLowerCase()),
+  );
+
+  // 0. Admin-customized headline highlight phrase (e.g. "$850" or "Cash App $850")
+  const customPhrase = (customHighlightText || '').trim();
+  if (customPhrase) {
+    const escapedCustom = customPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const customRegex = new RegExp(`(${escapedCustom})`, 'i');
+    const customMatch = title.match(customRegex);
+    if (customMatch && typeof customMatch.index === 'number') {
+      const before = title.slice(0, customMatch.index);
+      const hit = customMatch[0];
+      const after = title.slice(customMatch.index + hit.length);
+      const segments: HeadlineSegment[] = [];
+      if (before) segments.push({ text: before, accent: false });
+      segments.push({ text: hit, accent: true });
+      if (after) segments.push({ text: after, accent: false });
+      return { segments, amountAlreadyInTitle };
+    }
   }
 
   // 1. Exact amount token inside headline (e.g. "$850", "$1,000", "50%")

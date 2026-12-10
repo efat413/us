@@ -22,6 +22,7 @@ import {
   getCategorySlug,
   parseCustomOfferFaqs,
   resolveLandingCopy,
+  resolveOfferLandingTheme,
   sanitizeGoogleVerificationCode,
   slugifyOfferTitle,
   splitLandingHeadline,
@@ -1229,11 +1230,13 @@ ${
       const formattedDate = formatVerifiedDateSsr(activeOffer.lastVerifiedAt);
       const ssrTokensWithDate = { ...ssrTokens, date: formattedDate };
       const fmtDated = (tpl: string) => formatLandingTemplate(tpl, ssrTokensWithDate);
-      const headlineData = splitLandingHeadline(activeOffer);
+      const theme = resolveOfferLandingTheme(offerOverride);
+      const ctaStyleAttr = `style="--cta-bg:${escapeHtml(theme.ctaColor)};--cta-hover:${escapeHtml(theme.ctaHoverColor)};--cta-text:${escapeHtml(theme.ctaTextColor)};--cta-shadow:${escapeHtml(theme.ctaShadowRgba)};"`;
+      const headlineData = splitLandingHeadline(activeOffer, offerOverride?.headlineHighlightText);
       const headlineHtml = headlineData.segments
         .map((seg) =>
           seg.accent
-            ? `<span class="text-brand-red underline decoration-brand-red/25 underline-offset-[6px] decoration-[3px]">${escapeHtml(seg.text)}</span>`
+            ? `<span class="underline underline-offset-[6px] decoration-[3px]" style="color:${escapeHtml(theme.highlightColor)};text-decoration-color:${escapeHtml(theme.highlightUnderlineRgba)};">${escapeHtml(seg.text)}</span>`
             : `<span>${escapeHtml(seg.text)}</span>`,
         )
         .join('');
@@ -1350,12 +1353,12 @@ ${
                 ${
                   (!headlineData.amountAlreadyInTitle && activeOffer.amount) ||
                   offerOverride?.amountKicker
-                    ? `<p class="text-sm font-bold text-brand-red font-mono tabular-nums tracking-tight">${escapeHtml(amountKickerText)}</p>`
+                    ? `<p class="text-sm font-bold font-mono tabular-nums tracking-tight" style="color:${escapeHtml(theme.highlightColor)};">${escapeHtml(amountKickerText)}</p>`
                     : ''
                 }
                 <h1 class="font-display text-[clamp(2.4rem,4.7vw,3.9rem)] font-black text-slate-950 leading-[1.03] tracking-[-0.03em] [text-wrap:balance]">${headlineHtml}</h1>
               </div>
-              <div class="w-12 h-[3px] bg-brand-red rounded-full" aria-hidden="true"></div>
+              <div class="w-12 h-[3px] rounded-full" style="background-color:${escapeHtml(theme.highlightColor)};" aria-hidden="true"></div>
               <p class="text-base sm:text-[1.125rem] text-slate-600 leading-[1.65] max-w-[54ch]">${escapeHtml(activeOffer.desc || activeOffer.details)}</p>
             </div>
 
@@ -1376,7 +1379,7 @@ ${
 
             <div class="space-y-3 pt-2">
               <div class="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-6">
-                <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-brand-red text-white rounded-xl font-bold text-base hover:bg-[#9E0827] transition-all duration-150 shadow-[0_12px_26px_-12px_rgba(191,10,48,0.6)] whitespace-nowrap min-h-[54px]">
+                <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" ${ctaStyleAttr} class="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-[var(--cta-bg)] hover:bg-[var(--cta-hover)] text-[var(--cta-text)] rounded-xl font-bold text-base transition-all duration-150 shadow-[0_12px_26px_-12px_var(--cta-shadow)] whitespace-nowrap min-h-[54px]">
                   <span>${escapeHtml(primaryCtaLabel)}</span>
                   ${SVG_EXT}
                 </a>
@@ -1496,7 +1499,7 @@ ${
               <div class="py-2.5 flex items-center justify-between gap-2"><dt class="text-slate-500">${escapeHtml(landingCopy.sidebarAgeLabel)}</dt><dd class="font-semibold text-slate-900 tabular-nums">${escapeHtml(landingCopy.sidebarAgeValue)}</dd></div>
               <div class="py-2.5 flex items-center justify-between gap-2"><dt class="text-slate-500">${escapeHtml(landingCopy.sidebarVerifiedLabel)}</dt><dd class="font-semibold text-slate-900 tabular-nums">${escapeHtml(formattedDate)}</dd></div>
             </dl>
-            <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 bg-brand-red text-white rounded-xl font-bold text-sm hover:bg-[#9E0827] transition-colors whitespace-nowrap">
+            <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" ${ctaStyleAttr} class="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 bg-[var(--cta-bg)] hover:bg-[var(--cta-hover)] text-[var(--cta-text)] rounded-xl font-bold text-sm transition-colors whitespace-nowrap">
               <span class="truncate">${escapeHtml(primaryCtaLabel)}</span>
               ${SVG_EXT}
             </a>
@@ -1530,7 +1533,7 @@ ${
           <p class="text-sm text-slate-300 leading-relaxed">${escapeHtml(ssrClosingSubheading)}</p>
         </div>
         <div class="flex flex-col items-stretch sm:items-end gap-2 shrink-0">
-          <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" class="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-brand-red text-white rounded-xl font-bold text-sm sm:text-base hover:bg-[#9E0827] transition-colors whitespace-nowrap">
+          <a href="${escapeHtml(activeOffer.url)}" target="_blank" rel="noopener noreferrer sponsored" ${ctaStyleAttr} class="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-[var(--cta-bg)] hover:bg-[var(--cta-hover)] text-[var(--cta-text)] rounded-xl font-bold text-sm sm:text-base transition-colors whitespace-nowrap">
             <span>${escapeHtml(closingCtaLabel)}</span>
             ${SVG_EXT}
           </a>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -24,6 +24,7 @@ import {
   getCategorySlug,
   parseCustomOfferFaqs,
   resolveLandingCopy,
+  resolveOfferLandingTheme,
   splitLandingHeadline,
   type BannerAspectRatio,
   type BannerFocusPosition,
@@ -152,8 +153,20 @@ export function OfferDetailPage({
   }, [brandName, offer, override?.customFaqs]);
 
   const headlineData = useMemo(
-    () => (offer ? splitLandingHeadline(offer) : null),
-    [offer],
+    () => (offer ? splitLandingHeadline(offer, override?.headlineHighlightText) : null),
+    [offer, override?.headlineHighlightText],
+  );
+
+  const theme = useMemo(() => resolveOfferLandingTheme(override), [override]);
+  const ctaButtonStyle = useMemo(
+    () =>
+      ({
+        '--cta-bg': theme.ctaColor,
+        '--cta-hover': theme.ctaHoverColor,
+        '--cta-text': theme.ctaTextColor,
+        '--cta-shadow': theme.ctaShadowRgba,
+      }) as CSSProperties,
+    [theme.ctaColor, theme.ctaHoverColor, theme.ctaShadowRgba, theme.ctaTextColor],
   );
 
   const cardAspect: BannerAspectRatio = copy.syncCardAspect ? copy.bannerAspect : '16/9';
@@ -539,7 +552,10 @@ export function OfferDetailPage({
                   <div className="space-y-2.5">
                     {((!headlineData.amountAlreadyInTitle && offer.amount) ||
                       override?.amountKicker) && (
-                      <p className="text-sm font-bold text-brand-red font-mono tabular-nums tracking-tight">
+                      <p
+                        className="text-sm font-bold font-mono tabular-nums tracking-tight"
+                        style={{ color: theme.highlightColor }}
+                      >
                         {amountKickerText}
                       </p>
                     )}
@@ -551,7 +567,11 @@ export function OfferDetailPage({
                         seg.accent ? (
                           <span
                             key={idx}
-                            className="text-brand-red underline decoration-brand-red/25 underline-offset-[6px] decoration-[3px]"
+                            className="underline underline-offset-[6px] decoration-[3px]"
+                            style={{
+                              color: theme.highlightColor,
+                              textDecorationColor: theme.highlightUnderlineRgba,
+                            }}
                           >
                             {seg.text}
                           </span>
@@ -563,7 +583,11 @@ export function OfferDetailPage({
                   </div>
 
                   {/* Subtle architectural rule separating headline and value proposition */}
-                  <div className="w-12 h-[3px] bg-brand-red rounded-full" aria-hidden="true" />
+                  <div
+                    className="w-12 h-[3px] rounded-full"
+                    style={{ backgroundColor: theme.highlightColor }}
+                    aria-hidden="true"
+                  />
 
                   <p
                     itemProp="description"
@@ -602,7 +626,8 @@ export function OfferDetailPage({
                       href={offer.url}
                       target="_blank"
                       rel="noopener noreferrer sponsored"
-                      className="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-brand-red text-white rounded-xl font-bold text-base hover:bg-[#9E0827] transition-all duration-150 shadow-[0_12px_26px_-12px_rgba(191,10,48,0.6)] hover:shadow-[0_14px_30px_-10px_rgba(191,10,48,0.72)] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-red min-h-[54px]"
+                      style={ctaButtonStyle}
+                      className="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-[var(--cta-bg)] hover:bg-[var(--cta-hover)] text-[var(--cta-text)] rounded-xl font-bold text-base transition-all duration-150 shadow-[0_12px_26px_-12px_var(--cta-shadow)] hover:shadow-[0_14px_30px_-10px_var(--cta-shadow)] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-slate-900 min-h-[54px]"
                     >
                       <span>{primaryCtaLabel}</span>
                       <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -932,7 +957,8 @@ export function OfferDetailPage({
                       href={offer.url}
                       target="_blank"
                       rel="noopener noreferrer sponsored"
-                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-brand-red text-white text-xs font-bold rounded-lg hover:bg-[#9E0827] transition-colors whitespace-nowrap shrink-0"
+                      style={ctaButtonStyle}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[var(--cta-bg)] hover:bg-[var(--cta-hover)] text-[var(--cta-text)] text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0"
                     >
                       <span>{primaryCtaLabel}</span>
                       <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1142,7 +1168,8 @@ export function OfferDetailPage({
                   href={offer.url}
                   target="_blank"
                   rel="noopener noreferrer sponsored"
-                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 bg-brand-red text-white rounded-xl font-bold text-sm hover:bg-[#9E0827] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-red"
+                  style={ctaButtonStyle}
+                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 bg-[var(--cta-bg)] hover:bg-[var(--cta-hover)] text-[var(--cta-text)] rounded-xl font-bold text-sm transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-slate-900"
                 >
                   <span className="truncate">{primaryCtaLabel}</span>
                   <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1265,7 +1292,8 @@ export function OfferDetailPage({
                 href={offer.url}
                 target="_blank"
                 rel="noopener noreferrer sponsored"
-                className="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-brand-red text-white rounded-xl font-bold text-sm sm:text-base hover:bg-[#9E0827] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 focus-visible:ring-white"
+                style={ctaButtonStyle}
+                className="inline-flex items-center justify-center gap-2.5 py-4 px-8 bg-[var(--cta-bg)] hover:bg-[var(--cta-hover)] text-[var(--cta-text)] rounded-xl font-bold text-sm sm:text-base transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 focus-visible:ring-white"
               >
                 <span>{closingCtaLabel}</span>
                 <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1381,7 +1409,8 @@ export function OfferDetailPage({
             target="_blank"
             rel="noopener noreferrer sponsored"
             tabIndex={showMobileSticky ? 0 : -1}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-brand-red text-white rounded-lg text-xs font-bold hover:bg-[#9E0827] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+            style={ctaButtonStyle}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[var(--cta-bg)] hover:bg-[var(--cta-hover)] text-[var(--cta-text)] rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
           >
             <span>{primaryCtaLabel}</span>
             <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
