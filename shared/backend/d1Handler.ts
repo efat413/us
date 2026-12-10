@@ -1187,28 +1187,6 @@ async function runEnsureInitialized(db: D1DatabaseLike): Promise<void> {
   await seedDefaultRowsIfEmpty(db);
 
   if (isSeoUpgrade) {
-    for (const seedOffer of DEFAULT_SEED_OFFERS) {
-      await db
-        .prepare(
-          `UPDATE offers SET
-             category = ?, meta_description = ?, details = ?, eligibility = ?,
-             how_it_works = ?, terms = ?, verified_source = ?, last_verified_at = ?
-           WHERE id = ? AND details = ''`,
-        )
-        .bind(
-          seedOffer.category,
-          seedOffer.metaDescription,
-          seedOffer.details,
-          seedOffer.eligibility,
-          seedOffer.howItWorks,
-          seedOffer.terms,
-          seedOffer.verifiedSource,
-          seedOffer.lastVerifiedAt,
-          seedOffer.id,
-        )
-        .run();
-    }
-
     const existingConfigRow = await db
       .prepare('SELECT config_json FROM site_config WHERE id = ?')
       .bind('main')

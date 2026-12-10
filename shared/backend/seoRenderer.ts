@@ -696,9 +696,16 @@ ${buildFooterHtml(siteConfig, activeCategories)}
   </nav>`
       : ''
   }
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+  ${
+    activeOffers.length > 0
+      ? `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
     ${activeOffers.map((offer, idx) => renderOfferCardHtml(offer, getOfferPath(offer.id), siteLandingCopy, idx === 0 && !hasHeroImage)).join('\n')}
-  </div>
+  </div>`
+      : `<div class="bg-white rounded-3xl border border-slate-200 p-10 text-center max-w-2xl mx-auto space-y-3">
+    <p class="text-base font-bold text-slate-800">No active listings published yet.</p>
+    <p class="text-sm text-slate-500">All listings are loaded directly from your hosting database.</p>
+  </div>`
+  }
 </section>
 <section id="about" class="bg-brand-blue py-20 text-white overflow-hidden relative">
   <div class="max-w-5xl mx-auto px-4 relative z-10 space-y-10 text-center">

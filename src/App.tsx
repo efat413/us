@@ -1217,122 +1217,143 @@ export default function App() {
                 </nav>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                {visibleOffers.map((offer, idx) => {
-                  const offerPath = getOfferPath(offer.id);
-                  const categoryPath = getOfferCategoryPath(offer.category);
-                  const { preview, truncated } = getShortDescription(offer.desc, 14);
-                  return (
-                    <article
-                      key={offer.id}
-                      className={`group bg-white rounded-[2.5rem] overflow-hidden shadow-xl shadow-slate-200/50 border border-slate-100 flex flex-col h-full hover:-translate-y-1.5 transition-all duration-300 ${
-                        !offer.active ? 'opacity-65' : ''
-                      }`}
-                    >
-                      <a
-                        href={offerPath}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          navigateToOffer(offer.id);
-                        }}
-                        className="block focus:outline-none"
+              {visibleOffers.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                  {visibleOffers.map((offer, idx) => {
+                    const offerPath = getOfferPath(offer.id);
+                    const categoryPath = getOfferCategoryPath(offer.category);
+                    const { preview, truncated } = getShortDescription(offer.desc, 14);
+                    return (
+                      <article
+                        key={offer.id}
+                        className={`group bg-white rounded-[2.5rem] overflow-hidden shadow-xl shadow-slate-200/50 border border-slate-100 flex flex-col h-full hover:-translate-y-1.5 transition-all duration-300 ${
+                          !offer.active ? 'opacity-65' : ''
+                        }`}
                       >
-                        <OfferVisual
-                          image={offer.image}
-                          brand={offer.brand}
-                          amount={offer.amount}
-                          color={offer.color}
-                          name={offer.name}
-                          category={offer.category}
-                          badgeText={offer.badgeText}
-                          priority={idx === 0 && !(siteConfig.heroImageUrl && !heroImgFailed)}
-                          aspectRatio={
-                            landingCopy.syncCardAspect ? landingCopy.bannerAspect : '16/9'
-                          }
-                          fitMode={landingCopy.syncCardAspect ? landingCopy.bannerFit : 'cover'}
-                          focusPosition={
-                            landingCopy.syncCardAspect ? landingCopy.bannerPosition : 'center'
-                          }
-                        />
-                      </a>
-                      <div className="p-8 flex-grow flex flex-col justify-between space-y-6">
-                        <div>
-                          <div className="flex items-center justify-between gap-2 mb-2.5">
-                            <a
-                              href={categoryPath}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                navigateToPath(categoryPath);
-                              }}
-                              className="text-[11px] font-bold uppercase tracking-wider text-brand-blue hover:underline"
-                            >
-                              {offer.category}
-                            </a>
-                            <span className="text-xs font-black text-brand-red">{offer.amount}</span>
-                          </div>
-                          <a
-                            href={offerPath}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              navigateToOffer(offer.id);
-                            }}
-                            className="block focus:outline-none"
-                          >
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                              <h3 className="text-xl font-bold text-slate-800 group-hover:text-brand-blue transition-colors">
-                                {offer.name}
-                              </h3>
-                              {!offer.active && (
-                                <span className="text-[10px] font-black uppercase text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
-                                  HIDDEN
-                                </span>
-                              )}
+                        <a
+                          href={offerPath}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            navigateToOffer(offer.id);
+                          }}
+                          className="block focus:outline-none"
+                        >
+                          <OfferVisual
+                            image={offer.image}
+                            brand={offer.brand}
+                            amount={offer.amount}
+                            color={offer.color}
+                            name={offer.name}
+                            category={offer.category}
+                            badgeText={offer.badgeText}
+                            priority={idx === 0 && !(siteConfig.heroImageUrl && !heroImgFailed)}
+                            aspectRatio={
+                              landingCopy.syncCardAspect ? landingCopy.bannerAspect : '16/9'
+                            }
+                            fitMode={landingCopy.syncCardAspect ? landingCopy.bannerFit : 'cover'}
+                            focusPosition={
+                              landingCopy.syncCardAspect ? landingCopy.bannerPosition : 'center'
+                            }
+                          />
+                        </a>
+                        <div className="p-8 flex-grow flex flex-col justify-between space-y-6">
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-2.5">
+                              <a
+                                href={categoryPath}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  navigateToPath(categoryPath);
+                                }}
+                                className="text-[11px] font-bold uppercase tracking-wider text-brand-blue hover:underline"
+                              >
+                                {offer.category}
+                              </a>
+                              <span className="text-xs font-black text-brand-red">{offer.amount}</span>
                             </div>
-                            <p className="text-slate-600 text-sm leading-relaxed">
-                              {preview}
-                              {truncated ? '...' : ''}
-                            </p>
-                          </a>
-                        </div>
-                        <div className="space-y-4">
-                          <div className="flex items-center justify-between text-xs font-bold text-slate-500 pt-2 border-t border-slate-100">
-                            <span>{offer.brand}</span>
                             <a
                               href={offerPath}
                               onClick={(e) => {
                                 e.preventDefault();
                                 navigateToOffer(offer.id);
                               }}
-                              className="text-brand-blue hover:underline"
+                              className="block focus:outline-none"
                             >
-                              Eligibility &amp; Details →
+                              <div className="flex items-center justify-between gap-2 mb-2">
+                                <h3 className="text-xl font-bold text-slate-800 group-hover:text-brand-blue transition-colors">
+                                  {offer.name}
+                                </h3>
+                                {!offer.active && (
+                                  <span className="text-[10px] font-black uppercase text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
+                                    HIDDEN
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-slate-600 text-sm leading-relaxed">
+                                {preview}
+                                {truncated ? '...' : ''}
+                              </p>
                             </a>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <a
-                              href={offer.url}
-                              target="_blank"
-                              rel="noopener noreferrer sponsored"
-                              className="flex-1 flex items-center justify-center gap-2 py-4 bg-brand-blue text-white rounded-2xl font-black tracking-wide shadow-lg hover:bg-brand-red transition-all"
-                            >
-                              {offer.buttonText?.trim() || 'CLAIM REWARD'} <ArrowRight className="w-5 h-5" />
-                            </a>
-                            {isAdmin && (
-                              <button
-                                type="button"
-                                onClick={() => openEditor('offers', offer.id)}
-                                className="px-4 py-4 bg-slate-100 text-slate-700 rounded-2xl text-xs font-black hover:bg-slate-200 transition-colors"
+                          <div className="space-y-4">
+                            <div className="flex items-center justify-between text-xs font-bold text-slate-500 pt-2 border-t border-slate-100">
+                              <span>{offer.brand}</span>
+                              <a
+                                href={offerPath}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  navigateToOffer(offer.id);
+                                }}
+                                className="text-brand-blue hover:underline"
                               >
-                                EDIT
-                              </button>
-                            )}
+                                Eligibility &amp; Details →
+                              </a>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <a
+                                href={offer.url}
+                                target="_blank"
+                                rel="noopener noreferrer sponsored"
+                                className="flex-1 flex items-center justify-center gap-2 py-4 bg-brand-blue text-white rounded-2xl font-black tracking-wide shadow-lg hover:bg-brand-red transition-all"
+                              >
+                                {offer.buttonText?.trim() || 'CLAIM REWARD'} <ArrowRight className="w-5 h-5" />
+                              </a>
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditor('offers', offer.id)}
+                                  className="px-4 py-4 bg-slate-100 text-slate-700 rounded-2xl text-xs font-black hover:bg-slate-200 transition-colors"
+                                >
+                                  EDIT
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center max-w-2xl mx-auto space-y-4">
+                  <p className="text-base font-bold text-slate-800">
+                    No active listings published yet.
+                  </p>
+                  <p className="text-sm text-slate-500">
+                    All listings are loaded directly from your hosting database. Sign in to the Admin
+                    Panel to publish offers.
+                  </p>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => openEditor('offers', null)}
+                      className="px-5 py-2.5 bg-brand-blue text-white text-xs font-bold rounded-xl hover:bg-brand-red transition-colors inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-4 h-4" /> ADD FIRST OFFER
+                    </button>
+                  )}
+                </div>
+              )}
             </section>
 
             {/* Editorial Trust & Verification Section */}
