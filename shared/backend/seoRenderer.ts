@@ -1248,9 +1248,6 @@ ${
         offerOverride?.metricAudienceValue?.trim() || landingCopy.metricAudienceValue;
       const secondaryCtaLabel =
         offerOverride?.secondaryCtaLabel?.trim() || landingCopy.secondaryCtaLabel;
-      const heroDisclosureText = fmtDated(
-        offerOverride?.heroDisclosureText?.trim() || landingCopy.heroDisclosureText,
-      );
       const accentHex = BLUEPRINT_LIMITS.hexColorRegex.test(activeOffer.color)
         ? activeOffer.color
         : '#002868';
@@ -1389,7 +1386,7 @@ ${
                 </a>
               </div>
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 leading-relaxed">
-                <span>${escapeHtml(heroDisclosureText)} &middot; <a href="/disclosures#offer-disclosure" class="underline decoration-slate-300 hover:text-slate-800">${escapeHtml(landingCopy.heroDisclosureLinkLabel)}</a></span>
+                <a href="/contact" class="underline decoration-slate-300 hover:text-brand-red">${escapeHtml(landingCopy.linkReportExpired)}</a>
               </div>
             </div>
           </div>
@@ -1476,17 +1473,13 @@ ${
             <div class="space-y-3">
               ${offerFaqs
                 .map(
-                  (faq, idx) => `<details ${idx === 0 ? 'open' : ''} class="bg-white border border-slate-200 rounded-2xl p-5">
+                  (faq) => `<details class="bg-white border border-slate-200 rounded-2xl p-5">
                 <summary class="font-semibold text-slate-900 cursor-pointer"><h3 class="inline text-base font-semibold">${escapeHtml(faq.question)}</h3></summary>
                 <p class="text-sm text-slate-600 mt-3 leading-relaxed">${escapeHtml(faq.answer)}</p>
               </details>`,
                 )
                 .join('\n              ')}
             </div>
-          </section>
-          <section class="text-xs text-slate-500 space-y-2 border-t border-slate-200 pt-6">
-            <p>${escapeHtml(landingCopy.editorialReviewedByPrefix)} ${escapeHtml(siteConfig.editorialName || `${brandName} Editorial Team`)}. <a href="/about" class="text-brand-blue underline">${escapeHtml(landingCopy.linkEditorialPolicy)}</a> &middot; <a href="/disclosures" class="text-brand-blue underline">${escapeHtml(landingCopy.linkOfferDisclosure)}</a> &middot; <a href="/contact" class="text-brand-blue underline">${escapeHtml(landingCopy.linkReportExpired)}</a></p>
-            ${offerKeywords.length > 0 ? `<p><strong>${escapeHtml(landingCopy.relatedTopicsLabel)}</strong> ${offerKeywords.slice(0, 8).map((kw) => escapeHtml(kw)).join(' &middot; ')}</p>` : ''}
           </section>
         </div>
 

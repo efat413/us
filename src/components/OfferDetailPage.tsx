@@ -19,7 +19,6 @@ import {
   buildOfferAltText,
   buildOfferFaqs,
   buildOfferStepItems,
-  extractOfferKeywords,
   formatLandingTemplate,
   getBannerAspectMeta,
   getCategorySlug,
@@ -111,14 +110,14 @@ export function OfferDetailPage({
   const [imgFailed, setImgFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [checkedSteps, setCheckedSteps] = useState<number[]>([]);
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
   const [showMobileSticky, setShowMobileSticky] = useState(false);
 
   useEffect(() => {
     setImgFailed(false);
     setCopied(false);
     setCheckedSteps([]);
-    setOpenFaqIndex(0);
+    setOpenFaqIndex(null);
   }, [offer?.id, offer?.image]);
 
   useEffect(() => {
@@ -154,11 +153,6 @@ export function OfferDetailPage({
 
   const headlineData = useMemo(
     () => (offer ? splitLandingHeadline(offer) : null),
-    [offer],
-  );
-
-  const relatedTopics = useMemo(
-    () => (offer ? extractOfferKeywords(offer, 8) : []),
     [offer],
   );
 
@@ -321,7 +315,6 @@ export function OfferDetailPage({
   const metricCostValue = override?.metricCostValue?.trim() || copy.metricCostValue;
   const metricAudienceValue = override?.metricAudienceValue?.trim() || copy.metricAudienceValue;
   const secondaryCtaLabel = override?.secondaryCtaLabel?.trim() || copy.secondaryCtaLabel;
-  const heroDisclosureText = fmt(override?.heroDisclosureText?.trim() || copy.heroDisclosureText);
 
   const overviewHeading = fmt(override?.overviewHeading?.trim() || copy.overviewHeadingTemplate);
   const highlightsList = splitNonEmptyLines(override?.highlightsLines || copy.highlightsLines).map(
@@ -623,19 +616,16 @@ export function OfferDetailPage({
                     </a>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 leading-relaxed">
-                    <span>
-                      {heroDisclosureText} ·{' '}
-                      <a
-                        href="/disclosures#offer-disclosure"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          onNavigatePath('/disclosures#offer-disclosure');
-                        }}
-                        className="underline decoration-slate-300 hover:text-slate-800 hover:decoration-slate-500"
-                      >
-                        {copy.heroDisclosureLinkLabel}
-                      </a>
-                    </span>
+                    <a
+                      href="/contact"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigatePath('/contact');
+                      }}
+                      className="underline decoration-slate-300 hover:text-brand-red hover:decoration-brand-red"
+                    >
+                      {copy.linkReportExpired}
+                    </a>
                     {renderSectionEditButton('hero', 'Edit hero labels')}
                   </div>
                 </div>
@@ -1101,102 +1091,6 @@ export function OfferDetailPage({
                       </div>
                     );
                   })}
-                </div>
-              </section>
-
-              {/* Editorial Verification & Related Search Topics (E-E-A-T) */}
-              <section
-                id="editorial-verification"
-                className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-base font-bold text-slate-950">{copy.editorialBoxTitle}</h2>
-                  <div className="flex items-center gap-3">
-                    {renderSectionEditButton('faq')}
-                    <span className="text-xs text-slate-500 font-mono tabular-nums">
-                      {copy.bannerCheckedPrefix} {formattedDate}
-                    </span>
-                  </div>
-                </div>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  {copy.editorialReviewedByPrefix}{' '}
-                  <strong className="text-slate-900 font-semibold">
-                    {siteConfig.editorialName || `${brandName} Editorial Team`}
-                  </strong>{' '}
-                  ({siteConfig.editorialRole || 'Consumer Promotions & Verification Desk'}).{' '}
-                  {siteConfig.editorialNote}
-                </p>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  <strong className="text-slate-700">{copy.editorialSourceLabel}</strong>{' '}
-                  {offer.verifiedSource || copy.tableSourceFallback}.{' '}
-                  {fmt(copy.editorialIndependentNote)}
-                </p>
-                {relatedTopics.length > 0 && (
-                  <p className="text-xs text-slate-500 leading-relaxed pt-3 border-t border-slate-100">
-                    <span className="font-semibold text-slate-700">{copy.relatedTopicsLabel} </span>
-                    {relatedTopics.map((topic, i) => (
-                      <span key={topic}>
-                        {i > 0 && (
-                          <span className="mx-1.5 text-slate-300" aria-hidden="true">
-                            ·
-                          </span>
-                        )}
-                        <span>{topic}</span>
-                      </span>
-                    ))}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-3 border-t border-slate-100 text-xs font-semibold text-brand-blue">
-                  <a
-                    href="/about"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigatePath('/about');
-                    }}
-                    className="hover:underline"
-                  >
-                    {copy.linkEditorialPolicy}
-                  </a>
-                  <a
-                    href="/disclosures#offer-disclosure"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigatePath('/disclosures#offer-disclosure');
-                    }}
-                    className="hover:underline"
-                  >
-                    {copy.linkOfferDisclosure}
-                  </a>
-                  <a
-                    href="/disclosures#advertising-disclosure"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigatePath('/disclosures#advertising-disclosure');
-                    }}
-                    className="hover:underline"
-                  >
-                    {copy.linkAdvertisingDisclosure}
-                  </a>
-                  <a
-                    href="/disclosures#brand-disclaimer"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigatePath('/disclosures#brand-disclaimer');
-                    }}
-                    className="hover:underline"
-                  >
-                    {copy.linkBrandDisclaimer}
-                  </a>
-                  <a
-                    href="/contact"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigatePath('/contact');
-                    }}
-                    className="hover:underline text-slate-600 hover:text-brand-red"
-                  >
-                    {copy.linkReportExpired}
-                  </a>
                 </div>
               </section>
             </div>
