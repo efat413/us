@@ -290,7 +290,19 @@ async function startServer() {
     }
   });
 
-  app.get(['/robots.txt', '/sitemap.xml'], async (req: ExpressRequest, res: ExpressResponse, next) => {
+  app.get(
+    [
+      '/robots.txt',
+      '/sitemap.xml',
+      '/site.webmanifest',
+      '/favicon.ico',
+      '/favicon.svg',
+      '/favicon-48x48.png',
+      '/favicon-192x192.png',
+      '/favicon-512x512.png',
+      '/apple-touch-icon.png',
+    ],
+    async (req: ExpressRequest, res: ExpressResponse, next) => {
     try {
       const host = req.headers.host || `localhost:${port}`;
       const protocol = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';

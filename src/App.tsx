@@ -769,9 +769,20 @@ export default function App() {
     } else if (/\.jpe?g(\?|#|$)/i.test(lower)) {
       inferredType = 'image/jpeg';
     }
-    insertIconLink({ rel: 'icon', href: customFavicon, type: inferredType, sizes: 'any' });
-    insertIconLink({ rel: 'shortcut icon', href: customFavicon, type: inferredType });
-    insertIconLink({ rel: 'apple-touch-icon', href: customFavicon, sizes: '180x180' });
+    if (inferredType === 'image/svg+xml') {
+      insertIconLink({ rel: 'icon', href: customFavicon, type: inferredType, sizes: 'any' });
+      insertIconLink({ rel: 'shortcut icon', href: '/favicon.ico' });
+      insertIconLink({ rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' });
+    } else if (inferredType === 'image/x-icon' || inferredType === 'image/vnd.microsoft.icon') {
+      insertIconLink({ rel: 'icon', href: customFavicon, type: inferredType, sizes: '16x16 32x32 48x48' });
+      insertIconLink({ rel: 'shortcut icon', href: customFavicon, type: inferredType });
+      insertIconLink({ rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' });
+    } else {
+      insertIconLink({ rel: 'icon', href: customFavicon, type: inferredType, sizes: '192x192' });
+      insertIconLink({ rel: 'icon', href: '/favicon-48x48.png', type: inferredType, sizes: '48x48' });
+      insertIconLink({ rel: 'shortcut icon', href: '/favicon.ico' });
+      insertIconLink({ rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' });
+    }
   }, [hasLoadedContent, siteConfig.faviconUrl]);
 
   const navigateToPath = useCallback((target: string) => {

@@ -2541,7 +2541,7 @@ export function AdminPanelDrawer({
                         maxDimension={192}
                         preserveTransparency
                         previewShape="favicon"
-                        helperText="Tab icon (PNG, ICO, SVG — 192×192)"
+                        helperText="Syncs browser tab, /favicon.ico, manifest & Google Search site icon (192×192 square)"
                       />
                     </div>
 

@@ -61,6 +61,7 @@ async function optimizeImageToDataUrl(
   file: File,
   maxDimension: number,
   preserveTransparency: boolean,
+  forceSquare = false,
 ): Promise<string> {
   const rawDataUrl = await readFileAsDataUrl(file);
   const lowerType = (file.type || '').toLowerCase();
@@ -88,18 +89,34 @@ async function optimizeImageToDataUrl(
     throw new Error('Unable to read image dimensions.');
   }
 
-  const scale = Math.min(1, maxDimension / Math.max(srcWidth, srcHeight));
-  const targetWidth = Math.max(1, Math.round(srcWidth * scale));
-  const targetHeight = Math.max(1, Math.round(srcHeight * scale));
-
   const canvas = document.createElement('canvas');
-  canvas.width = targetWidth;
-  canvas.height = targetHeight;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('Canvas image processing is unavailable in this browser.');
+  if (forceSquare) {
+    const side = Math.max(48, maxDimension);
+    canvas.width = side;
+    canvas.height = side;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas image processing is unavailable in this browser.');
+    }
+    const scale = Math.min(side / srcWidth, side / srcHeight);
+    const drawW = Math.max(1, Math.round(srcWidth * scale));
+    const drawH = Math.max(1, Math.round(srcHeight * scale));
+    const offsetX = Math.floor((side - drawW) / 2);
+    const offsetY = Math.floor((side - drawH) / 2);
+    ctx.clearRect(0, 0, side, side);
+    ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+  } else {
+    const scale = Math.min(1, maxDimension / Math.max(srcWidth, srcHeight));
+    const targetWidth = Math.max(1, Math.round(srcWidth * scale));
+    const targetHeight = Math.max(1, Math.round(srcHeight * scale));
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas image processing is unavailable in this browser.');
+    }
+    ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
   }
-  ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
 
   if (preserveTransparency) {
     const pngDataUrl = canvas.toDataURL('image/png');
@@ -187,6 +204,7 @@ export function ImageUploadField({
         file,
         maxDimension,
         preserveTransparency,
+        previewShape === 'favicon',
       );
       const uploadedUrl = await onUpload(optimizedDataUrl);
       setPreviewFailed(false);

@@ -1533,6 +1533,65 @@ export async function loadPublicSeoState(rawEnv: EnvBindings): Promise<{
   }
 }
 
+const DYNAMIC_FAVICON_PATHS = new Set([
+  '/favicon.ico',
+  '/favicon.svg',
+  '/favicon-48x48.png',
+  '/favicon-192x192.png',
+  '/favicon-512x512.png',
+  '/apple-touch-icon.png',
+]);
+
+function inferMimeFromUrl(rawUrl: string): string {
+  const lower = rawUrl.toLowerCase();
+  if (lower.startsWith('data:image/')) {
+    const match = lower.match(/^data:(image\/[a-z0-9.+-]+);/i);
+    if (match) return match[1];
+  }
+  if (/\.svg(\?|#|$)/i.test(lower)) return 'image/svg+xml';
+  if (/\.png(\?|#|$)/i.test(lower)) return 'image/png';
+  if (/\.ico(\?|#|$)/i.test(lower)) return 'image/x-icon';
+  if (/\.webp(\?|#|$)/i.test(lower)) return 'image/webp';
+  if (/\.jpe?g(\?|#|$)/i.test(lower)) return 'image/jpeg';
+  if (/\.gif(\?|#|$)/i.test(lower)) return 'image/gif';
+  return 'image/png';
+}
+
+function extractLocalMediaAssetId(rawUrl: string, origin: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.startsWith('data:')) return null;
+  try {
+    const parsed = new URL(trimmed, origin);
+    if (parsed.origin !== origin && !trimmed.startsWith('/')) {
+      return null;
+    }
+    if (parsed.pathname.startsWith('/api/media/')) {
+      const id = parsed.pathname.slice('/api/media/'.length);
+      if (id && BLUEPRINT_LIMITS.idRegex.test(id)) {
+        return id;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function loadSiteConfigForSeo(env: EnvBindings): Promise<SiteConfig | null> {
+  if (!env?.DB) return null;
+  try {
+    await ensureInitialized(env.DB);
+    const configRow = await env.DB
+      .prepare('SELECT config_json FROM site_config WHERE id = ?')
+      .bind('main')
+      .first<{ config_json: string }>();
+    if (!configRow?.config_json) return null;
+    return sanitizeSiteConfigServer(JSON.parse(configRow.config_json), true);
+  } catch {
+    return null;
+  }
+}
+
 export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): Promise<Response | null> {
   const env = withResolvedDatabase(rawEnv);
   const method = request.method.toUpperCase();
@@ -1540,7 +1599,13 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
 
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
-  if (path !== '/robots.txt' && path !== '/sitemap.xml') {
+  const isFaviconPath = DYNAMIC_FAVICON_PATHS.has(path);
+  if (
+    path !== '/robots.txt' &&
+    path !== '/sitemap.xml' &&
+    path !== '/site.webmanifest' &&
+    !isFaviconPath
+  ) {
     return null;
   }
 
@@ -1564,6 +1629,176 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
         'X-Content-Type-Options': 'nosniff',
       },
     });
+  }
+
+  if (path === '/site.webmanifest') {
+    const siteConfig = await loadSiteConfigForSeo(env);
+    if (!siteConfig) {
+      return null;
+    }
+    const brandName = siteConfig.brandName || 'Reward Radar US';
+    const shortName =
+      brandName.length <= 16
+        ? brandName
+        : brandName.replace(/\s+US$/i, '').trim() || brandName.slice(0, 16);
+    const description =
+      siteConfig.brandTagline ||
+      `${brandName} helps US residents discover verified rewards, gift cards, and promotional offers safely online.`;
+    const configuredFavicon = (siteConfig.faviconUrl ?? '').trim();
+
+    let icons: Array<Record<string, string>>;
+    if (configuredFavicon) {
+      let resolvedMime = inferMimeFromUrl(configuredFavicon);
+      const mediaId = extractLocalMediaAssetId(configuredFavicon, origin);
+      if (mediaId && env.DB) {
+        try {
+          const mediaMeta = await env.DB
+            .prepare('SELECT mime_type FROM media_assets WHERE id = ? LIMIT 1')
+            .bind(mediaId)
+            .first<{ mime_type: string }>();
+          if (mediaMeta?.mime_type) {
+            resolvedMime = mediaMeta.mime_type;
+          }
+        } catch {
+          // Keep inferred MIME
+        }
+      }
+      if (resolvedMime === 'image/svg+xml') {
+        icons = [
+          { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          { src: '/favicon-192x192.png', sizes: '192x192', type: 'image/svg+xml', purpose: 'any' },
+          { src: '/favicon-512x512.png', sizes: '512x512', type: 'image/svg+xml', purpose: 'any' },
+        ];
+      } else {
+        icons = [
+          { src: '/favicon-48x48.png', sizes: '48x48', type: resolvedMime },
+          { src: '/favicon-192x192.png', sizes: '192x192', type: resolvedMime, purpose: 'any maskable' },
+          { src: '/favicon-512x512.png', sizes: '512x512', type: resolvedMime, purpose: 'any maskable' },
+          { src: '/favicon.ico', sizes: '16x16 32x32 48x48', type: resolvedMime },
+        ];
+      }
+    } else {
+      icons = [
+        { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        { src: '/favicon-48x48.png', sizes: '48x48', type: 'image/png' },
+        { src: '/favicon-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+        { src: '/favicon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+        { src: '/favicon.ico', sizes: '16x16 32x32 48x48', type: 'image/x-icon' },
+      ];
+    }
+
+    const manifestJson = JSON.stringify(
+      {
+        name: brandName,
+        short_name: shortName,
+        description,
+        start_url: '/',
+        display: 'standalone',
+        background_color: '#F3F4F6',
+        theme_color: '#002868',
+        lang: 'en-US',
+        icons,
+      },
+      null,
+      2,
+    );
+
+    return new Response(method === 'HEAD' ? null : manifestJson, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/manifest+json; charset=utf-8',
+        'Cache-Control': 'public, max-age=300, must-revalidate',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  if (isFaviconPath) {
+    const siteConfig = await loadSiteConfigForSeo(env);
+    const configuredFavicon = (siteConfig?.faviconUrl ?? '').trim();
+    if (!configuredFavicon) {
+      return null;
+    }
+
+    // 1. Local uploaded media asset (/api/media/:id)
+    const mediaId = extractLocalMediaAssetId(configuredFavicon, origin);
+    if (mediaId && env.DB) {
+      try {
+        const mediaRow = await env.DB
+          .prepare('SELECT mime_type, data_base64 FROM media_assets WHERE id = ? LIMIT 1')
+          .bind(mediaId)
+          .first<{ mime_type: string; data_base64: string }>();
+        if (mediaRow) {
+          const bytes = decodeStandardBase64(mediaRow.data_base64);
+          const bodyBuffer = bytes.slice().buffer;
+          return new Response(method === 'HEAD' ? null : bodyBuffer, {
+            status: 200,
+            headers: {
+              'Content-Type': mediaRow.mime_type,
+              'Cache-Control': 'public, max-age=300, must-revalidate',
+              'X-Content-Type-Options': 'nosniff',
+            },
+          });
+        }
+      } catch (err) {
+        console.error('Dynamic favicon DB read failed:', err);
+      }
+    }
+
+    // 2. Embedded data:image/*;base64 URI
+    const dataMatch = configuredFavicon.match(
+      /^data:(image\/(?:png|jpe?g|webp|avif|gif|x-icon|vnd\.microsoft\.icon|svg\+xml));base64,([A-Za-z0-9+/=]+)$/i,
+    );
+    if (dataMatch) {
+      try {
+        const mimeType = dataMatch[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : dataMatch[1].toLowerCase();
+        const bytes = decodeStandardBase64(dataMatch[2]);
+        const bodyBuffer = bytes.slice().buffer;
+        return new Response(method === 'HEAD' ? null : bodyBuffer, {
+          status: 200,
+          headers: {
+            'Content-Type': mimeType,
+            'Cache-Control': 'public, max-age=300, must-revalidate',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      } catch (err) {
+        console.error('Dynamic favicon data URI decode failed:', err);
+      }
+    }
+
+    // 3. External HTTP(S) URL or custom relative path (avoid self-recursion on favicon paths)
+    try {
+      const targetUrl = new URL(configuredFavicon, origin);
+      const targetPath = targetUrl.pathname.replace(/\/+$/, '') || '/';
+      if (targetUrl.origin === origin && DYNAMIC_FAVICON_PATHS.has(targetPath)) {
+        return null;
+      }
+      if (targetUrl.protocol === 'http:' || targetUrl.protocol === 'https:') {
+        try {
+          const upstream = await fetch(targetUrl.toString(), { redirect: 'follow' });
+          const upstreamType = (upstream.headers.get('content-type') || '').toLowerCase();
+          if (upstream.ok && upstreamType.startsWith('image/')) {
+            const buf = await upstream.arrayBuffer();
+            return new Response(method === 'HEAD' ? null : buf, {
+              status: 200,
+              headers: {
+                'Content-Type': upstreamType.split(';')[0] || inferMimeFromUrl(targetUrl.toString()),
+                'Cache-Control': 'public, max-age=300, must-revalidate',
+                'X-Content-Type-Options': 'nosniff',
+              },
+            });
+          }
+        } catch {
+          // Fall back to 302 redirect if upstream fetch fails
+        }
+        return Response.redirect(targetUrl.toString(), 302);
+      }
+    } catch {
+      return null;
+    }
+
+    return null;
   }
 
   const toPublicImage = (raw?: string): string | undefined => {

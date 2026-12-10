@@ -1734,31 +1734,69 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
     );
   }
   if (configuredFavicon) {
-    const lowerIcon = configuredFavicon.toLowerCase();
-    let iconTypeAttr = '';
-    if (lowerIcon.startsWith('data:image/')) {
-      const mimeMatch = lowerIcon.match(/^data:(image\/[a-z0-9.+-]+);/i);
-      if (mimeMatch) {
-        iconTypeAttr = ` type="${escapeHtml(mimeMatch[1])}"`;
-      }
-    } else if (/\.svg(\?|#|$)/i.test(lowerIcon)) {
-      iconTypeAttr = ' type="image/svg+xml"';
-    } else if (/\.png(\?|#|$)/i.test(lowerIcon)) {
-      iconTypeAttr = ' type="image/png"';
-    } else if (/\.ico(\?|#|$)/i.test(lowerIcon)) {
-      iconTypeAttr = ' type="image/x-icon"';
-    } else if (/\.webp(\?|#|$)/i.test(lowerIcon)) {
-      iconTypeAttr = ' type="image/webp"';
-    } else if (/\.jpe?g(\?|#|$)/i.test(lowerIcon)) {
-      iconTypeAttr = ' type="image/jpeg"';
+    let origin = '';
+    try {
+      origin = new URL(seo.canonicalUrl).origin;
+    } catch {
+      origin = '';
     }
-    const safeIcon = escapeHtml(configuredFavicon);
+    const lowerIcon = configuredFavicon.toLowerCase();
+    const isDataUri = lowerIcon.startsWith('data:image/');
+    let resolvedHref = configuredFavicon;
+    if (isDataUri) {
+      resolvedHref = origin ? `${origin}/favicon-192x192.png` : '/favicon-192x192.png';
+    } else if (origin) {
+      try {
+        resolvedHref = new URL(configuredFavicon, origin).toString();
+      } catch {
+        resolvedHref = configuredFavicon;
+      }
+    }
+
+    let inferredMime = '';
+    if (isDataUri) {
+      const mimeMatch = lowerIcon.match(/^data:(image\/[a-z0-9.+-]+);/i);
+      inferredMime = mimeMatch?.[1] ?? '';
+    } else if (/\.svg(\?|#|$)/i.test(lowerIcon)) {
+      inferredMime = 'image/svg+xml';
+    } else if (/\.png(\?|#|$)/i.test(lowerIcon)) {
+      inferredMime = 'image/png';
+    } else if (/\.ico(\?|#|$)/i.test(lowerIcon)) {
+      inferredMime = 'image/x-icon';
+    } else if (/\.webp(\?|#|$)/i.test(lowerIcon)) {
+      inferredMime = 'image/webp';
+    } else if (/\.jpe?g(\?|#|$)/i.test(lowerIcon)) {
+      inferredMime = 'image/jpeg';
+    } else if (/\.gif(\?|#|$)/i.test(lowerIcon)) {
+      inferredMime = 'image/gif';
+    }
+
+    const iconTypeAttr = inferredMime ? ` type="${escapeHtml(inferredMime)}"` : '';
+    const safeIcon = escapeHtml(resolvedHref);
+    const synced48 = escapeHtml(origin ? `${origin}/favicon-48x48.png` : '/favicon-48x48.png');
+    const syncedIco = escapeHtml(origin ? `${origin}/favicon.ico` : '/favicon.ico');
+    const syncedApple = escapeHtml(origin ? `${origin}/apple-touch-icon.png` : '/apple-touch-icon.png');
+
     html = removeHeadTag(html, /<link\s+rel="(?:icon|alternate icon|shortcut icon|apple-touch-icon)"[\s\S]*?>\s*/gi);
-    const customIconTags = [
-      `  <link rel="icon"${iconTypeAttr} href="${safeIcon}" sizes="any" />`,
-      `  <link rel="shortcut icon" href="${safeIcon}" />`,
-      `  <link rel="apple-touch-icon" sizes="180x180" href="${safeIcon}" />`,
-    ].join('\n');
+    const customIconTags =
+      inferredMime === 'image/svg+xml'
+        ? [
+            `  <link rel="icon" type="image/svg+xml" href="${safeIcon}" sizes="any" />`,
+            `  <link rel="shortcut icon" href="${syncedIco}" />`,
+            `  <link rel="apple-touch-icon" sizes="180x180" href="${syncedApple}" />`,
+          ].join('\n')
+        : inferredMime === 'image/x-icon' || inferredMime === 'image/vnd.microsoft.icon'
+          ? [
+              `  <link rel="icon"${iconTypeAttr} href="${safeIcon}" sizes="16x16 32x32 48x48" />`,
+              `  <link rel="shortcut icon" href="${safeIcon}" />`,
+              `  <link rel="apple-touch-icon" sizes="180x180" href="${syncedApple}" />`,
+            ].join('\n')
+          : [
+              `  <link rel="icon"${iconTypeAttr} sizes="192x192" href="${safeIcon}" />`,
+              `  <link rel="icon"${iconTypeAttr} sizes="48x48" href="${synced48}" />`,
+              `  <link rel="shortcut icon" href="${syncedIco}" />`,
+              `  <link rel="apple-touch-icon" sizes="180x180" href="${syncedApple}" />`,
+            ].join('\n');
     if (/<link\s+rel="manifest"[\s\S]*?>/i.test(html)) {
       html = html.replace(/(<link\s+rel="manifest"[\s\S]*?>)/i, `${customIconTags}\n  $1`);
     } else {
