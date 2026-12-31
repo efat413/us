@@ -691,3 +691,88 @@ export function sanitizeSeoSettingsPayload(
     updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt : '',
   };
 }
+
+export function resolveCanonicalAssetUrl(
+  rawUrl: string | undefined | null,
+  canonicalOrigin: string,
+): string {
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed || trimmed.startsWith('data:')) return '';
+  const base = (canonicalOrigin ?? '').trim().replace(/\/+$/, '');
+  if (!base) return /^https?:\/\//i.test(trimmed) ? trimmed : '';
+  try {
+    return new URL(trimmed, `${base}/`).toString();
+  } catch {
+    return '';
+  }
+}
+
+export function pruneEmptyJsonLd<T>(value: T): T | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed ? (trimmed as T) : undefined;
+  }
+  if (Array.isArray(value)) {
+    const cleaned = value
+      .map((item) => pruneEmptyJsonLd(item))
+      .filter((item): item is NonNullable<typeof item> => item !== undefined);
+    return cleaned.length > 0 ? (cleaned as T) : undefined;
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const cleaned = pruneEmptyJsonLd(v);
+      if (cleaned !== undefined) {
+        out[k] = cleaned;
+      }
+    }
+    return Object.keys(out).length > 0 ? (out as T) : undefined;
+  }
+  return value;
+}
+
+export function normalizeJsonLdLogoUrls<T>(node: T, canonicalOrigin: string): T {
+  if (!node || typeof node !== 'object') return node;
+  if (Array.isArray(node)) {
+    return node.map((item) => normalizeJsonLdLogoUrls(item, canonicalOrigin)) as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (k === 'logo') {
+      if (typeof v === 'string') {
+        const abs = resolveCanonicalAssetUrl(v, canonicalOrigin);
+        if (abs) out[k] = abs;
+        continue;
+      }
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        const logoRec = { ...(v as Record<string, unknown>) };
+        if (typeof logoRec.url === 'string') {
+          const abs = resolveCanonicalAssetUrl(logoRec.url, canonicalOrigin);
+          if (abs) logoRec.url = abs;
+          else delete logoRec.url;
+        }
+        if (typeof logoRec.contentUrl === 'string') {
+          const abs = resolveCanonicalAssetUrl(logoRec.contentUrl, canonicalOrigin);
+          if (abs) logoRec.contentUrl = abs;
+          else delete logoRec.contentUrl;
+        }
+        if (logoRec.url || logoRec.contentUrl) {
+          out[k] = logoRec;
+        }
+        continue;
+      }
+    }
+    out[k] = normalizeJsonLdLogoUrls(v, canonicalOrigin);
+  }
+  return out as T;
+}
+
+export function finalizeJsonLd(
+  jsonLd: Record<string, unknown>,
+  canonicalOrigin: string,
+): Record<string, unknown> {
+  const normalized = normalizeJsonLdLogoUrls(jsonLd, canonicalOrigin);
+  return (pruneEmptyJsonLd(normalized) as Record<string, unknown> | undefined) ?? {};
+}
+

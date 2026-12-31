@@ -55,6 +55,8 @@ import {
 } from './types/cms';
 import {
   SEO_STATIC_PAGES,
+  finalizeJsonLd,
+  resolveCanonicalAssetUrl,
   sanitizeSeoPageSlug,
   type SeoSettings,
 } from './types/seo';
@@ -603,22 +605,19 @@ export default function App() {
 
     const schemaCfg = seoSettings.schema;
     const schemaEnabled = schemaCfg?.enabled !== false;
-    const schemaOrigin = schemaCfg?.siteUrl?.trim() || origin;
+    const schemaOrigin = (schemaCfg?.siteUrl?.trim() || origin).replace(/\/+$/, '');
     const orgName = schemaCfg?.orgName?.trim() || brandName;
     const orgType = schemaCfg?.orgType || 'Organization';
-    const logoAbsolute = toPublicImageUrl(
+    const logoAbsolute = resolveCanonicalAssetUrl(
       schemaCfg?.logoUrl || siteConfig.logoUrl || seoSettings.faviconUrl || siteConfig.faviconUrl,
+      schemaOrigin,
     );
     const contactEmail = schemaCfg?.contactEmail?.trim() || siteConfig.contactEmail;
     const contactType = schemaCfg?.contactType?.trim() || 'editorial support';
     const areaServed = schemaCfg?.areaServed?.trim() || 'US';
-    const fallbackAltNames = /reward\s*radar/i.test(brandName)
-      ? ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`]
-      : [brandName, `${brandName} Online Offers`];
-    const altNames =
-      Array.isArray(schemaCfg?.alternateNames) && schemaCfg.alternateNames.length > 0
-        ? schemaCfg.alternateNames
-        : fallbackAltNames;
+    const altNames = Array.isArray(schemaCfg?.alternateNames)
+      ? schemaCfg.alternateNames.map((n) => n.trim()).filter(Boolean)
+      : [];
     const orgId = `${schemaOrigin}/#organization`;
     const websiteId = `${schemaOrigin}/#website`;
     const orgNode: Record<string, unknown> = {
@@ -628,10 +627,10 @@ export default function App() {
       alternateName: altNames,
       url: `${schemaOrigin}/`,
       areaServed,
-      ...(schemaCfg?.description?.trim() ? { description: schemaCfg.description.trim() } : {}),
-      ...(Array.isArray(schemaCfg?.sameAs) && schemaCfg.sameAs.length > 0
-        ? { sameAs: schemaCfg.sameAs }
-        : {}),
+      description: schemaCfg?.description?.trim(),
+      sameAs: Array.isArray(schemaCfg?.sameAs)
+        ? schemaCfg.sameAs.map((u) => u.trim()).filter(Boolean)
+        : [],
       ...(logoAbsolute ? { logo: { '@type': 'ImageObject', url: logoAbsolute } } : {}),
       ...(contactEmail
         ? {
@@ -858,10 +857,15 @@ export default function App() {
         jsonLdScript.type = 'application/ld+json';
         document.head.appendChild(jsonLdScript);
       }
-      jsonLdScript.textContent = JSON.stringify({
-        '@context': 'https://schema.org',
-        '@graph': graph,
-      });
+      jsonLdScript.textContent = JSON.stringify(
+        finalizeJsonLd(
+          {
+            '@context': 'https://schema.org',
+            '@graph': graph,
+          },
+          schemaOrigin,
+        ),
+      );
     }
   }, [
     getOfferPath,

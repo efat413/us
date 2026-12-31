@@ -45,6 +45,8 @@ import {
 } from './d1Handler.ts';
 import {
   SEO_STATIC_PAGES,
+  finalizeJsonLd,
+  resolveCanonicalAssetUrl,
   sanitizeGaMeasurementId,
   sanitizeSeoPageSlug,
   type SeoPageOverride,
@@ -594,32 +596,30 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     origin,
   );
   const schemaCfg = seoSettings.schema;
-  const schemaOrigin = schemaCfg?.siteUrl?.trim() || origin;
-  const logoAbsolute = toPublicImageUrl(
+  const schemaOrigin = (schemaCfg?.siteUrl?.trim() || origin).replace(/\/+$/, '');
+  const logoAbsolute = resolveCanonicalAssetUrl(
     schemaCfg?.logoUrl || siteConfig.logoUrl || seoSettings.faviconUrl || siteConfig.faviconUrl,
-    origin,
+    schemaOrigin,
   );
   const orgId = `${schemaOrigin}/#organization`;
   const websiteId = `${schemaOrigin}/#website`;
   const schemaEnabled = schemaCfg ? schemaCfg.enabled !== false : true;
   const schemaOrgName = schemaCfg?.orgName?.trim() || brandName;
-  const fallbackAltNames = /reward\s*radar/i.test(brandName)
-    ? ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`]
-    : [brandName, `${brandName} Online Offers`];
-  const resolvedAltNames =
-    schemaCfg?.alternateNames && schemaCfg.alternateNames.length > 0
-      ? schemaCfg.alternateNames
-      : fallbackAltNames;
+  const resolvedAltNames = Array.isArray(schemaCfg?.alternateNames)
+    ? schemaCfg.alternateNames.map((n) => n.trim()).filter(Boolean)
+    : [];
   const baseOrgNode: Record<string, unknown> = {
     '@type': schemaCfg?.orgType || 'Organization',
     '@id': orgId,
     name: schemaOrgName,
     alternateName: resolvedAltNames,
     url: `${schemaOrigin}/`,
-    ...(schemaCfg?.description?.trim() ? { description: schemaCfg.description.trim() } : {}),
+    description: schemaCfg?.description?.trim(),
     areaServed: schemaCfg?.areaServed?.trim() || 'US',
     ...(logoAbsolute ? { logo: { '@type': 'ImageObject', url: logoAbsolute } } : {}),
-    ...(schemaCfg?.sameAs && schemaCfg.sameAs.length > 0 ? { sameAs: schemaCfg.sameAs } : {}),
+    sameAs: Array.isArray(schemaCfg?.sameAs)
+      ? schemaCfg.sameAs.map((u) => u.trim()).filter(Boolean)
+      : [],
     ...(schemaCfg?.contactEmail?.trim() || siteConfig.contactEmail
       ? {
           contactPoint: {
@@ -766,20 +766,23 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
       : params.robots ||
         'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
-    const jsonLd: Record<string, unknown> = schemaEnabled
-      ? {
-          '@context': 'https://schema.org',
-          '@graph': [
-            baseWebSiteNode,
-            baseOrgNode,
-            ...(params.extraGraph ?? []),
-            ...customJsonLdNodes,
-          ],
-        }
-      : {
-          '@context': 'https://schema.org',
-          '@graph': [...customJsonLdNodes],
-        };
+    const jsonLd: Record<string, unknown> = finalizeJsonLd(
+      schemaEnabled
+        ? {
+            '@context': 'https://schema.org',
+            '@graph': [
+              baseWebSiteNode,
+              baseOrgNode,
+              ...(params.extraGraph ?? []),
+              ...customJsonLdNodes,
+            ],
+          }
+        : {
+            '@context': 'https://schema.org',
+            '@graph': [...customJsonLdNodes],
+          },
+      schemaOrigin,
+    );
 
     const bodyHtml = `<div class="bg-[#F3F4F6] text-slate-900 selection:bg-red-100 overflow-x-hidden pt-0 min-h-screen flex flex-col">
 ${params.headerHtml || buildNavHtml(siteConfig)}

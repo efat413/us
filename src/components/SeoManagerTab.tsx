@@ -29,7 +29,9 @@ import {
   ALLOWED_SCHEMA_ORG_TYPES,
   DEFAULT_SEO_SCHEMA,
   detectWholeSiteRobotsBlock,
+  finalizeJsonLd,
   isValidGaMeasurementId,
+  resolveCanonicalAssetUrl,
   sanitizeGaMeasurementId,
   sanitizeSeoPageSlug,
   validateRedirectNoLoop,
@@ -297,7 +299,8 @@ export function SeoManagerTab({ onNotify }: SeoManagerTabProps) {
   const schemaJsonPreview = useMemo(() => {
     const s = liveSchemaValidation.sanitized;
     if (!s.enabled) return '// Structured data output is currently disabled.';
-    const baseOrigin = s.siteUrl || origin || 'https://example.com';
+    const baseOrigin = (s.siteUrl || origin || 'https://example.com').replace(/\/+$/, '');
+    const logoAbsolute = resolveCanonicalAssetUrl(s.logoUrl, baseOrigin);
     const graph: Array<Record<string, unknown>> = [
       {
         '@type': 'WebSite',
@@ -315,8 +318,8 @@ export function SeoManagerTab({ onNotify }: SeoManagerTabProps) {
         alternateName: s.alternateNames,
         url: `${baseOrigin}/`,
         areaServed: s.areaServed,
-        ...(s.description ? { description: s.description } : {}),
-        ...(s.logoUrl ? { logo: { '@type': 'ImageObject', url: s.logoUrl } } : {}),
+        description: s.description,
+        ...(logoAbsolute ? { logo: { '@type': 'ImageObject', url: logoAbsolute } } : {}),
         ...(s.contactEmail
           ? {
               contactPoint: {
@@ -327,7 +330,7 @@ export function SeoManagerTab({ onNotify }: SeoManagerTabProps) {
               },
             }
           : {}),
-        ...(s.sameAs.length > 0 ? { sameAs: s.sameAs } : {}),
+        sameAs: s.sameAs,
       },
     ];
     if (s.customJsonLd) {
@@ -343,7 +346,11 @@ export function SeoManagerTab({ onNotify }: SeoManagerTabProps) {
         // Invalid preview ignored
       }
     }
-    return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }, null, 2);
+    return JSON.stringify(
+      finalizeJsonLd({ '@context': 'https://schema.org', '@graph': graph }, baseOrigin),
+      null,
+      2,
+    );
   }, [liveSchemaValidation.sanitized, origin]);
 
   const filteredIssues = useMemo(() => {
