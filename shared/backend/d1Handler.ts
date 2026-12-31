@@ -2582,15 +2582,23 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
       // Sync overlapping fields into seo_settings if present so both panels stay consistent
       try {
         const existingSeo = await loadSeoSettingsFromDb(env.DB, sanitized);
+        const nextBrand = sanitized.brandName || existingSeo.siteName;
+        const shouldSyncSchemaOrgName =
+          !existingSeo.schema.orgName ||
+          existingSeo.schema.orgName === existingSeo.siteName ||
+          existingSeo.schema.orgName === 'Reward Radar US';
         await saveSeoSettingsToDb(
           env.DB,
           {
             ...existingSeo,
-            siteName: sanitized.brandName || existingSeo.siteName,
+            siteName: nextBrand,
             faviconUrl: sanitized.faviconUrl,
             googleSiteVerification: sanitizeGoogleVerificationCode(
               sanitized.googleSiteVerification,
             ),
+            schema: shouldSyncSchemaOrgName
+              ? { ...existingSeo.schema, orgName: nextBrand }
+              : existingSeo.schema,
           },
           authUser.id,
         );

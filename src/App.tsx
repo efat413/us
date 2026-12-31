@@ -22,11 +22,11 @@ import {
   ContactPage,
   DisclosuresPage,
   LegalPage,
-  getOfferCategoryPath,
 } from './components/TrustPages';
 import { useCms } from './contexts/CmsContext';
 import {
   RESERVED_ROOT_SEGMENTS,
+  applySiteCopyTemplate,
   buildAutoOfferSlug,
   buildCategoryMetaTitle,
   buildHomeMetaDescription,
@@ -47,8 +47,10 @@ import {
   getCategorySlug,
   parseCustomOfferFaqs,
   resolveLandingCopy,
+  resolveSiteCopy,
   sanitizeGoogleVerificationCode,
   slugifyOfferTitle,
+  type CategoryOverride,
   type OfferCategoryInfo,
 } from './types/cms';
 import {
@@ -75,7 +77,11 @@ type AppRoute =
   | { kind: 'offer'; offerKey: string }
   | { kind: 'not-found' };
 
-function parseAppRoute(rawPathname: string, seoSettings?: SeoSettings | null): AppRoute {
+function parseAppRoute(
+  rawPathname: string,
+  seoSettings?: SeoSettings | null,
+  categoryOverrides?: Record<string, CategoryOverride> | null,
+): AppRoute {
   const pathname = rawPathname.length > 1 ? rawPathname.replace(/\/+$/, '') : rawPathname || '/';
   if (pathname === '/' || pathname === '') return { kind: 'home' };
 
@@ -117,7 +123,7 @@ function parseAppRoute(rawPathname: string, seoSettings?: SeoSettings | null): A
         }
       }
     }
-    const category = getCategoryBySlug(resolvedSlug);
+    const category = getCategoryBySlug(resolvedSlug, categoryOverrides);
     return category ? { kind: 'category', category } : { kind: 'not-found' };
   }
 
@@ -178,7 +184,7 @@ export default function App() {
   } = useCms();
 
   const [route, setRoute] = useState<AppRoute>(() =>
-    parseAppRoute(window.location.pathname, seoSettings),
+    parseAppRoute(window.location.pathname, seoSettings, siteConfig.categoryOverrides),
   );
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [resetTokenFromUrl, setResetTokenFromUrl] = useState<string | null>(null);
@@ -191,6 +197,25 @@ export default function App() {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const landingCopy = useMemo(() => resolveLandingCopy(siteConfig), [siteConfig]);
+  const siteCopy = useMemo(() => resolveSiteCopy(siteConfig), [siteConfig]);
+  const displayBrandName = seoSettings.siteName || siteConfig.brandName || 'Reward Radar US';
+
+  const resolvePagePath = useCallback(
+    (pageKey: string, fallback: string): string => {
+      const customSlug = sanitizeSeoPageSlug(seoSettings.pageOverrides?.[pageKey]?.customSlug);
+      if (!customSlug) return fallback;
+      return pageKey.startsWith('cat:')
+        ? `/category/${encodeURIComponent(customSlug)}`
+        : `/${encodeURIComponent(customSlug)}`;
+    },
+    [seoSettings.pageOverrides],
+  );
+
+  const getCategoryPath = useCallback(
+    (slug: string): string =>
+      resolvePagePath(`cat:${slug}`, `/category/${encodeURIComponent(slug)}`),
+    [resolvePagePath],
+  );
 
   useEffect(() => {
     if (sessionExpiredMessage) {
@@ -201,24 +226,36 @@ export default function App() {
 
   useEffect(() => {
     const handlePopState = () => {
-      setRoute(parseAppRoute(window.location.pathname, seoSettings));
+      setRoute(parseAppRoute(window.location.pathname, seoSettings, siteConfig.categoryOverrides));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [seoSettings]);
+  }, [seoSettings, siteConfig.categoryOverrides]);
 
-  // Re-parse route when seoSettings loads asynchronously so custom static/category slugs resolve
+  // Re-parse route when seoSettings or categoryOverrides loads asynchronously
   useEffect(() => {
     if (!hasLoadedContent) return;
-    const nextRoute = parseAppRoute(window.location.pathname, seoSettings);
+    const nextRoute = parseAppRoute(
+      window.location.pathname,
+      seoSettings,
+      siteConfig.categoryOverrides,
+    );
     setRoute((prev) => {
       if (prev.kind === 'not-found' && nextRoute.kind !== 'not-found') return nextRoute;
       if (prev.kind === 'offer' && nextRoute.kind !== 'offer' && nextRoute.kind !== 'not-found') {
         return nextRoute;
       }
+      if (prev.kind === 'category' && nextRoute.kind === 'category') {
+        if (
+          prev.category.label !== nextRoute.category.label ||
+          prev.category.description !== nextRoute.category.description
+        ) {
+          return nextRoute;
+        }
+      }
       return prev;
     });
-  }, [hasLoadedContent, seoSettings]);
+  }, [hasLoadedContent, seoSettings, siteConfig.categoryOverrides]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -266,7 +303,14 @@ export default function App() {
     () => (isAdmin ? offers : offers.filter((o) => o.active)),
     [isAdmin, offers],
   );
-  const activeCategories = useMemo(() => getActiveCategories(offers), [offers]);
+  const activeCategories = useMemo(
+    () => getActiveCategories(offers, siteConfig.categoryOverrides),
+    [offers, siteConfig.categoryOverrides],
+  );
+  const categoryLabelMap = useMemo(
+    () => new Map(activeCategories.map((c) => [c.slug, c.label])),
+    [activeCategories],
+  );
   const visibleFaqs = useMemo(
     () => (isAdmin ? faqs : faqs.filter((f) => f.active)),
     [isAdmin, faqs],
@@ -350,7 +394,7 @@ export default function App() {
         pageKey = `offer:${selectedOffer.id}`;
         canonicalPath = getOfferPath(selectedOffer.id);
         pageTitle = buildOfferMetaTitle(selectedOffer, brandName);
-        pageDescription = buildOfferMetaDescription(selectedOffer);
+        pageDescription = buildOfferMetaDescription(selectedOffer, brandName);
         pageKeywords = buildOfferKeywordString(selectedOffer, brandName);
         ogType = 'article';
       } else {
@@ -568,10 +612,13 @@ export default function App() {
     const contactEmail = schemaCfg?.contactEmail?.trim() || siteConfig.contactEmail;
     const contactType = schemaCfg?.contactType?.trim() || 'editorial support';
     const areaServed = schemaCfg?.areaServed?.trim() || 'US';
+    const fallbackAltNames = /reward\s*radar/i.test(brandName)
+      ? ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`]
+      : [brandName, `${brandName} Online Offers`];
     const altNames =
       Array.isArray(schemaCfg?.alternateNames) && schemaCfg.alternateNames.length > 0
         ? schemaCfg.alternateNames
-        : ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`];
+        : fallbackAltNames;
     const orgId = `${schemaOrigin}/#organization`;
     const websiteId = `${schemaOrigin}/#website`;
     const orgNode: Record<string, unknown> = {
@@ -922,7 +969,7 @@ export default function App() {
     if (`${window.location.pathname}${window.location.hash}` !== fullTarget) {
       window.history.pushState({}, '', fullTarget);
     }
-    setRoute(parseAppRoute(cleanPath, seoSettings));
+    setRoute(parseAppRoute(cleanPath, seoSettings, siteConfig.categoryOverrides));
 
     if (hashPart) {
       setTimeout(() => {
@@ -934,7 +981,7 @@ export default function App() {
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [seoSettings]);
+  }, [seoSettings, siteConfig.categoryOverrides]);
 
   const navigateToOffer = useCallback(
     (offerId: string) => {
@@ -986,7 +1033,7 @@ export default function App() {
   };
 
   const renderAboutHeading = () => {
-    const text = siteConfig.aboutHeading;
+    const text = siteConfig.aboutHeading || '';
     if (text === 'Why Americans Trust Reward Radar.') {
       return (
         <>
@@ -994,6 +1041,19 @@ export default function App() {
           <span className="text-brand-red">Reward Radar.</span>
         </>
       );
+    }
+    const accent = siteConfig.brandAccent.trim();
+    if (accent) {
+      const idx = text.toLowerCase().indexOf(accent.toLowerCase());
+      if (idx >= 0) {
+        return (
+          <>
+            {text.slice(0, idx)}
+            <span className="text-brand-red">{text.slice(idx, idx + accent.length)}</span>
+            {text.slice(idx + accent.length)}
+          </>
+        );
+      }
     }
     return text;
   };
@@ -1029,7 +1089,7 @@ export default function App() {
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:bg-brand-blue focus:text-white focus:rounded-lg focus:text-xs focus:font-semibold"
       >
-        Skip to main content
+        {siteCopy.skipToContentLabel}
       </a>
       {/* Navigation — Focused standalone landing bar on Single Offer view */}
       {route.kind === 'offer' && selectedOffer ? (
@@ -1153,17 +1213,17 @@ export default function App() {
                 {isAdmin ? (
                   <>
                     <Settings2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    <span>CUSTOMIZE</span>
+                    <span>{siteCopy.headerCustomizeLabel}</span>
                   </>
                 ) : user ? (
                   <>
                     <UserIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    <span>ACCOUNT</span>
+                    <span>{siteCopy.headerAccountLabel}</span>
                   </>
                 ) : (
                   <>
                     <UserIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    <span>SIGN IN</span>
+                    <span>{siteCopy.headerSignInLabel}</span>
                   </>
                 )}
               </button>
@@ -1194,21 +1254,46 @@ export default function App() {
             offers={visibleOffers.filter(
               (o) => getCategorySlug(o.category) === route.category.slug,
             )}
+            siteConfig={siteConfig}
             categories={activeCategories}
             getOfferPath={getOfferPath}
+            getCategoryPath={getCategoryPath}
+            resolvePagePath={resolvePagePath}
             onNavigatePath={navigateToPath}
             onSelectOffer={navigateToOffer}
           />
         ) : route.kind === 'about' ? (
-          <AboutPage siteConfig={siteConfig} onNavigatePath={navigateToPath} />
+          <AboutPage
+            siteConfig={siteConfig}
+            resolvePagePath={resolvePagePath}
+            onNavigatePath={navigateToPath}
+          />
         ) : route.kind === 'contact' ? (
-          <ContactPage siteConfig={siteConfig} onNavigatePath={navigateToPath} />
+          <ContactPage
+            siteConfig={siteConfig}
+            resolvePagePath={resolvePagePath}
+            onNavigatePath={navigateToPath}
+          />
         ) : route.kind === 'privacy' ? (
-          <LegalPage mode="privacy" siteConfig={siteConfig} onNavigatePath={navigateToPath} />
+          <LegalPage
+            mode="privacy"
+            siteConfig={siteConfig}
+            resolvePagePath={resolvePagePath}
+            onNavigatePath={navigateToPath}
+          />
         ) : route.kind === 'terms' ? (
-          <LegalPage mode="terms" siteConfig={siteConfig} onNavigatePath={navigateToPath} />
+          <LegalPage
+            mode="terms"
+            siteConfig={siteConfig}
+            resolvePagePath={resolvePagePath}
+            onNavigatePath={navigateToPath}
+          />
         ) : route.kind === 'disclosures' ? (
-          <DisclosuresPage siteConfig={siteConfig} onNavigatePath={navigateToPath} />
+          <DisclosuresPage
+            siteConfig={siteConfig}
+            resolvePagePath={resolvePagePath}
+            onNavigatePath={navigateToPath}
+          />
         ) : (
           <>
             {/* Hero Section (Strict single H1 for Home) */}
@@ -1274,7 +1359,9 @@ export default function App() {
                   >
                     <img
                       src={siteConfig.heroImageUrl}
-                      alt={`${siteConfig.brandName} verified US rewards showcase`}
+                      alt={applySiteCopyTemplate(siteCopy.heroImageAltTemplate, {
+                        site: displayBrandName,
+                      })}
                       width={1280}
                       height={720}
                       loading="eager"
@@ -1325,10 +1412,10 @@ export default function App() {
               {activeCategories.length > 0 && (
                 <nav aria-label="Offer Categories" className="flex flex-wrap items-center gap-2 mb-10">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1 inline-flex items-center gap-1">
-                    <Tag className="w-3.5 h-3.5" /> Categories:
+                    <Tag className="w-3.5 h-3.5" /> {siteCopy.categoriesLabel}
                   </span>
                   {activeCategories.map((cat) => {
-                    const catPath = `/category/${encodeURIComponent(cat.slug)}`;
+                    const catPath = getCategoryPath(cat.slug);
                     return (
                       <a
                         key={cat.slug}
@@ -1350,7 +1437,9 @@ export default function App() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                   {visibleOffers.map((offer, idx) => {
                     const offerPath = getOfferPath(offer.id);
-                    const categoryPath = getOfferCategoryPath(offer.category);
+                    const offerCatSlug = getCategorySlug(offer.category);
+                    const categoryPath = getCategoryPath(offerCatSlug);
+                    const displayOfferCategory = categoryLabelMap.get(offerCatSlug) || offer.category;
                     const { preview, truncated } = getShortDescription(offer.desc, 14);
                     return (
                       <article
@@ -1373,7 +1462,7 @@ export default function App() {
                             amount={offer.amount}
                             color={offer.color}
                             name={offer.name}
-                            category={offer.category}
+                            category={displayOfferCategory}
                             badgeText={offer.badgeText}
                             priority={idx === 0 && !(siteConfig.heroImageUrl && !heroImgFailed)}
                             aspectRatio={
@@ -1396,7 +1485,7 @@ export default function App() {
                                 }}
                                 className="text-[11px] font-bold uppercase tracking-wider text-brand-blue hover:underline"
                               >
-                                {offer.category}
+                                {displayOfferCategory}
                               </a>
                               <span className="text-xs font-black text-brand-red">{offer.amount}</span>
                             </div>
@@ -1414,7 +1503,7 @@ export default function App() {
                                 </h3>
                                 {!offer.active && (
                                   <span className="text-[10px] font-black uppercase text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
-                                    HIDDEN
+                                    {siteCopy.offerCardHiddenLabel}
                                   </span>
                                 )}
                               </div>
@@ -1435,7 +1524,7 @@ export default function App() {
                                 }}
                                 className="text-brand-blue hover:underline"
                               >
-                                Eligibility &amp; Details →
+                                {siteCopy.offerCardDetailsLabel}
                               </a>
                             </div>
                             <div className="flex items-center gap-2">
@@ -1445,7 +1534,8 @@ export default function App() {
                                 rel="noopener noreferrer sponsored"
                                 className="flex-1 flex items-center justify-center gap-2 py-4 bg-brand-blue text-white rounded-2xl font-black tracking-wide shadow-lg hover:bg-brand-red transition-all"
                               >
-                                {offer.buttonText?.trim() || 'CLAIM REWARD'} <ArrowRight className="w-5 h-5" />
+                                {offer.buttonText?.trim() || siteCopy.offerCardCtaFallback}{' '}
+                                <ArrowRight className="w-5 h-5" />
                               </a>
                               {isAdmin && (
                                 <button
@@ -1466,12 +1556,9 @@ export default function App() {
               ) : (
                 <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center max-w-2xl mx-auto space-y-4">
                   <p className="text-base font-bold text-slate-800">
-                    No active listings published yet.
+                    {siteCopy.emptyOffersHeading}
                   </p>
-                  <p className="text-sm text-slate-500">
-                    All listings are loaded directly from your hosting database. Sign in to the Admin
-                    Panel to publish offers.
-                  </p>
+                  <p className="text-sm text-slate-500">{siteCopy.emptyOffersMessage}</p>
                   {isAdmin && (
                     <button
                       type="button"
@@ -1537,28 +1624,30 @@ export default function App() {
                   </div>
                   <p className="text-white/75 leading-relaxed">{siteConfig.editorialNote}</p>
                   <p className="text-white/70 text-xs leading-relaxed">
-                    {siteConfig.brandName || 'Reward Radar US'} curates verified US online offers, free promotional offers, exclusive online offers, and consumer offers USA — helping US residents compare the latest US promotional deals, special offers online, and online sign up offers in one transparent directory.
+                    {applySiteCopyTemplate(siteCopy.aboutSeoParagraph, {
+                      site: displayBrandName,
+                    })}
                   </p>
                   <div className="flex flex-wrap justify-center gap-4 pt-1 text-xs font-bold">
                     <a
-                      href="/about"
+                      href={resolvePagePath('about', '/about')}
                       onClick={(e) => {
                         e.preventDefault();
-                        navigateToPath('/about');
+                        navigateToPath(resolvePagePath('about', '/about'));
                       }}
                       className="underline text-white hover:text-red-200"
                     >
-                      Read Full Editorial Policy
+                      {siteCopy.aboutPolicyLinkLabel}
                     </a>
                     <a
-                      href="/contact"
+                      href={resolvePagePath('contact', '/contact')}
                       onClick={(e) => {
                         e.preventDefault();
-                        navigateToPath('/contact');
+                        navigateToPath(resolvePagePath('contact', '/contact'));
                       }}
                       className="underline text-white hover:text-red-200"
                     >
-                      Contact Verification Desk
+                      {siteCopy.aboutContactLinkLabel}
                     </a>
                   </div>
                 </div>
@@ -1642,12 +1731,12 @@ export default function App() {
 
             <div className="space-y-4">
               <h3 className="font-bold uppercase tracking-widest text-xs text-slate-400">
-                Categories
+                {siteCopy.footerCategoriesHeading}
               </h3>
               <ul className="space-y-2 text-sm text-slate-300">
                 {activeCategories.length > 0 ? (
                   activeCategories.map((cat) => {
-                    const catPath = `/category/${encodeURIComponent(cat.slug)}`;
+                    const catPath = getCategoryPath(cat.slug);
                     return (
                       <li key={cat.slug}>
                         <a
@@ -1673,7 +1762,7 @@ export default function App() {
                       }}
                       className="hover:text-white underline decoration-slate-700"
                     >
-                      All Verified Offers
+                      {siteCopy.footerEmptyCategoriesLabel}
                     </a>
                   </li>
                 )}
@@ -1687,34 +1776,34 @@ export default function App() {
               <ul className="space-y-2 text-sm text-slate-300">
                 <li>
                   <a
-                    href="/about"
+                    href={resolvePagePath('about', '/about')}
                     onClick={(e) => {
                       e.preventDefault();
-                      navigateToPath('/about');
+                      navigateToPath(resolvePagePath('about', '/about'));
                     }}
                     className="hover:text-white underline decoration-slate-700"
                   >
-                    About &amp; Editorial Policy
+                    {siteCopy.footerAboutLabel}
                   </a>
                 </li>
                 <li>
                   <a
-                    href="/contact"
+                    href={resolvePagePath('contact', '/contact')}
                     onClick={(e) => {
                       e.preventDefault();
-                      navigateToPath('/contact');
+                      navigateToPath(resolvePagePath('contact', '/contact'));
                     }}
                     className="hover:text-white underline decoration-slate-700"
                   >
-                    Contact Us
+                    {siteCopy.footerContactLabel}
                   </a>
                 </li>
                 <li>
                   <a
-                    href="/privacy-policy"
+                    href={resolvePagePath('privacy', '/privacy-policy')}
                     onClick={(e) => {
                       e.preventDefault();
-                      navigateToPath('/privacy-policy');
+                      navigateToPath(resolvePagePath('privacy', '/privacy-policy'));
                     }}
                     className="hover:text-white underline decoration-slate-700"
                   >
@@ -1723,10 +1812,10 @@ export default function App() {
                 </li>
                 <li>
                   <a
-                    href="/terms"
+                    href={resolvePagePath('terms', '/terms')}
                     onClick={(e) => {
                       e.preventDefault();
-                      navigateToPath('/terms');
+                      navigateToPath(resolvePagePath('terms', '/terms'));
                     }}
                     className="hover:text-white underline decoration-slate-700"
                   >
@@ -1735,38 +1824,44 @@ export default function App() {
                 </li>
                 <li>
                   <a
-                    href="/disclosures#offer-disclosure"
+                    href={`${resolvePagePath('disclosures', '/disclosures')}#offer-disclosure`}
                     onClick={(e) => {
                       e.preventDefault();
-                      navigateToPath('/disclosures#offer-disclosure');
+                      navigateToPath(
+                        `${resolvePagePath('disclosures', '/disclosures')}#offer-disclosure`,
+                      );
                     }}
                     className="hover:text-white underline decoration-slate-700"
                   >
-                    Offer Disclosure
+                    {siteCopy.footerOfferDisclosureLabel}
                   </a>
                 </li>
                 <li>
                   <a
-                    href="/disclosures#advertising-disclosure"
+                    href={`${resolvePagePath('disclosures', '/disclosures')}#advertising-disclosure`}
                     onClick={(e) => {
                       e.preventDefault();
-                      navigateToPath('/disclosures#advertising-disclosure');
+                      navigateToPath(
+                        `${resolvePagePath('disclosures', '/disclosures')}#advertising-disclosure`,
+                      );
                     }}
                     className="hover:text-white underline decoration-slate-700"
                   >
-                    Advertising Disclosure
+                    {siteCopy.footerAdvertisingDisclosureLabel}
                   </a>
                 </li>
                 <li>
                   <a
-                    href="/disclosures#brand-disclaimer"
+                    href={`${resolvePagePath('disclosures', '/disclosures')}#brand-disclaimer`}
                     onClick={(e) => {
                       e.preventDefault();
-                      navigateToPath('/disclosures#brand-disclaimer');
+                      navigateToPath(
+                        `${resolvePagePath('disclosures', '/disclosures')}#brand-disclaimer`,
+                      );
                     }}
                     className="hover:text-white underline decoration-slate-700"
                   >
-                    Brand Disclaimer
+                    {siteCopy.footerBrandDisclaimerLabel}
                   </a>
                 </li>
                 <li>
@@ -1775,7 +1870,11 @@ export default function App() {
                     onClick={handleHeaderAction}
                     className="hover:text-white underline decoration-slate-700 text-left"
                   >
-                    {isAdmin ? 'Customize Site' : user ? 'My Account' : 'Sign In / Register'}
+                    {isAdmin
+                      ? siteCopy.footerCustomizeLabel
+                      : user
+                        ? siteCopy.footerAccountLabel
+                        : siteCopy.footerSignInLabel}
                   </button>
                 </li>
               </ul>
@@ -1784,9 +1883,15 @@ export default function App() {
 
           <div className="pt-8 border-t border-slate-800 flex flex-col md:flex-row justify-between items-center gap-6 text-xs text-slate-400 font-medium text-center">
             <p>© {siteConfig.footerCopyright}</p>
-            <div className="flex gap-4">
-              <span>UNITED STATES</span>
-              <span className="w-px h-3 bg-slate-700" />
+            <div className="flex items-center gap-4">
+              {siteCopy.footerRegionPrimary.trim() &&
+                siteCopy.footerRegionPrimary.trim().toLowerCase() !==
+                  (siteConfig.footerRegion || '').trim().toLowerCase() && (
+                  <>
+                    <span>{siteCopy.footerRegionPrimary.trim()}</span>
+                    <span className="w-px h-3 bg-slate-700" />
+                  </>
+                )}
               <span>{siteConfig.footerRegion}</span>
             </div>
           </div>

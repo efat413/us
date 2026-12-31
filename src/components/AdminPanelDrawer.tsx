@@ -27,6 +27,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  Type,
   UserPlus,
   Wand2,
   X,
@@ -45,6 +46,7 @@ import {
 } from './LandingCopyEditorTab';
 import { OfferDetailPage, type LandingCopySectionKey } from './OfferDetailPage';
 import { SeoManagerTab } from './SeoManagerTab';
+import { SiteCopyEditorTab } from './SiteCopyEditorTab';
 import {
   BLUEPRINT_LIMITS,
   DEFAULT_OFFER_CATEGORY,
@@ -71,6 +73,7 @@ import {
 export type AdminTab =
   | 'offers'
   | 'landing'
+  | 'site-copy'
   | 'hero'
   | 'seo'
   | 'sections'
@@ -427,14 +430,17 @@ export function AdminPanelDrawer({
   );
   const liveSeoDesc = useMemo(
     () =>
-      buildOfferMetaDescription({
-        name: offerDraft.name || 'Your Offer Headline',
-        brand: offerDraft.brand || 'Brand',
-        amount: offerDraft.amount || '$100',
-        desc: offerDraft.desc || 'Enter your offer description to see your live Google snippet.',
-        metaDescription: offerDraft.metaDescription || '',
-        eligibility: offerDraft.eligibility || '',
-      }),
+      buildOfferMetaDescription(
+        {
+          name: offerDraft.name || 'Your Offer Headline',
+          brand: offerDraft.brand || 'Brand',
+          amount: offerDraft.amount || '$100',
+          desc: offerDraft.desc || 'Enter your offer description to see your live Google snippet.',
+          metaDescription: offerDraft.metaDescription || '',
+          eligibility: offerDraft.eligibility || '',
+        },
+        brandName,
+      ),
     [
       offerDraft.name,
       offerDraft.brand,
@@ -442,6 +448,7 @@ export function AdminPanelDrawer({
       offerDraft.desc,
       offerDraft.metaDescription,
       offerDraft.eligibility,
+      brandName,
     ],
   );
   const liveKeywords = useMemo(
@@ -526,14 +533,17 @@ export function AdminPanelDrawer({
   };
 
   const handleAutoFillMetaDesc = () => {
-    const generated = buildOfferMetaDescription({
-      name: offerDraft.name,
-      brand: offerDraft.brand,
-      amount: offerDraft.amount,
-      desc: offerDraft.desc,
-      metaDescription: '',
-      eligibility: offerDraft.eligibility,
-    });
+    const generated = buildOfferMetaDescription(
+      {
+        name: offerDraft.name,
+        brand: offerDraft.brand,
+        amount: offerDraft.amount,
+        desc: offerDraft.desc,
+        metaDescription: '',
+        eligibility: offerDraft.eligibility,
+      },
+      brandName,
+    );
     setOfferDraft({ ...offerDraft, metaDescription: generated });
   };
 
@@ -859,6 +869,7 @@ export function AdminPanelDrawer({
     {
       group: 'Site & SEO',
       items: [
+        { id: 'site-copy', label: 'All Site Text', icon: Type },
         { id: 'landing', label: 'Landing Page', icon: SlidersHorizontal },
         { id: 'hero', label: 'Brand & Hero', icon: LayoutTemplate },
         { id: 'seo', label: 'SEO', icon: Globe },
@@ -879,6 +890,7 @@ export function AdminPanelDrawer({
 
   const sectionSubtitle: Record<AdminTab, string> = {
     offers: 'Create and manage offer landing pages, headlines, descriptions, and SEO.',
+    'site-copy': 'Customize every header, homepage, footer, trust page, disclosure, and category label directly in the database.',
     landing: 'Edit every single-offer landing page label, heading, list, and banner crop/ratio.',
     hero: 'Update your brand identity, favicon, homepage headline, and hero visual.',
     seo: 'Manage global SEO, page metadata, robots.txt, sitemap.xml, 301 redirects, tracking, schema, and SEO health.',
@@ -3139,6 +3151,20 @@ export function AdminPanelDrawer({
               )}
 
               {/* ============================================================
+                  ALL SITE TEXT & CATEGORIES EDITOR TAB
+                 ============================================================ */}
+              {activeTab === 'site-copy' && (
+                <div className="max-w-4xl">
+                  <SiteCopyEditorTab
+                    siteConfig={configDraft}
+                    onChange={setConfigDraft}
+                    onSubmit={handleSaveConfig}
+                    saving={saving}
+                  />
+                </div>
+              )}
+
+              {/* ============================================================
                   SEO MANAGER TAB (8 SECTIONS)
                  ============================================================ */}
               {activeTab === 'seo' && <SeoManagerTab onNotify={notify} />}
@@ -3478,7 +3504,7 @@ export function AdminPanelDrawer({
         const previewSlug =
           (isLiveEditingTarget ? liveSlugPreview.finalSlug : offerSlugById.get(previewOfferTarget.id)) ||
           buildAutoOfferSlug(previewOfferTarget);
-        const activeCategories = getActiveCategories(offers);
+        const activeCategories = getActiveCategories(offers, configDraft.categoryOverrides);
         const sameCategory = offers.filter(
           (o) =>
             o.active &&

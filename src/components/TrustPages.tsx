@@ -1,7 +1,9 @@
 import { ArrowLeft, ArrowRight, ChevronRight, Mail, MapPin, ShieldCheck, Tag } from 'lucide-react';
 import {
+  applySiteCopyTemplate,
   getActiveCategories,
   getCategorySlug,
+  resolveSiteCopy,
   type OfferCategoryInfo,
   type OfferItem,
   type SiteConfig,
@@ -11,8 +13,11 @@ import { OfferVisual } from './OfferVisual';
 interface CategoryPageProps {
   category: OfferCategoryInfo;
   offers: OfferItem[];
+  siteConfig?: SiteConfig;
   categories?: OfferCategoryInfo[];
   getOfferPath: (offerId: string) => string;
+  getCategoryPath?: (slug: string) => string;
+  resolvePagePath?: (pageKey: string, fallback: string) => string;
   onNavigatePath: (path: string) => void;
   onSelectOffer: (offerId: string) => void;
 }
@@ -20,12 +25,25 @@ interface CategoryPageProps {
 export function CategoryPage({
   category,
   offers,
+  siteConfig,
   categories,
   getOfferPath,
+  getCategoryPath,
+  resolvePagePath,
   onNavigatePath,
   onSelectOffer,
 }: CategoryPageProps) {
-  const visibleCategories = categories ?? getActiveCategories(offers);
+  const siteCopy = resolveSiteCopy(siteConfig);
+  const visibleCategories =
+    categories ?? getActiveCategories(offers, siteConfig?.categoryOverrides);
+  const catPathFor = (slug: string) =>
+    getCategoryPath ? getCategoryPath(slug) : `/category/${encodeURIComponent(slug)}`;
+  const pagePathFor = (key: string, fallback: string) =>
+    resolvePagePath ? resolvePagePath(key, fallback) : fallback;
+  const aboutPath = pagePathFor('about', '/about');
+  const disclosuresPath = pagePathFor('disclosures', '/disclosures');
+  const contactPath = pagePathFor('contact', '/contact');
+
   return (
     <section className="max-w-7xl mx-auto px-4 py-12 space-y-10">
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
@@ -45,9 +63,11 @@ export function CategoryPage({
 
       <div className="bg-white rounded-[2rem] p-8 md:p-10 border border-slate-200/80 shadow-sm space-y-5">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-blue/10 text-brand-blue text-xs font-bold uppercase tracking-wider">
-          <Tag className="w-3.5 h-3.5" /> US Offer Category
+          <Tag className="w-3.5 h-3.5" /> {siteCopy.categoryBadgeLabel}
         </div>
-        <h1 className="font-display text-3xl md:text-5xl font-black text-brand-blue tracking-tight">{category.label}</h1>
+        <h1 className="font-display text-3xl md:text-5xl font-black text-brand-blue tracking-tight">
+          {category.label}
+        </h1>
         <p className="text-slate-600 text-base md:text-lg max-w-3xl leading-relaxed">
           {category.description}
         </p>
@@ -61,11 +81,11 @@ export function CategoryPage({
             }}
             className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:border-brand-blue hover:text-brand-blue transition-colors"
           >
-            All Categories
+            {siteCopy.categoryAllLabel}
           </a>
           {visibleCategories.map((cat) => {
             const active = cat.slug === category.slug;
-            const path = `/category/${encodeURIComponent(cat.slug)}`;
+            const path = catPathFor(cat.slug);
             return (
               <a
                 key={cat.slug}
@@ -89,8 +109,8 @@ export function CategoryPage({
 
       {offers.length === 0 ? (
         <div className="bg-white rounded-3xl p-10 border border-slate-200 text-center space-y-4">
-          <h2 className="text-xl font-bold text-slate-800">No active listings in this category right now</h2>
-          <p className="text-sm text-slate-500">Explore all verified US rewards on our main directory.</p>
+          <h2 className="text-xl font-bold text-slate-800">{siteCopy.categoryEmptyHeading}</h2>
+          <p className="text-sm text-slate-500">{siteCopy.categoryEmptyMessage}</p>
           <a
             href="/#offers"
             onClick={(e) => {
@@ -99,7 +119,7 @@ export function CategoryPage({
             }}
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-blue text-white rounded-xl text-xs font-bold"
           >
-            <ArrowLeft className="w-4 h-4" /> Browse All Offers
+            <ArrowLeft className="w-4 h-4" /> {siteCopy.categoryBrowseAllLabel}
           </a>
         </div>
       ) : (
@@ -158,7 +178,7 @@ export function CategoryPage({
                       }}
                       className="text-xs font-bold text-brand-blue hover:underline"
                     >
-                      Details &amp; Steps
+                      {siteCopy.categoryDetailsLabel}
                     </a>
                     <a
                       href={offer.url}
@@ -166,7 +186,8 @@ export function CategoryPage({
                       rel="noopener noreferrer sponsored"
                       className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-brand-blue text-white rounded-xl text-xs font-black hover:bg-brand-red transition-colors"
                     >
-                      {offer.buttonText?.trim() || 'CLAIM REWARD'} <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      {offer.buttonText?.trim() || siteCopy.offerCardCtaFallback}{' '}
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </a>
                   </div>
                 </div>
@@ -178,51 +199,54 @@ export function CategoryPage({
 
       <aside className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 space-y-4">
         <h2 className="text-xl font-bold text-slate-900">
-          How We Review {category.label} Listings
+          {applySiteCopyTemplate(siteCopy.categoryReviewHeadingTemplate, {
+            category: category.label,
+          })}
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm text-slate-600 leading-relaxed">
           <div className="space-y-1">
-            <h3 className="text-sm font-bold text-slate-900">Manual Link &amp; HTTPS Verification</h3>
+            <h3 className="text-sm font-bold text-slate-900">{siteCopy.categoryReview1Title}</h3>
             <p>
-              Every listing in {category.label} is checked for active destination availability, HTTPS
-              encryption, and clear US 18+ eligibility requirements before appearing in this directory.
+              {applySiteCopyTemplate(siteCopy.categoryReview1DescTemplate, {
+                category: category.label,
+              })}
             </p>
           </div>
           <div className="space-y-1">
-            <h3 className="text-sm font-bold text-slate-900">Transparent Sponsor Disclosures</h3>
+            <h3 className="text-sm font-bold text-slate-900">{siteCopy.categoryReview2Title}</h3>
             <p>
-              Read our{' '}
+              {siteCopy.categoryReview2Prefix}{' '}
               <a
-                href="/about"
+                href={aboutPath}
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigatePath('/about');
+                  onNavigatePath(aboutPath);
                 }}
                 className="text-brand-blue font-semibold hover:underline"
               >
-                Editorial Policy
+                {siteCopy.categoryReviewPolicyLink}
               </a>{' '}
               and{' '}
               <a
-                href="/disclosures"
+                href={disclosuresPath}
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigatePath('/disclosures');
+                  onNavigatePath(disclosuresPath);
                 }}
                 className="text-brand-blue font-semibold hover:underline"
               >
-                Offer &amp; Advertising Disclosures
+                {siteCopy.categoryReviewDisclosuresLink}
               </a>
               , or{' '}
               <a
-                href="/contact"
+                href={contactPath}
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigatePath('/contact');
+                  onNavigatePath(contactPath);
                 }}
                 className="text-brand-blue font-semibold hover:underline"
               >
-                report an expired link
+                {siteCopy.categoryReviewReportLink}
               </a>
               .
             </p>
@@ -235,10 +259,14 @@ export function CategoryPage({
 
 interface TrustPageProps {
   siteConfig: SiteConfig;
+  resolvePagePath?: (pageKey: string, fallback: string) => string;
   onNavigatePath: (path: string) => void;
 }
 
-export function AboutPage({ siteConfig, onNavigatePath }: TrustPageProps) {
+export function AboutPage({ siteConfig, resolvePagePath, onNavigatePath }: TrustPageProps) {
+  const siteCopy = resolveSiteCopy(siteConfig);
+  const brandName = siteConfig.brandName || 'Reward Radar US';
+  const contactPath = resolvePagePath ? resolvePagePath('contact', '/contact') : '/contact';
   return (
     <article className="max-w-4xl mx-auto px-4 py-12 space-y-8">
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
@@ -253,12 +281,12 @@ export function AboutPage({ siteConfig, onNavigatePath }: TrustPageProps) {
           Home
         </a>
         <ChevronRight className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-        <span className="text-slate-800 font-bold">About &amp; Editorial Policy</span>
+        <span className="text-slate-800 font-bold">{siteCopy.aboutBreadcrumbLabel}</span>
       </nav>
 
       <div className="bg-white rounded-[2rem] p-8 md:p-10 border border-slate-200/80 shadow-sm space-y-6">
         <h1 className="text-3xl md:text-5xl font-black text-brand-blue">
-          About {siteConfig.brandName || 'Reward Radar US'}
+          {applySiteCopyTemplate(siteCopy.aboutPageHeadingTemplate, { site: brandName })}
         </h1>
         <div className="text-slate-700 text-base leading-relaxed whitespace-pre-line">
           {siteConfig.aboutFullContent}
@@ -268,7 +296,7 @@ export function AboutPage({ siteConfig, onNavigatePath }: TrustPageProps) {
       <section className="bg-white rounded-[2rem] p-8 border border-slate-200/80 shadow-sm space-y-4">
         <h2 className="text-2xl font-black text-slate-900 flex items-center gap-2.5">
           <ShieldCheck className="w-6 h-6 text-green-600" />
-          Editorial Verification Desk
+          {siteCopy.aboutDeskHeading}
         </h2>
         <p className="text-sm font-bold text-brand-blue">
           {siteConfig.editorialName} — {siteConfig.editorialRole}
@@ -276,28 +304,24 @@ export function AboutPage({ siteConfig, onNavigatePath }: TrustPageProps) {
         <p className="text-sm text-slate-600 leading-relaxed">{siteConfig.editorialNote}</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900 mb-1">1. Destination &amp; HTTPS Check</h3>
-            <p className="text-xs text-slate-600">
-              Every partner portal or official registry URL is manually checked for active status and HTTPS security.
-            </p>
+            <h3 className="text-sm font-bold text-slate-900 mb-1">{siteCopy.aboutStep1Title}</h3>
+            <p className="text-xs text-slate-600">{siteCopy.aboutStep1Desc}</p>
           </div>
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900 mb-1">2. Clear US 18+ Terms</h3>
-            <p className="text-xs text-slate-600">
-              Each offer page summarizes eligibility rules, required verification steps, and independent source attribution.
-            </p>
+            <h3 className="text-sm font-bold text-slate-900 mb-1">{siteCopy.aboutStep2Title}</h3>
+            <p className="text-xs text-slate-600">{siteCopy.aboutStep2Desc}</p>
           </div>
         </div>
         <div className="pt-2 flex flex-wrap gap-3">
           <a
-            href="/contact"
+            href={contactPath}
             onClick={(e) => {
               e.preventDefault();
-              onNavigatePath('/contact');
+              onNavigatePath(contactPath);
             }}
             className="px-5 py-2.5 bg-brand-blue text-white rounded-xl text-xs font-bold hover:bg-brand-red transition-colors"
           >
-            Contact Editorial Team
+            {siteCopy.aboutContactButtonLabel}
           </a>
           <a
             href="/#offers"
@@ -307,7 +331,7 @@ export function AboutPage({ siteConfig, onNavigatePath }: TrustPageProps) {
             }}
             className="px-5 py-2.5 bg-slate-100 text-slate-800 rounded-xl text-xs font-bold hover:bg-slate-200 transition-colors"
           >
-            Browse Active Offers
+            {siteCopy.aboutBrowseButtonLabel}
           </a>
         </div>
       </section>
@@ -315,7 +339,12 @@ export function AboutPage({ siteConfig, onNavigatePath }: TrustPageProps) {
   );
 }
 
-export function ContactPage({ siteConfig, onNavigatePath }: TrustPageProps) {
+export function ContactPage({ siteConfig, resolvePagePath, onNavigatePath }: TrustPageProps) {
+  const siteCopy = resolveSiteCopy(siteConfig);
+  const aboutPath = resolvePagePath ? resolvePagePath('about', '/about') : '/about';
+  const disclosuresPath = resolvePagePath
+    ? resolvePagePath('disclosures', '/disclosures')
+    : '/disclosures';
   return (
     <section className="max-w-4xl mx-auto px-4 py-12 space-y-8">
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
@@ -330,19 +359,19 @@ export function ContactPage({ siteConfig, onNavigatePath }: TrustPageProps) {
           Home
         </a>
         <ChevronRight className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-        <span className="text-slate-800 font-bold">Contact Us</span>
+        <span className="text-slate-800 font-bold">{siteCopy.contactBreadcrumbLabel}</span>
       </nav>
 
       <div className="bg-white rounded-[2rem] p-8 md:p-10 border border-slate-200/80 shadow-sm space-y-6">
-        <h1 className="text-3xl md:text-5xl font-black text-brand-blue">Contact Us</h1>
-        <p className="text-slate-600 text-base leading-relaxed">
-          Have a question about an offer listing, want to report an expired link, or need clarification on our editorial review standards? Reach our US editorial desk directly.
-        </p>
+        <h1 className="text-3xl md:text-5xl font-black text-brand-blue">
+          {siteCopy.contactPageHeading}
+        </h1>
+        <p className="text-slate-600 text-base leading-relaxed">{siteCopy.contactIntroText}</p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
             <h2 className="text-xs font-black uppercase tracking-wider text-brand-blue flex items-center gap-1.5">
-              <Mail className="w-4 h-4" aria-hidden="true" /> Editorial Email
+              <Mail className="w-4 h-4" aria-hidden="true" /> {siteCopy.contactEmailLabel}
             </h2>
             <a
               href={`mailto:${siteConfig.contactEmail}`}
@@ -353,7 +382,7 @@ export function ContactPage({ siteConfig, onNavigatePath }: TrustPageProps) {
           </div>
           <div className="p-5 rounded-2xl bg-slate-50 border border-slate-100 space-y-2">
             <h2 className="text-xs font-black uppercase tracking-wider text-brand-blue flex items-center gap-1.5">
-              <MapPin className="w-4 h-4" aria-hidden="true" /> Desk Coverage
+              <MapPin className="w-4 h-4" aria-hidden="true" /> {siteCopy.contactLocationLabel}
             </h2>
             <p className="text-sm font-semibold text-slate-800">{siteConfig.contactLocation}</p>
           </div>
@@ -361,22 +390,22 @@ export function ContactPage({ siteConfig, onNavigatePath }: TrustPageProps) {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 text-xs text-slate-600 leading-relaxed">
           <div className="space-y-1">
-            <h3 className="text-sm font-bold text-slate-900">Report an Expired Offer</h3>
-            <p>Include the offer URL and what you observed so our desk can review or archive the listing promptly.</p>
+            <h3 className="text-sm font-bold text-slate-900">{siteCopy.contactExpiredTitle}</h3>
+            <p>{siteCopy.contactExpiredDesc}</p>
           </div>
           <div className="space-y-1">
-            <h3 className="text-sm font-bold text-slate-900">Editorial &amp; Trademark Inquiries</h3>
+            <h3 className="text-sm font-bold text-slate-900">{siteCopy.contactComplianceTitle}</h3>
             <p>
-              For listing corrections or compliance questions, also see our{' '}
+              {siteCopy.contactCompliancePrefix}{' '}
               <a
-                href="/disclosures"
+                href={disclosuresPath}
                 onClick={(e) => {
                   e.preventDefault();
-                  onNavigatePath('/disclosures');
+                  onNavigatePath(disclosuresPath);
                 }}
                 className="text-brand-blue font-semibold hover:underline"
               >
-                Disclosures &amp; Brand Disclaimers
+                {siteCopy.contactComplianceLinkLabel}
               </a>
               .
             </p>
@@ -385,14 +414,14 @@ export function ContactPage({ siteConfig, onNavigatePath }: TrustPageProps) {
 
         <div className="pt-2 flex flex-wrap gap-3">
           <a
-            href="/about"
+            href={aboutPath}
             onClick={(e) => {
               e.preventDefault();
-              onNavigatePath('/about');
+              onNavigatePath(aboutPath);
             }}
             className="px-5 py-2.5 bg-slate-100 text-slate-800 rounded-xl text-xs font-bold hover:bg-slate-200 transition-colors"
           >
-            Editorial Policy
+            {siteCopy.contactPolicyButtonLabel}
           </a>
           <a
             href="/#offers"
@@ -402,7 +431,7 @@ export function ContactPage({ siteConfig, onNavigatePath }: TrustPageProps) {
             }}
             className="px-5 py-2.5 bg-brand-blue text-white rounded-xl text-xs font-bold hover:bg-brand-red transition-colors"
           >
-            Browse Active Offers
+            {siteCopy.contactBrowseButtonLabel}
           </a>
         </div>
       </div>
@@ -413,16 +442,26 @@ export function ContactPage({ siteConfig, onNavigatePath }: TrustPageProps) {
 interface LegalPageProps {
   mode: 'privacy' | 'terms';
   siteConfig: SiteConfig;
+  resolvePagePath?: (pageKey: string, fallback: string) => string;
   onNavigatePath: (path: string) => void;
 }
 
-export function LegalPage({ mode, siteConfig, onNavigatePath }: LegalPageProps) {
+export function LegalPage({ mode, siteConfig, resolvePagePath, onNavigatePath }: LegalPageProps) {
+  const siteCopy = resolveSiteCopy(siteConfig);
   const title =
     mode === 'privacy'
       ? siteConfig.privacyPolicyLabel || 'Privacy Policy'
       : siteConfig.termsOfServiceLabel || 'Terms of Service';
   const content =
     mode === 'privacy' ? siteConfig.privacyPolicyContent : siteConfig.termsOfServiceContent;
+  const pagePathFor = (key: string, fallback: string) =>
+    resolvePagePath ? resolvePagePath(key, fallback) : fallback;
+  const aboutPath = pagePathFor('about', '/about');
+  const contactPath = pagePathFor('contact', '/contact');
+  const otherLegalPath =
+    mode === 'privacy'
+      ? pagePathFor('terms', '/terms')
+      : pagePathFor('privacy', '/privacy-policy');
 
   return (
     <article className="max-w-4xl mx-auto px-4 py-12 space-y-8">
@@ -444,35 +483,35 @@ export function LegalPage({ mode, siteConfig, onNavigatePath }: LegalPageProps) 
       <div className="bg-white rounded-[2rem] p-8 md:p-10 border border-slate-200/80 shadow-sm space-y-6">
         <h1 className="text-3xl md:text-5xl font-black text-brand-blue">{title}</h1>
         <h2 className="text-lg font-bold text-slate-900">
-          {mode === 'privacy' ? 'Overview & Data Protection' : 'Directory Usage & US Eligibility'}
+          {mode === 'privacy' ? siteCopy.privacySubheading : siteCopy.termsSubheading}
         </h2>
         <div className="text-slate-700 text-base leading-relaxed whitespace-pre-line">{content}</div>
         <div className="pt-4 border-t border-slate-100 flex flex-wrap gap-4 text-xs font-bold">
           <a
-            href="/about"
+            href={aboutPath}
             onClick={(e) => {
               e.preventDefault();
-              onNavigatePath('/about');
+              onNavigatePath(aboutPath);
             }}
             className="text-brand-blue hover:underline"
           >
-            About &amp; Editorial Policy
+            {siteCopy.footerAboutLabel}
           </a>
           <a
-            href="/contact"
+            href={contactPath}
             onClick={(e) => {
               e.preventDefault();
-              onNavigatePath('/contact');
+              onNavigatePath(contactPath);
             }}
             className="text-brand-blue hover:underline"
           >
-            Contact Us
+            {siteCopy.footerContactLabel}
           </a>
           <a
-            href={mode === 'privacy' ? '/terms' : '/privacy-policy'}
+            href={otherLegalPath}
             onClick={(e) => {
               e.preventDefault();
-              onNavigatePath(mode === 'privacy' ? '/terms' : '/privacy-policy');
+              onNavigatePath(otherLegalPath);
             }}
             className="text-brand-blue hover:underline"
           >
@@ -486,7 +525,15 @@ export function LegalPage({ mode, siteConfig, onNavigatePath }: LegalPageProps) 
   );
 }
 
-export function DisclosuresPage({ onNavigatePath }: TrustPageProps) {
+export function DisclosuresPage({ siteConfig, resolvePagePath, onNavigatePath }: TrustPageProps) {
+  const siteCopy = resolveSiteCopy(siteConfig);
+  const brandName = siteConfig.brandName || 'Reward Radar US';
+  const pagePathFor = (key: string, fallback: string) =>
+    resolvePagePath ? resolvePagePath(key, fallback) : fallback;
+  const aboutPath = pagePathFor('about', '/about');
+  const contactPath = pagePathFor('contact', '/contact');
+  const termsPath = pagePathFor('terms', '/terms');
+
   return (
     <article className="max-w-4xl mx-auto px-4 py-12 space-y-8">
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
@@ -501,76 +548,79 @@ export function DisclosuresPage({ onNavigatePath }: TrustPageProps) {
           Home
         </a>
         <ChevronRight className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-        <span className="text-slate-800 font-bold">Disclosures &amp; Disclaimers</span>
+        <span className="text-slate-800 font-bold">{siteCopy.disclosuresBreadcrumbLabel}</span>
       </nav>
 
       <div className="bg-white rounded-[2rem] p-8 md:p-10 border border-slate-200/80 shadow-sm space-y-8">
         <div className="space-y-2">
           <h1 className="text-3xl md:text-5xl font-black text-brand-blue">
-            Disclosures &amp; Brand Disclaimers
+            {siteCopy.disclosuresPageHeading}
           </h1>
-          <p className="text-sm text-slate-500">
-            Program sponsorship, advertising compensation, and independent trademark notices.
-          </p>
+          <p className="text-sm text-slate-500">{siteCopy.disclosuresPageSubtitle}</p>
         </div>
 
-        <section id="offer-disclosure" className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2 scroll-mt-24">
-          <h2 className="text-lg font-black text-slate-900">Offer Disclosure</h2>
-          <p className="text-sm text-slate-700 leading-relaxed">
-            This offer is sponsored by a third-party partner. Participation may require completing
-            additional steps and meeting the offer&apos;s eligibility requirements. Rewards are
-            subject to the partner&apos;s terms, verification, and approval.
+        <section
+          id="offer-disclosure"
+          className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2 scroll-mt-24"
+        >
+          <h2 className="text-lg font-black text-slate-900">{siteCopy.offerDisclosureTitle}</h2>
+          <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+            {applySiteCopyTemplate(siteCopy.offerDisclosureBody, { site: brandName })}
           </p>
         </section>
 
-        <section id="advertising-disclosure" className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2 scroll-mt-24">
-          <h2 className="text-lg font-black text-slate-900">Advertising Disclosure</h2>
-          <p className="text-sm text-slate-700 leading-relaxed">
-            Reward Radar may receive compensation when visitors participate in offers through links
-            on this website. This does not affect the terms or eligibility requirements of
-            individual offers.
+        <section
+          id="advertising-disclosure"
+          className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2 scroll-mt-24"
+        >
+          <h2 className="text-lg font-black text-slate-900">
+            {siteCopy.advertisingDisclosureTitle}
+          </h2>
+          <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+            {applySiteCopyTemplate(siteCopy.advertisingDisclosureBody, { site: brandName })}
           </p>
         </section>
 
-        <section id="brand-disclaimer" className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2 scroll-mt-24">
-          <h2 className="text-lg font-black text-slate-900">Brand Disclaimer</h2>
-          <p className="text-sm text-slate-700 leading-relaxed">
-            All trademarks and brand names belong to their respective owners. Reward Radar is an
-            independent promotional website and is not affiliated with or endorsed by the brands
-            featured unless expressly stated.
+        <section
+          id="brand-disclaimer"
+          className="p-6 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2 scroll-mt-24"
+        >
+          <h2 className="text-lg font-black text-slate-900">{siteCopy.brandDisclaimerTitle}</h2>
+          <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+            {applySiteCopyTemplate(siteCopy.brandDisclaimerBody, { site: brandName })}
           </p>
         </section>
 
         <div className="pt-4 border-t border-slate-100 flex flex-wrap gap-4 text-xs font-bold">
           <a
-            href="/about"
+            href={aboutPath}
             onClick={(e) => {
               e.preventDefault();
-              onNavigatePath('/about');
+              onNavigatePath(aboutPath);
             }}
             className="text-brand-blue hover:underline"
           >
-            About &amp; Editorial Policy
+            {siteCopy.footerAboutLabel}
           </a>
           <a
-            href="/contact"
+            href={contactPath}
             onClick={(e) => {
               e.preventDefault();
-              onNavigatePath('/contact');
+              onNavigatePath(contactPath);
             }}
             className="text-brand-blue hover:underline"
           >
-            Report an Issue / Contact Us
+            {siteCopy.disclosuresReportLinkLabel}
           </a>
           <a
-            href="/terms"
+            href={termsPath}
             onClick={(e) => {
               e.preventDefault();
-              onNavigatePath('/terms');
+              onNavigatePath(termsPath);
             }}
             className="text-brand-blue hover:underline"
           >
-            Terms of Service
+            {siteConfig.termsOfServiceLabel || 'Terms of Service'}
           </a>
         </div>
       </div>

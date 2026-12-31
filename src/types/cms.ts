@@ -99,6 +99,45 @@ export const OFFER_CATEGORIES: OfferCategoryInfo[] = [
 
 export const DEFAULT_OFFER_CATEGORY = 'Gift Cards';
 
+export interface CategoryOverride {
+  label?: string;
+  description?: string;
+}
+
+export function sanitizeCategoryOverrides(
+  input?: Record<string, CategoryOverride> | null,
+): Record<string, CategoryOverride> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const allowedSlugs = new Set(OFFER_CATEGORIES.map((c) => c.slug));
+  const out: Record<string, CategoryOverride> = {};
+  for (const [slug, val] of Object.entries(input)) {
+    if (!allowedSlugs.has(slug) || !val || typeof val !== 'object') continue;
+    const label = typeof val.label === 'string' ? val.label.trim().slice(0, 60) : '';
+    const description =
+      typeof val.description === 'string' ? val.description.trim().slice(0, 320) : '';
+    if (label || description) {
+      out[slug] = {
+        ...(label ? { label } : {}),
+        ...(description ? { description } : {}),
+      };
+    }
+  }
+  return out;
+}
+
+export function getResolvedCategories(
+  categoryOverrides?: Record<string, CategoryOverride> | null,
+): OfferCategoryInfo[] {
+  return OFFER_CATEGORIES.map((cat) => {
+    const ov = categoryOverrides?.[cat.slug];
+    return {
+      slug: cat.slug,
+      label: ov?.label?.trim() || cat.label,
+      description: ov?.description?.trim() || cat.description,
+    };
+  });
+}
+
 export function getCategorySlug(categoryLabel: string): string {
   const normalized = categoryLabel.trim().toLowerCase();
   const matched = OFFER_CATEGORIES.find(
@@ -108,20 +147,28 @@ export function getCategorySlug(categoryLabel: string): string {
   return slugifyOfferTitle(categoryLabel) || 'gift-cards';
 }
 
-export function getCategoryBySlug(slug: string): OfferCategoryInfo | null {
+export function getCategoryBySlug(
+  slug: string,
+  categoryOverrides?: Record<string, CategoryOverride> | null,
+): OfferCategoryInfo | null {
   const normalized = slug.trim().toLowerCase();
-  return OFFER_CATEGORIES.find((c) => c.slug === normalized) ?? null;
+  const resolved = getResolvedCategories(categoryOverrides);
+  const exact = resolved.find((c) => c.slug === normalized);
+  if (exact) return exact;
+  // Also allow matching by customized label slug fallback
+  return resolved.find((c) => slugifyOfferTitle(c.label) === normalized) ?? null;
 }
 
 export function getActiveCategories(
   offers: ReadonlyArray<{ category?: string; active?: boolean }>,
+  categoryOverrides?: Record<string, CategoryOverride> | null,
 ): OfferCategoryInfo[] {
   const activeSlugs = new Set<string>();
   for (const offer of offers) {
     if (offer.active === false) continue;
     activeSlugs.add(getCategorySlug(offer.category || DEFAULT_OFFER_CATEGORY));
   }
-  return OFFER_CATEGORIES.filter((cat) => activeSlugs.has(cat.slug));
+  return getResolvedCategories(categoryOverrides).filter((cat) => activeSlugs.has(cat.slug));
 }
 
 export interface SiteConfig {
@@ -175,6 +222,282 @@ export interface SiteConfig {
   googleSiteVerification?: string;
   landingCopy?: LandingPageCopy;
   offerLandingOverrides?: Record<string, OfferLandingOverride>;
+  siteCopy?: SiteCopyConfig;
+  categoryOverrides?: Record<string, CategoryOverride>;
+}
+
+export interface SiteCopyConfig {
+  // Header & buttons
+  skipToContentLabel: string;
+  headerSignInLabel: string;
+  headerAccountLabel: string;
+  headerCustomizeLabel: string;
+  footerSignInLabel: string;
+  footerAccountLabel: string;
+  footerCustomizeLabel: string;
+  // Homepage copy
+  heroImageAltTemplate: string;
+  categoriesLabel: string;
+  offerCardCtaFallback: string;
+  offerCardDetailsLabel: string;
+  offerCardHiddenLabel: string;
+  emptyOffersHeading: string;
+  emptyOffersMessage: string;
+  aboutSeoParagraph: string;
+  aboutPolicyLinkLabel: string;
+  aboutContactLinkLabel: string;
+  // Footer copy
+  footerCategoriesHeading: string;
+  footerEmptyCategoriesLabel: string;
+  footerAboutLabel: string;
+  footerContactLabel: string;
+  footerOfferDisclosureLabel: string;
+  footerAdvertisingDisclosureLabel: string;
+  footerBrandDisclaimerLabel: string;
+  footerRegionPrimary: string;
+  // About page
+  aboutBreadcrumbLabel: string;
+  aboutPageHeadingTemplate: string;
+  aboutDeskHeading: string;
+  aboutStep1Title: string;
+  aboutStep1Desc: string;
+  aboutStep2Title: string;
+  aboutStep2Desc: string;
+  aboutContactButtonLabel: string;
+  aboutBrowseButtonLabel: string;
+  // Contact page
+  contactBreadcrumbLabel: string;
+  contactPageHeading: string;
+  contactIntroText: string;
+  contactEmailLabel: string;
+  contactLocationLabel: string;
+  contactExpiredTitle: string;
+  contactExpiredDesc: string;
+  contactComplianceTitle: string;
+  contactCompliancePrefix: string;
+  contactComplianceLinkLabel: string;
+  contactPolicyButtonLabel: string;
+  contactBrowseButtonLabel: string;
+  // Legal pages
+  privacySubheading: string;
+  termsSubheading: string;
+  // Disclosures page
+  disclosuresBreadcrumbLabel: string;
+  disclosuresPageHeading: string;
+  disclosuresPageSubtitle: string;
+  offerDisclosureTitle: string;
+  offerDisclosureBody: string;
+  advertisingDisclosureTitle: string;
+  advertisingDisclosureBody: string;
+  brandDisclaimerTitle: string;
+  brandDisclaimerBody: string;
+  disclosuresReportLinkLabel: string;
+  // Category page
+  categoryBadgeLabel: string;
+  categoryAllLabel: string;
+  categoryEmptyHeading: string;
+  categoryEmptyMessage: string;
+  categoryBrowseAllLabel: string;
+  categoryDetailsLabel: string;
+  categoryReviewHeadingTemplate: string;
+  categoryReview1Title: string;
+  categoryReview1DescTemplate: string;
+  categoryReview2Title: string;
+  categoryReview2Prefix: string;
+  categoryReviewPolicyLink: string;
+  categoryReviewDisclosuresLink: string;
+  categoryReviewReportLink: string;
+}
+
+export const DEFAULT_SITE_COPY: SiteCopyConfig = {
+  skipToContentLabel: 'Skip to main content',
+  headerSignInLabel: 'SIGN IN',
+  headerAccountLabel: 'ACCOUNT',
+  headerCustomizeLabel: 'CUSTOMIZE',
+  footerSignInLabel: 'Sign In / Register',
+  footerAccountLabel: 'My Account',
+  footerCustomizeLabel: 'Customize Site',
+  heroImageAltTemplate: '{site} verified US rewards showcase',
+  categoriesLabel: 'Categories:',
+  offerCardCtaFallback: 'CLAIM REWARD',
+  offerCardDetailsLabel: 'Eligibility & Details →',
+  offerCardHiddenLabel: 'HIDDEN',
+  emptyOffersHeading: 'No active listings published yet.',
+  emptyOffersMessage:
+    'All listings are loaded directly from your hosting database. Sign in to the Admin Panel to publish offers.',
+  aboutSeoParagraph:
+    '{site} curates verified US online offers, free promotional offers, exclusive online offers, and consumer offers USA — helping US residents compare the latest US promotional deals, special offers online, and online sign up offers in one transparent directory.',
+  aboutPolicyLinkLabel: 'Read Full Editorial Policy',
+  aboutContactLinkLabel: 'Contact Verification Desk',
+  footerCategoriesHeading: 'Categories',
+  footerEmptyCategoriesLabel: 'All Verified Offers',
+  footerAboutLabel: 'About & Editorial Policy',
+  footerContactLabel: 'Contact Us',
+  footerOfferDisclosureLabel: 'Offer Disclosure',
+  footerAdvertisingDisclosureLabel: 'Advertising Disclosure',
+  footerBrandDisclaimerLabel: 'Brand Disclaimer',
+  footerRegionPrimary: '',
+  aboutBreadcrumbLabel: 'About & Editorial Policy',
+  aboutPageHeadingTemplate: 'About {site}',
+  aboutDeskHeading: 'Editorial Verification Desk',
+  aboutStep1Title: '1. Destination & HTTPS Check',
+  aboutStep1Desc:
+    'Every partner portal or official registry URL is manually checked for active status and HTTPS security.',
+  aboutStep2Title: '2. Clear US 18+ Terms',
+  aboutStep2Desc:
+    'Each offer page summarizes eligibility rules, required verification steps, and independent source attribution.',
+  aboutContactButtonLabel: 'Contact Editorial Team',
+  aboutBrowseButtonLabel: 'Browse Active Offers',
+  contactBreadcrumbLabel: 'Contact Us',
+  contactPageHeading: 'Contact Us',
+  contactIntroText:
+    'Have a question about an offer listing, want to report an expired link, or need clarification on our editorial review standards? Reach our US editorial desk directly.',
+  contactEmailLabel: 'Editorial Email',
+  contactLocationLabel: 'Desk Coverage',
+  contactExpiredTitle: 'Report an Expired Offer',
+  contactExpiredDesc:
+    'Include the offer URL and what you observed so our desk can review or archive the listing promptly.',
+  contactComplianceTitle: 'Editorial & Trademark Inquiries',
+  contactCompliancePrefix: 'For listing corrections or compliance questions, also see our',
+  contactComplianceLinkLabel: 'Disclosures & Brand Disclaimers',
+  contactPolicyButtonLabel: 'Editorial Policy',
+  contactBrowseButtonLabel: 'Browse Active Offers',
+  privacySubheading: 'Overview & Data Protection',
+  termsSubheading: 'Directory Usage & US Eligibility',
+  disclosuresBreadcrumbLabel: 'Disclosures & Disclaimers',
+  disclosuresPageHeading: 'Disclosures & Brand Disclaimers',
+  disclosuresPageSubtitle:
+    'Program sponsorship, advertising compensation, and independent trademark notices.',
+  offerDisclosureTitle: 'Offer Disclosure',
+  offerDisclosureBody:
+    "This offer is sponsored by a third-party partner. Participation may require completing additional steps and meeting the offer's eligibility requirements. Rewards are subject to the partner's terms, verification, and approval.",
+  advertisingDisclosureTitle: 'Advertising Disclosure',
+  advertisingDisclosureBody:
+    '{site} may receive compensation when visitors participate in offers through links on this website. This does not affect the terms or eligibility requirements of individual offers.',
+  brandDisclaimerTitle: 'Brand Disclaimer',
+  brandDisclaimerBody:
+    'All trademarks and brand names belong to their respective owners. {site} is an independent promotional website and is not affiliated with or endorsed by the brands featured unless expressly stated.',
+  disclosuresReportLinkLabel: 'Report an Issue / Contact Us',
+  categoryBadgeLabel: 'US Offer Category',
+  categoryAllLabel: 'All Categories',
+  categoryEmptyHeading: 'No active listings in this category right now',
+  categoryEmptyMessage: 'Explore all verified US rewards on our main directory.',
+  categoryBrowseAllLabel: 'Browse All Offers',
+  categoryDetailsLabel: 'Details & Steps',
+  categoryReviewHeadingTemplate: 'How We Review {category} Listings',
+  categoryReview1Title: 'Manual Link & HTTPS Verification',
+  categoryReview1DescTemplate:
+    'Every listing in {category} is checked for active destination availability, HTTPS encryption, and clear US 18+ eligibility requirements before appearing in this directory.',
+  categoryReview2Title: 'Transparent Sponsor Disclosures',
+  categoryReview2Prefix: 'Read our',
+  categoryReviewPolicyLink: 'Editorial Policy',
+  categoryReviewDisclosuresLink: 'Offer & Advertising Disclosures',
+  categoryReviewReportLink: 'report an expired link',
+};
+
+export function sanitizeSiteCopy(input?: Partial<SiteCopyConfig> | null): SiteCopyConfig {
+  const src = input && typeof input === 'object' ? input : {};
+  const pick = (key: keyof SiteCopyConfig, max = 300, allowEmpty = false): string => {
+    const raw = src[key];
+    const fallback = DEFAULT_SITE_COPY[key];
+    if (typeof raw !== 'string') return fallback;
+    const trimmed = raw.trim();
+    if (!trimmed) return allowEmpty ? '' : fallback;
+    return trimmed.slice(0, max);
+  };
+
+  return {
+    skipToContentLabel: pick('skipToContentLabel', 60),
+    headerSignInLabel: pick('headerSignInLabel', 32),
+    headerAccountLabel: pick('headerAccountLabel', 32),
+    headerCustomizeLabel: pick('headerCustomizeLabel', 32),
+    footerSignInLabel: pick('footerSignInLabel', 48),
+    footerAccountLabel: pick('footerAccountLabel', 48),
+    footerCustomizeLabel: pick('footerCustomizeLabel', 48),
+    heroImageAltTemplate: pick('heroImageAltTemplate', 160),
+    categoriesLabel: pick('categoriesLabel', 40),
+    offerCardCtaFallback: pick('offerCardCtaFallback', 48),
+    offerCardDetailsLabel: pick('offerCardDetailsLabel', 60),
+    offerCardHiddenLabel: pick('offerCardHiddenLabel', 24),
+    emptyOffersHeading: pick('emptyOffersHeading', 120),
+    emptyOffersMessage: pick('emptyOffersMessage', 320),
+    aboutSeoParagraph: pick('aboutSeoParagraph', 600),
+    aboutPolicyLinkLabel: pick('aboutPolicyLinkLabel', 60),
+    aboutContactLinkLabel: pick('aboutContactLinkLabel', 60),
+    footerCategoriesHeading: pick('footerCategoriesHeading', 48),
+    footerEmptyCategoriesLabel: pick('footerEmptyCategoriesLabel', 60),
+    footerAboutLabel: pick('footerAboutLabel', 60),
+    footerContactLabel: pick('footerContactLabel', 60),
+    footerOfferDisclosureLabel: pick('footerOfferDisclosureLabel', 60),
+    footerAdvertisingDisclosureLabel: pick('footerAdvertisingDisclosureLabel', 60),
+    footerBrandDisclaimerLabel: pick('footerBrandDisclaimerLabel', 60),
+    footerRegionPrimary: pick('footerRegionPrimary', 60, true),
+    aboutBreadcrumbLabel: pick('aboutBreadcrumbLabel', 60),
+    aboutPageHeadingTemplate: pick('aboutPageHeadingTemplate', 100),
+    aboutDeskHeading: pick('aboutDeskHeading', 80),
+    aboutStep1Title: pick('aboutStep1Title', 80),
+    aboutStep1Desc: pick('aboutStep1Desc', 320),
+    aboutStep2Title: pick('aboutStep2Title', 80),
+    aboutStep2Desc: pick('aboutStep2Desc', 320),
+    aboutContactButtonLabel: pick('aboutContactButtonLabel', 48),
+    aboutBrowseButtonLabel: pick('aboutBrowseButtonLabel', 48),
+    contactBreadcrumbLabel: pick('contactBreadcrumbLabel', 60),
+    contactPageHeading: pick('contactPageHeading', 80),
+    contactIntroText: pick('contactIntroText', 400),
+    contactEmailLabel: pick('contactEmailLabel', 48),
+    contactLocationLabel: pick('contactLocationLabel', 48),
+    contactExpiredTitle: pick('contactExpiredTitle', 80),
+    contactExpiredDesc: pick('contactExpiredDesc', 320),
+    contactComplianceTitle: pick('contactComplianceTitle', 80),
+    contactCompliancePrefix: pick('contactCompliancePrefix', 160),
+    contactComplianceLinkLabel: pick('contactComplianceLinkLabel', 80),
+    contactPolicyButtonLabel: pick('contactPolicyButtonLabel', 48),
+    contactBrowseButtonLabel: pick('contactBrowseButtonLabel', 48),
+    privacySubheading: pick('privacySubheading', 100),
+    termsSubheading: pick('termsSubheading', 100),
+    disclosuresBreadcrumbLabel: pick('disclosuresBreadcrumbLabel', 60),
+    disclosuresPageHeading: pick('disclosuresPageHeading', 100),
+    disclosuresPageSubtitle: pick('disclosuresPageSubtitle', 240),
+    offerDisclosureTitle: pick('offerDisclosureTitle', 80),
+    offerDisclosureBody: pick('offerDisclosureBody', 1000),
+    advertisingDisclosureTitle: pick('advertisingDisclosureTitle', 80),
+    advertisingDisclosureBody: pick('advertisingDisclosureBody', 1000),
+    brandDisclaimerTitle: pick('brandDisclaimerTitle', 80),
+    brandDisclaimerBody: pick('brandDisclaimerBody', 1000),
+    disclosuresReportLinkLabel: pick('disclosuresReportLinkLabel', 60),
+    categoryBadgeLabel: pick('categoryBadgeLabel', 60),
+    categoryAllLabel: pick('categoryAllLabel', 48),
+    categoryEmptyHeading: pick('categoryEmptyHeading', 120),
+    categoryEmptyMessage: pick('categoryEmptyMessage', 240),
+    categoryBrowseAllLabel: pick('categoryBrowseAllLabel', 48),
+    categoryDetailsLabel: pick('categoryDetailsLabel', 48),
+    categoryReviewHeadingTemplate: pick('categoryReviewHeadingTemplate', 100),
+    categoryReview1Title: pick('categoryReview1Title', 80),
+    categoryReview1DescTemplate: pick('categoryReview1DescTemplate', 360),
+    categoryReview2Title: pick('categoryReview2Title', 80),
+    categoryReview2Prefix: pick('categoryReview2Prefix', 60),
+    categoryReviewPolicyLink: pick('categoryReviewPolicyLink', 60),
+    categoryReviewDisclosuresLink: pick('categoryReviewDisclosuresLink', 60),
+    categoryReviewReportLink: pick('categoryReviewReportLink', 60),
+  };
+}
+
+export function resolveSiteCopy(siteConfig?: Pick<SiteConfig, 'siteCopy'> | null): SiteCopyConfig {
+  return sanitizeSiteCopy(siteConfig?.siteCopy);
+}
+
+export function applySiteCopyTemplate(
+  template: string,
+  vars: { site?: string; category?: string },
+): string {
+  let out = template || '';
+  if (vars.site !== undefined) {
+    out = out.replace(/\{site\}/gi, vars.site);
+  }
+  if (vars.category !== undefined) {
+    out = out.replace(/\{category\}/gi, vars.category);
+  }
+  return out;
 }
 
 export type BannerAspectRatio = '16/9' | '3/2' | '4/3' | 'auto';
@@ -1102,6 +1425,8 @@ export function sanitizeSiteConfig(input: SiteConfig): SiteConfig {
     googleSiteVerification: sanitizeGoogleVerificationCode(input.googleSiteVerification),
     landingCopy: sanitizeLandingCopy(input.landingCopy),
     offerLandingOverrides: sanitizeOfferLandingOverrides(input.offerLandingOverrides),
+    siteCopy: sanitizeSiteCopy(input.siteCopy),
+    categoryOverrides: sanitizeCategoryOverrides(input.categoryOverrides),
   };
 }
 
@@ -1492,10 +1817,14 @@ export const CORE_SEO_KEYWORDS = [
 
 export function buildSeoKeywords(extra: string[] = [], brandName = 'Reward Radar US'): string {
   const brand = (brandName || 'Reward Radar US').trim();
+  const isDefaultBrand = /reward\s*radar/i.test(brand);
+  const genericKeywords = CORE_SEO_KEYWORDS.filter(
+    (kw) => isDefaultBrand || !/reward\s*radar/i.test(kw),
+  );
   const base = [
     brand,
     `${brand} Online Offers`,
-    ...CORE_SEO_KEYWORDS,
+    ...genericKeywords,
     ...extra.map((item) => item.trim()).filter(Boolean),
   ];
   return Array.from(new Set(base)).join(', ');
@@ -1855,12 +2184,14 @@ export function buildOfferMetaTitle(
 
 export function buildOfferMetaDescription(
   offer: Pick<OfferItem, 'name' | 'brand' | 'amount' | 'desc' | 'metaDescription' | 'eligibility'>,
+  brandName = 'Reward Radar US',
 ): string {
+  const site = (brandName || 'Reward Radar US').trim();
   const customMeta = (offer.metaDescription || '').replace(/\s+/g, ' ').trim();
   if (customMeta.length >= 120) {
     return formatMetaDescription(
       customMeta,
-      'Review claim steps and US 18+ eligibility on Reward Radar US.',
+      `Review claim steps and US 18+ eligibility on ${site}.`,
     );
   }
   const cleanName = (offer.name || '').replace(/\s+/g, ' ').trim();
@@ -1879,7 +2210,7 @@ export function buildOfferMetaDescription(
 
   return formatMetaDescription(
     lead,
-    offer.eligibility || 'Check US 18+ eligibility, verified steps, and terms on Reward Radar US.',
+    offer.eligibility || `Check US 18+ eligibility, verified steps, and terms on ${site}.`,
   );
 }
 

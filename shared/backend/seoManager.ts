@@ -1,5 +1,4 @@
 import {
-  OFFER_CATEGORIES,
   RESERVED_ROOT_SEGMENTS,
   buildCategoryMetaTitle,
   buildHomeMetaDescription,
@@ -12,6 +11,7 @@ import {
   formatMetaDescription,
   getActiveCategories,
   getCategorySlug,
+  getResolvedCategories,
   sanitizeGoogleVerificationCode,
   slugifyOfferTitle,
   type OfferItem,
@@ -93,9 +93,10 @@ export function buildSeededSeoSettings(siteConfig?: Partial<SiteConfig> | null):
     schema: {
       ...DEFAULT_SEO_SCHEMA,
       orgName: brandName,
-      alternateNames: [brandName, 'Reward Radar', `${brandName} Online Offers`].filter(
-        (v, i, a) => v && a.indexOf(v) === i,
-      ),
+      alternateNames: (/reward\s*radar/i.test(brandName)
+        ? [brandName, 'Reward Radar', `${brandName} Online Offers`]
+        : [brandName, `${brandName} Online Offers`]
+      ).filter((v, i, a) => v && a.indexOf(v) === i),
       description: buildHomeMetaDescription({
         brandName,
         heroSubtitle: siteConfig?.heroSubtitle || '',
@@ -315,7 +316,7 @@ export function buildAllSeoPages(params: {
   }
 
   // 2. Category Pages
-  for (const cat of OFFER_CATEGORIES) {
+  for (const cat of getResolvedCategories(siteConfig.categoryOverrides)) {
     const pageKey = `cat:${cat.slug}`;
     const ov = getOverride(pageKey);
     const catActiveOffers = activeOffers.filter((o) => getCategorySlug(o.category) === cat.slug);
@@ -365,7 +366,7 @@ export function buildAllSeoPages(params: {
     const slug = offerSlugById.get(offer.id) || slugifyOfferTitle(offer.slug || offer.name) || offer.id;
     const defaultPath = `/${slug}`;
     const autoTitle = buildOfferMetaTitle(offer, brandName);
-    const autoDescription = buildOfferMetaDescription(offer);
+    const autoDescription = buildOfferMetaDescription(offer, brandName);
     const autoImage = offer.image || seoSettings.defaultSocialImage || siteConfig.heroImageUrl || '';
     const effectiveTitle = ov.metaTitle?.trim() || autoTitle;
     const effectiveDescription = ov.metaDescription?.trim() || autoDescription;
@@ -433,7 +434,7 @@ export function buildDynamicSitemapXml(params: {
   const { origin, siteConfig, seoSettings, allOffers, homeLastMod = '' } = params;
   const cleanOrigin = origin.replace(/\/+$/, '');
   const activeOffers = allOffers.filter((o) => o.active);
-  const activeCategories = getActiveCategories(activeOffers);
+  const activeCategories = getActiveCategories(activeOffers, siteConfig.categoryOverrides);
   const activeCategoryKeys = new Set(activeCategories.map((c) => `cat:${c.slug}`));
   const { offerSlugById } = buildOfferSlugMaps(activeOffers);
 
