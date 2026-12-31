@@ -385,7 +385,7 @@ export function SeoManagerTab({ onNotify }: SeoManagerTabProps) {
         metaTitle: pageDraft.metaTitle.trim(),
         metaDescription: pageDraft.metaDescription.trim(),
         slug:
-          editingPage.kind === 'home'
+          editingPage.kind === 'home' || editingPage.kind === 'static'
             ? undefined
             : sanitizeSeoPageSlug(pageDraft.slug) || undefined,
         canonicalUrl: pageDraft.canonicalUrl.trim(),
@@ -1040,20 +1040,36 @@ export function SeoManagerTab({ onNotify }: SeoManagerTabProps) {
               <div>
                 <label className={LABEL_CLASS} htmlFor="pg-slug">
                   URL Slug
+                  {editingPage.kind === 'static' && (
+                    <span className="ml-1.5 text-[10px] font-medium text-slate-400">
+                      (Read-only)
+                    </span>
+                  )}
                 </label>
                 <input
                   id="pg-slug"
                   type="text"
                   maxLength={120}
                   value={pageDraft.slug}
-                  onChange={(e) => setPageDraft({ ...pageDraft, slug: e.target.value })}
-                  className={`${INPUT_CLASS} font-mono text-xs`}
+                  readOnly={editingPage.kind === 'static'}
+                  aria-readonly={editingPage.kind === 'static'}
+                  onChange={(e) => {
+                    if (editingPage.kind === 'static') return;
+                    setPageDraft({ ...pageDraft, slug: e.target.value });
+                  }}
+                  className={`${INPUT_CLASS} font-mono text-xs ${
+                    editingPage.kind === 'static'
+                      ? 'bg-slate-50 text-slate-500 cursor-not-allowed'
+                      : ''
+                  }`}
                   placeholder={editingPage.slug}
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
-                  {editingPage.kind === 'category'
-                    ? `Live URL: /category/${sanitizeSeoPageSlug(pageDraft.slug) || editingPage.slug}`
-                    : `Live URL: /${sanitizeSeoPageSlug(pageDraft.slug) || editingPage.slug}`}
+                  {editingPage.kind === 'static'
+                    ? `Built-in page slug is fixed to preserve its live URL: /${editingPage.slug}`
+                    : editingPage.kind === 'category'
+                      ? `Live URL: /category/${sanitizeSeoPageSlug(pageDraft.slug) || editingPage.slug}`
+                      : `Live URL: /${sanitizeSeoPageSlug(pageDraft.slug) || editingPage.slug}`}
                 </p>
               </div>
             )}

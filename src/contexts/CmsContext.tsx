@@ -620,7 +620,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   const saveSiteConfig = useCallback(
     async (nextConfig: SiteConfig): Promise<SiteConfig> => {
       const sanitized = sanitizeSiteConfig(nextConfig);
-      const res = await apiRequest<{ siteConfig: SiteConfig }>(
+      const res = await apiRequest<{ siteConfig: SiteConfig; seoSettings?: SeoSettings }>(
         '/api/admin/site-config',
         {
           method: 'PUT',
@@ -630,6 +630,9 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         handleUnauthorized,
       );
       setSiteConfig(res.siteConfig);
+      if (res.seoSettings) {
+        setSeoSettings({ ...DEFAULT_SEO_SETTINGS, ...res.seoSettings });
+      }
       setIsDatabaseSeeded(true);
       return res.siteConfig;
     },

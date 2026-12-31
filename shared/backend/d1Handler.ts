@@ -30,6 +30,7 @@ import {
 } from '../../src/types/cms.ts';
 import {
   DEFAULT_SEO_SETTINGS,
+  SEO_STATIC_PAGES,
   buildDefaultRobotsTxt,
   detectWholeSiteRobotsBlock,
   isValidGaMeasurementId,
@@ -1868,8 +1869,14 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
         }
       }
       seoSettingsForSitemap = await loadSeoSettingsFromDb(env.DB, siteConfigForSitemap);
-      if (seoSettingsForSitemap.sitemapLastGeneratedAt && !homeLastMod) {
-        homeLastMod = seoSettingsForSitemap.sitemapLastGeneratedAt.slice(0, 10);
+      const seoDates = [
+        homeLastMod,
+        seoSettingsForSitemap.sitemapLastGeneratedAt?.slice(0, 10) || '',
+        seoSettingsForSitemap.updatedAt?.slice(0, 10) || '',
+      ].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+      if (seoDates.length > 0) {
+        seoDates.sort();
+        homeLastMod = seoDates[seoDates.length - 1];
       }
       allOffersForSitemap = (offersRes.results ?? []).map(mapOfferRow);
     } catch (err) {
@@ -2565,6 +2572,19 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
       const body = await parseJsonBody<SiteConfig>(request);
       if (!body) return errorResponse('Invalid site configuration payload.');
 
+      let prevConfig: SiteConfig | null = null;
+      try {
+        const prevRow = await env.DB
+          .prepare('SELECT config_json FROM site_config WHERE id = ?')
+          .bind('main')
+          .first<{ config_json?: string }>();
+        if (prevRow?.config_json) {
+          prevConfig = sanitizeSiteConfigServer(JSON.parse(prevRow.config_json), true);
+        }
+      } catch {
+        prevConfig = null;
+      }
+
       const sanitized = sanitizeSiteConfigServer(body, true);
       const now = new Date().toISOString();
       await env.DB
@@ -2576,26 +2596,44 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         .bind('main', JSON.stringify(sanitized), now, authUser.id)
         .run();
 
-      // Sync overlapping fields into seo_settings if present so both panels stay consistent
+      // Sync overlapping fields into seo_settings so both panels and Google/SEO files stay consistent
+      let syncedSeo: SeoSettings | undefined;
       try {
         const existingSeo = await loadSeoSettingsFromDb(env.DB, sanitized);
         const nextBrand = sanitized.brandName || existingSeo.siteName;
         const shouldSyncSchemaOrgName =
           !existingSeo.schema.orgName ||
           existingSeo.schema.orgName === existingSeo.siteName ||
+          (prevConfig?.brandName && existingSeo.schema.orgName === prevConfig.brandName) ||
           existingSeo.schema.orgName === 'Reward Radar US';
-        await saveSeoSettingsToDb(
+        const shouldSyncContactEmail =
+          !existingSeo.schema.contactEmail ||
+          (prevConfig?.contactEmail &&
+            existingSeo.schema.contactEmail === prevConfig.contactEmail);
+        const shouldSyncSocialImage =
+          !existingSeo.defaultSocialImage ||
+          (prevConfig?.heroImageUrl &&
+            existingSeo.defaultSocialImage === prevConfig.heroImageUrl);
+        syncedSeo = await saveSeoSettingsToDb(
           env.DB,
           {
             ...existingSeo,
             siteName: nextBrand,
             faviconUrl: sanitized.faviconUrl,
+            defaultSocialImage: shouldSyncSocialImage
+              ? sanitized.heroImageUrl
+              : existingSeo.defaultSocialImage,
             googleSiteVerification: sanitizeGoogleVerificationCode(
               sanitized.googleSiteVerification,
             ),
-            schema: shouldSyncSchemaOrgName
-              ? { ...existingSeo.schema, orgName: nextBrand }
-              : existingSeo.schema,
+            sitemapLastGeneratedAt: now,
+            schema: {
+              ...existingSeo.schema,
+              ...(shouldSyncSchemaOrgName ? { orgName: nextBrand } : {}),
+              ...(shouldSyncContactEmail && sanitized.contactEmail
+                ? { contactEmail: sanitized.contactEmail }
+                : {}),
+            },
           },
           authUser.id,
         );
@@ -2603,7 +2641,10 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         console.error('SEO settings sync warning:', syncErr);
       }
 
-      return jsonResponse({ siteConfig: sanitized });
+      return jsonResponse({
+        siteConfig: sanitized,
+        ...(syncedSeo ? { seoSettings: syncedSeo } : {}),
+      });
     }
 
     // =========================================================================
@@ -2759,12 +2800,27 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
           return errorResponse('Page not found.', 404);
         }
 
-        const requestedSlug =
-          body.slug !== undefined || body.customSlug !== undefined
-            ? sanitizeSeoPageSlug(body.slug ?? body.customSlug)
-            : targetPage.slug;
+        const ownStaticEntry =
+          targetPage.kind === 'static'
+            ? SEO_STATIC_PAGES.find((sp) => sp.pageKey === pageKey)
+            : undefined;
+        const ownDefaultSlug = ownStaticEntry
+          ? ownStaticEntry.defaultPath.replace(/^\//, '')
+          : '';
+        const slugWasSent = body.slug !== undefined || body.customSlug !== undefined;
+        const requestedSlug = slugWasSent
+          ? sanitizeSeoPageSlug(body.slug ?? body.customSlug)
+          : targetPage.slug;
 
-        if (targetPage.pageKey !== 'home' && requestedSlug) {
+        if (targetPage.kind === 'static') {
+          if (
+            slugWasSent &&
+            requestedSlug !== targetPage.slug &&
+            requestedSlug !== ownDefaultSlug
+          ) {
+            return errorResponse('Built-in page slug cannot be changed.');
+          }
+        } else if (targetPage.pageKey !== 'home' && requestedSlug) {
           if (RESERVED_ROOT_SEGMENTS.has(requestedSlug)) {
             return errorResponse(`Slug "${requestedSlug}" is reserved by the system. Choose a different slug.`);
           }
@@ -2793,13 +2849,17 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
           return errorResponse('Social image must be uploaded from your device (external image links are disabled).');
         }
 
+        const preservedCustomSlug =
+          targetPage.kind === 'static'
+            ? seoSettings.pageOverrides[pageKey]?.customSlug
+            : targetPage.kind === 'home' || targetPage.kind === 'offer'
+              ? undefined
+              : requestedSlug || undefined;
+
         const sanitizedOverride = sanitizeSeoPageOverride(pageKey, {
           ...seoSettings.pageOverrides[pageKey],
           ...body,
-          customSlug:
-            targetPage.kind === 'home' || targetPage.kind === 'offer'
-              ? undefined
-              : requestedSlug || undefined,
+          customSlug: preservedCustomSlug,
         });
 
         let updatedOffers = allOffers;
