@@ -51,6 +51,11 @@ import {
   slugifyOfferTitle,
   type OfferCategoryInfo,
 } from './types/cms';
+import {
+  SEO_STATIC_PAGES,
+  sanitizeSeoPageSlug,
+  type SeoSettings,
+} from './types/seo';
 
 const AuthModal = lazy(() =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal })),
@@ -70,9 +75,22 @@ type AppRoute =
   | { kind: 'offer'; offerKey: string }
   | { kind: 'not-found' };
 
-function parseAppRoute(rawPathname: string): AppRoute {
+function parseAppRoute(rawPathname: string, seoSettings?: SeoSettings | null): AppRoute {
   const pathname = rawPathname.length > 1 ? rawPathname.replace(/\/+$/, '') : rawPathname || '/';
   if (pathname === '/' || pathname === '') return { kind: 'home' };
+
+  const overrides = seoSettings?.pageOverrides;
+  const trimmedRoot = pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (overrides && trimmedRoot && !trimmedRoot.includes('/')) {
+    for (const sp of SEO_STATIC_PAGES) {
+      if (sp.pageKey === 'home') continue;
+      const customSlug = sanitizeSeoPageSlug(overrides[sp.pageKey]?.customSlug);
+      if (customSlug && customSlug === trimmedRoot) {
+        return { kind: sp.routeKind };
+      }
+    }
+  }
+
   if (pathname === '/about') return { kind: 'about' };
   if (pathname === '/contact') return { kind: 'contact' };
   if (pathname === '/privacy-policy') return { kind: 'privacy' };
@@ -87,7 +105,19 @@ function parseAppRoute(rawPathname: string): AppRoute {
     } catch {
       // Keep raw
     }
-    const category = getCategoryBySlug(rawSlug);
+    let resolvedSlug = rawSlug;
+    if (overrides) {
+      const normalizedIncoming = sanitizeSeoPageSlug(rawSlug);
+      for (const [key, ov] of Object.entries(overrides)) {
+        if (!key.startsWith('cat:')) continue;
+        const customSlug = sanitizeSeoPageSlug(ov.customSlug);
+        if (customSlug && customSlug === normalizedIncoming) {
+          resolvedSlug = key.slice(4);
+          break;
+        }
+      }
+    }
+    const category = getCategoryBySlug(resolvedSlug);
     return category ? { kind: 'category', category } : { kind: 'not-found' };
   }
 
@@ -140,13 +170,16 @@ export default function App() {
     hasLoadedContent,
     contentError,
     siteConfig,
+    seoSettings,
     offers,
     faqs,
     refreshAll,
     sessionExpiredMessage,
   } = useCms();
 
-  const [route, setRoute] = useState<AppRoute>(() => parseAppRoute(window.location.pathname));
+  const [route, setRoute] = useState<AppRoute>(() =>
+    parseAppRoute(window.location.pathname, seoSettings),
+  );
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [resetTokenFromUrl, setResetTokenFromUrl] = useState<string | null>(null);
   const [adminDrawerOpen, setAdminDrawerOpen] = useState(false);
@@ -168,11 +201,24 @@ export default function App() {
 
   useEffect(() => {
     const handlePopState = () => {
-      setRoute(parseAppRoute(window.location.pathname));
+      setRoute(parseAppRoute(window.location.pathname, seoSettings));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [seoSettings]);
+
+  // Re-parse route when seoSettings loads asynchronously so custom static/category slugs resolve
+  useEffect(() => {
+    if (!hasLoadedContent) return;
+    const nextRoute = parseAppRoute(window.location.pathname, seoSettings);
+    setRoute((prev) => {
+      if (prev.kind === 'not-found' && nextRoute.kind !== 'not-found') return nextRoute;
+      if (prev.kind === 'offer' && nextRoute.kind !== 'offer' && nextRoute.kind !== 'not-found') {
+        return nextRoute;
+      }
+      return prev;
+    });
+  }, [hasLoadedContent, seoSettings]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -289,22 +335,26 @@ export default function App() {
     if (!hasLoadedContent) return;
 
     const origin = window.location.origin;
-    const brandName = siteConfig.brandName || 'Reward Radar US';
+    const brandName = seoSettings.siteName || siteConfig.brandName || 'Reward Radar US';
     let canonicalPath = '/';
-    let pageTitle = buildHomeMetaTitle(siteConfig);
-    let pageDescription = buildHomeMetaDescription(siteConfig);
+    let pageKey = 'home';
+    let pageTitle = seoSettings.defaultMetaTitle?.trim() || buildHomeMetaTitle({ ...siteConfig, brandName });
+    let pageDescription =
+      seoSettings.defaultMetaDescription?.trim() || buildHomeMetaDescription({ ...siteConfig, brandName });
     let pageKeywords = buildSeoKeywords([], brandName);
     let ogType: 'website' | 'article' = 'website';
     let isNoIndex = false;
 
     if (route.kind === 'offer') {
       if (selectedOffer) {
+        pageKey = `offer:${selectedOffer.id}`;
         canonicalPath = getOfferPath(selectedOffer.id);
         pageTitle = buildOfferMetaTitle(selectedOffer, brandName);
         pageDescription = buildOfferMetaDescription(selectedOffer);
         pageKeywords = buildOfferKeywordString(selectedOffer, brandName);
         ogType = 'article';
       } else {
+        pageKey = '';
         canonicalPath = window.location.pathname.replace(/\/+$/, '') || '/';
         pageTitle = isExpiredOffer
           ? `Expired Offer | ${brandName}`
@@ -315,10 +365,12 @@ export default function App() {
         isNoIndex = true;
       }
     } else if (route.kind === 'category') {
+      pageKey = `cat:${route.category.slug}`;
       const catActiveOffers = offers.filter(
         (o) => o.active && getCategorySlug(o.category) === route.category.slug,
       );
-      canonicalPath = `/category/${encodeURIComponent(route.category.slug)}`;
+      const customCatSlug = sanitizeSeoPageSlug(seoSettings.pageOverrides?.[pageKey]?.customSlug);
+      canonicalPath = `/category/${encodeURIComponent(customCatSlug || route.category.slug)}`;
       pageTitle = buildCategoryMetaTitle(route.category.label, brandName);
       pageDescription = formatMetaDescription(
         route.category.description,
@@ -329,41 +381,52 @@ export default function App() {
         isNoIndex = true;
       }
     } else if (route.kind === 'about') {
-      canonicalPath = '/about';
+      pageKey = 'about';
+      const customSlug = sanitizeSeoPageSlug(seoSettings.pageOverrides?.about?.customSlug);
+      canonicalPath = customSlug ? `/${customSlug}` : '/about';
       pageTitle = buildStaticPageTitle('about', brandName);
       pageDescription = formatMetaDescription(
         `Learn how ${brandName} manually verifies US reward offers, reviews partner terms, and cites official sources before publishing.`,
         'Read our independent editorial review standards.',
       );
     } else if (route.kind === 'contact') {
-      canonicalPath = '/contact';
+      pageKey = 'contact';
+      const customSlug = sanitizeSeoPageSlug(seoSettings.pageOverrides?.contact?.customSlug);
+      canonicalPath = customSlug ? `/${customSlug}` : '/contact';
       pageTitle = buildStaticPageTitle('contact', brandName);
       pageDescription = formatMetaDescription(
         `Contact ${brandName} to report expired offers, request listing corrections, or reach our US editorial verification desk.`,
         'Fast response for consumer inquiries and link updates.',
       );
     } else if (route.kind === 'privacy') {
-      canonicalPath = '/privacy-policy';
+      pageKey = 'privacy';
+      const customSlug = sanitizeSeoPageSlug(seoSettings.pageOverrides?.privacy?.customSlug);
+      canonicalPath = customSlug ? `/${customSlug}` : '/privacy-policy';
       pageTitle = buildStaticPageTitle('privacy', brandName, siteConfig.privacyPolicyLabel || 'Privacy Policy');
       pageDescription = formatMetaDescription(
         `Read the ${brandName} Privacy Policy detailing HTTPS security, data practices, and third-party external partner links.`,
         'Review how we protect US visitors browsing online offers.',
       );
     } else if (route.kind === 'terms') {
-      canonicalPath = '/terms';
+      pageKey = 'terms';
+      const customSlug = sanitizeSeoPageSlug(seoSettings.pageOverrides?.terms?.customSlug);
+      canonicalPath = customSlug ? `/${customSlug}` : '/terms';
       pageTitle = buildStaticPageTitle('terms', brandName, siteConfig.termsOfServiceLabel || 'Terms of Service');
       pageDescription = formatMetaDescription(
         `Review ${brandName} Terms of Service covering US 18+ eligibility disclosures, partner program disclaimers, and directory usage.`,
         'Important rules for third-party promotional rewards.',
       );
     } else if (route.kind === 'disclosures') {
-      canonicalPath = '/disclosures';
+      pageKey = 'disclosures';
+      const customSlug = sanitizeSeoPageSlug(seoSettings.pageOverrides?.disclosures?.customSlug);
+      canonicalPath = customSlug ? `/${customSlug}` : '/disclosures';
       pageTitle = buildStaticPageTitle('disclosures', brandName);
       pageDescription = formatMetaDescription(
         `Read ${brandName} Offer Disclosure, Advertising Disclosure, and independent Brand Disclaimer notices for all US promotional listings.`,
         'Transparent FTC-aligned promotional notices.',
       );
     } else if (route.kind === 'not-found') {
+      pageKey = '';
       canonicalPath = window.location.pathname || '/';
       pageTitle = `Page Not Found (404) | ${brandName}`;
       pageDescription = formatMetaDescription(
@@ -372,7 +435,25 @@ export default function App() {
       isNoIndex = true;
     }
 
-    const canonicalUrl = `${origin}${canonicalPath}`;
+    const pageOverride = pageKey ? seoSettings.pageOverrides?.[pageKey] : undefined;
+    if (pageOverride?.metaTitle?.trim()) {
+      pageTitle = pageOverride.metaTitle.trim();
+    }
+    if (pageOverride?.metaDescription?.trim()) {
+      pageDescription = pageOverride.metaDescription.trim();
+    }
+    if (typeof pageOverride?.noIndex === 'boolean') {
+      isNoIndex = pageOverride.noIndex;
+    }
+
+    let canonicalUrl = `${origin}${canonicalPath}`;
+    if (pageOverride?.canonicalUrl?.trim()) {
+      try {
+        canonicalUrl = new URL(pageOverride.canonicalUrl.trim(), origin).toString();
+      } catch {
+        // Keep default canonical URL
+      }
+    }
     document.title = pageTitle;
 
     const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
@@ -410,10 +491,10 @@ export default function App() {
       }
     }
 
-    const gscToken = sanitizeGoogleVerificationCode(siteConfig.googleSiteVerification);
-    if (gscToken) {
-      upsertMeta('name', 'google-site-verification', gscToken);
-    }
+    const gscToken = sanitizeGoogleVerificationCode(
+      seoSettings.googleSiteVerification || siteConfig.googleSiteVerification,
+    );
+    upsertMeta('name', 'google-site-verification', gscToken);
 
     const toPublicImageUrl = (rawUrl: string): string => {
       const trimmed = rawUrl.trim();
@@ -425,15 +506,20 @@ export default function App() {
       }
     };
 
+    const socialTitle = pageOverride?.socialTitle?.trim() || pageTitle;
     const socialImage =
+      toPublicImageUrl(pageOverride?.socialImage || '') ||
       toPublicImageUrl(selectedOffer?.image || '') ||
+      toPublicImageUrl(seoSettings.defaultSocialImage || '') ||
       toPublicImageUrl(siteConfig.heroImageUrl) ||
       toPublicImageUrl(siteConfig.logoUrl) ||
-      toPublicImageUrl(siteConfig.faviconUrl) ||
+      toPublicImageUrl(seoSettings.faviconUrl || siteConfig.faviconUrl) ||
       `${origin}/favicon-512x512.png`;
-    const socialImageAlt = selectedOffer
-      ? buildOfferAltText(selectedOffer)
-      : `${brandName} verified US online offers and rewards`;
+    const socialImageAlt =
+      pageOverride?.imageAlt?.trim() ||
+      (selectedOffer
+        ? buildOfferAltText(selectedOffer)
+        : `${brandName} verified US online offers and rewards`);
 
     const robotsValue = isNoIndex
       ? 'noindex, follow'
@@ -446,7 +532,7 @@ export default function App() {
     upsertMeta('name', 'application-name', brandName);
     upsertMeta('property', 'og:type', ogType);
     upsertMeta('property', 'og:site_name', brandName);
-    upsertMeta('property', 'og:title', pageTitle);
+    upsertMeta('property', 'og:title', socialTitle);
     upsertMeta('property', 'og:description', pageDescription);
     upsertMeta('property', 'og:url', canonicalUrl);
     upsertMeta('property', 'og:image', socialImage);
@@ -466,29 +552,47 @@ export default function App() {
       }
     }
     upsertMeta('name', 'twitter:card', socialImage ? 'summary_large_image' : 'summary');
-    upsertMeta('name', 'twitter:title', pageTitle);
+    upsertMeta('name', 'twitter:title', socialTitle);
     upsertMeta('name', 'twitter:description', pageDescription);
     upsertMeta('name', 'twitter:image', socialImage);
     upsertMeta('name', 'twitter:image:alt', socialImage ? socialImageAlt : '');
 
-    const logoAbsolute = toPublicImageUrl(siteConfig.logoUrl || siteConfig.faviconUrl);
-    const orgId = `${origin}/#organization`;
-    const websiteId = `${origin}/#website`;
+    const schemaCfg = seoSettings.schema;
+    const schemaEnabled = schemaCfg?.enabled !== false;
+    const schemaOrigin = schemaCfg?.siteUrl?.trim() || origin;
+    const orgName = schemaCfg?.orgName?.trim() || brandName;
+    const orgType = schemaCfg?.orgType || 'Organization';
+    const logoAbsolute = toPublicImageUrl(
+      schemaCfg?.logoUrl || siteConfig.logoUrl || seoSettings.faviconUrl || siteConfig.faviconUrl,
+    );
+    const contactEmail = schemaCfg?.contactEmail?.trim() || siteConfig.contactEmail;
+    const contactType = schemaCfg?.contactType?.trim() || 'editorial support';
+    const areaServed = schemaCfg?.areaServed?.trim() || 'US';
+    const altNames =
+      Array.isArray(schemaCfg?.alternateNames) && schemaCfg.alternateNames.length > 0
+        ? schemaCfg.alternateNames
+        : ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`];
+    const orgId = `${schemaOrigin}/#organization`;
+    const websiteId = `${schemaOrigin}/#website`;
     const orgNode: Record<string, unknown> = {
-      '@type': 'Organization',
+      '@type': orgType,
       '@id': orgId,
-      name: brandName,
-      alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
-      url: `${origin}/`,
-      areaServed: 'US',
+      name: orgName,
+      alternateName: altNames,
+      url: `${schemaOrigin}/`,
+      areaServed,
+      ...(schemaCfg?.description?.trim() ? { description: schemaCfg.description.trim() } : {}),
+      ...(Array.isArray(schemaCfg?.sameAs) && schemaCfg.sameAs.length > 0
+        ? { sameAs: schemaCfg.sameAs }
+        : {}),
       ...(logoAbsolute ? { logo: { '@type': 'ImageObject', url: logoAbsolute } } : {}),
-      ...(siteConfig.contactEmail
+      ...(contactEmail
         ? {
             contactPoint: {
               '@type': 'ContactPoint',
-              contactType: 'editorial support',
-              email: siteConfig.contactEmail,
-              areaServed: 'US',
+              contactType,
+              email: contactEmail,
+              areaServed,
             },
           }
         : {}),
@@ -498,12 +602,15 @@ export default function App() {
       {
         '@type': 'WebSite',
         '@id': websiteId,
-        name: brandName,
-        alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
-        url: `${origin}/`,
+        name: orgName,
+        alternateName: altNames,
+        url: `${schemaOrigin}/`,
         publisher: { '@id': orgId },
         keywords: buildSeoKeywords([], brandName),
-        description: buildHomeMetaDescription(siteConfig),
+        description:
+          schemaCfg?.description?.trim() ||
+          seoSettings.defaultMetaDescription?.trim() ||
+          buildHomeMetaDescription(siteConfig),
         inLanguage: 'en-US',
       },
       orgNode,
@@ -678,23 +785,45 @@ export default function App() {
       }
     }
 
-    let jsonLdScript = document.getElementById('seo-jsonld') as HTMLScriptElement | null;
-    if (!jsonLdScript) {
-      jsonLdScript = document.createElement('script');
-      jsonLdScript.id = 'seo-jsonld';
-      jsonLdScript.type = 'application/ld+json';
-      document.head.appendChild(jsonLdScript);
+    if (schemaEnabled && schemaCfg?.customJsonLd?.trim()) {
+      try {
+        const parsed = JSON.parse(schemaCfg.customJsonLd) as unknown;
+        const nodes = Array.isArray(parsed) ? parsed : [parsed];
+        for (const node of nodes) {
+          if (node && typeof node === 'object' && !Array.isArray(node)) {
+            const copy = { ...(node as Record<string, unknown>) };
+            delete copy['@context'];
+            graph.push(copy);
+          }
+        }
+      } catch {
+        // Ignore invalid custom JSON-LD on client
+      }
     }
-    jsonLdScript.textContent = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@graph': graph,
-    });
+
+    let jsonLdScript = document.getElementById('seo-jsonld') as HTMLScriptElement | null;
+    if (!schemaEnabled) {
+      if (jsonLdScript) jsonLdScript.remove();
+    } else {
+      if (!jsonLdScript) {
+        jsonLdScript = document.createElement('script');
+        jsonLdScript.id = 'seo-jsonld';
+        jsonLdScript.type = 'application/ld+json';
+        document.head.appendChild(jsonLdScript);
+      }
+      jsonLdScript.textContent = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': graph,
+      });
+    }
   }, [
     getOfferPath,
     hasLoadedContent,
     isExpiredOffer,
+    offers,
     route,
     selectedOffer,
+    seoSettings,
     siteConfig,
     visibleFaqs,
     visibleOffers,
@@ -702,7 +831,7 @@ export default function App() {
 
   useEffect(() => {
     if (!hasLoadedContent) return;
-    const customFavicon = siteConfig.faviconUrl.trim();
+    const customFavicon = (seoSettings.faviconUrl || siteConfig.faviconUrl).trim();
     const existingCustomLinks = document.head.querySelectorAll('link[data-custom-favicon="true"]');
 
     if (!customFavicon) {
@@ -783,7 +912,7 @@ export default function App() {
       insertIconLink({ rel: 'shortcut icon', href: '/favicon.ico' });
       insertIconLink({ rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' });
     }
-  }, [hasLoadedContent, siteConfig.faviconUrl]);
+  }, [hasLoadedContent, seoSettings.faviconUrl, siteConfig.faviconUrl]);
 
   const navigateToPath = useCallback((target: string) => {
     const [pathPart, hashPart] = target.split('#');
@@ -793,7 +922,7 @@ export default function App() {
     if (`${window.location.pathname}${window.location.hash}` !== fullTarget) {
       window.history.pushState({}, '', fullTarget);
     }
-    setRoute(parseAppRoute(cleanPath));
+    setRoute(parseAppRoute(cleanPath, seoSettings));
 
     if (hashPart) {
       setTimeout(() => {
@@ -805,7 +934,7 @@ export default function App() {
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, []);
+  }, [seoSettings]);
 
   const navigateToOffer = useCallback(
     (offerId: string) => {

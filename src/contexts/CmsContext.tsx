@@ -20,6 +20,35 @@ import {
   type SiteConfig,
   type WinnerItem,
 } from '../types/cms';
+import {
+  DEFAULT_SEO_SETTINGS,
+  type SeoHealthReport,
+  type SeoPageOverride,
+  type SeoPageSummary,
+  type SeoRedirect,
+  type SeoSchemaConfig,
+  type SeoSettings,
+} from '../types/seo';
+
+export interface AdminSeoBundle {
+  origin: string;
+  seoSettings: SeoSettings;
+  pages: SeoPageSummary[];
+  redirects: SeoRedirect[];
+  robotsPreview: string;
+  sitemapPreview: string;
+  sitemapUrlCount: number;
+  health: SeoHealthReport;
+}
+
+export interface SaveSeoRobotsResult {
+  saved: boolean;
+  requiresConfirmation?: boolean;
+  blockReason?: string;
+  warning?: string;
+  seoSettings?: SeoSettings;
+  robotsPreview?: string;
+}
 
 export interface AuthUser {
   id: string;
@@ -94,6 +123,7 @@ interface CmsContextValue {
   contentError: string | null;
   isDatabaseSeeded: boolean;
   siteConfig: SiteConfig;
+  seoSettings: SeoSettings;
   offers: OfferItem[];
   winners: WinnerItem[];
   reviews: ReviewItem[];
@@ -133,6 +163,59 @@ interface CmsContextValue {
   seedDefaultsToDatabase: () => Promise<void>;
   grantAdminRole: (email: string) => Promise<void>;
   uploadMedia: (dataUrl: string) => Promise<string>;
+  fetchAdminSeo: () => Promise<AdminSeoBundle>;
+  saveSeoGlobal: (payload: {
+    siteName: string;
+    defaultMetaTitle: string;
+    defaultMetaDescription: string;
+    defaultSocialImage: string;
+    faviconUrl: string;
+  }) => Promise<{ seoSettings: SeoSettings; siteConfig: SiteConfig }>;
+  saveSeoPage: (
+    pageKey: string,
+    payload: Partial<SeoPageOverride> & { slug?: string },
+  ) => Promise<{
+    seoSettings: SeoSettings;
+    pages: SeoPageSummary[];
+    sitemapPreview: string;
+    sitemapUrlCount: number;
+  }>;
+  saveSeoRobots: (robotsTxt: string, confirmBlockAll?: boolean) => Promise<SaveSeoRobotsResult>;
+  restoreDefaultRobots: () => Promise<{ seoSettings: SeoSettings; robotsPreview: string }>;
+  regenerateSitemap: () => Promise<{
+    seoSettings: SeoSettings;
+    sitemapPreview: string;
+    sitemapUrlCount: number;
+    urls: string[];
+    generatedAt: string;
+  }>;
+  toggleSitemapPage: (
+    pageKey: string,
+    includeInSitemap: boolean,
+  ) => Promise<{
+    seoSettings: SeoSettings;
+    pages: SeoPageSummary[];
+    sitemapPreview: string;
+    sitemapUrlCount: number;
+  }>;
+  createSeoRedirect: (payload: {
+    sourcePath: string;
+    destinationUrl: string;
+    active?: boolean;
+  }) => Promise<{ redirect?: SeoRedirect; redirects: SeoRedirect[]; warning?: string }>;
+  updateSeoRedirect: (
+    id: string,
+    payload: { sourcePath?: string; destinationUrl?: string; active?: boolean },
+  ) => Promise<{ redirect?: SeoRedirect; redirects: SeoRedirect[]; warning?: string }>;
+  deleteSeoRedirect: (id: string) => Promise<{ deleted: string; redirects: SeoRedirect[] }>;
+  saveSeoTracking: (payload: {
+    googleSiteVerification: string;
+    googleAnalyticsId: string;
+  }) => Promise<{ seoSettings: SeoSettings; siteConfig: SiteConfig }>;
+  saveSeoSchema: (
+    payload: Partial<SeoSchemaConfig>,
+  ) => Promise<{ seoSettings: SeoSettings }>;
+  runSeoHealthAudit: () => Promise<{ health: SeoHealthReport }>;
   sessionExpiredMessage: string | null;
   clearSessionExpiredMessage: () => void;
 }
@@ -190,6 +273,7 @@ const EMPTY_SITE_CONFIG: SiteConfig = {
 
 interface InitialCmsPayload {
   siteConfig?: SiteConfig;
+  seoSettings?: SeoSettings;
   offers?: OfferItem[];
   faqs?: FaqItem[];
   isDatabaseSeeded?: boolean;
@@ -271,6 +355,11 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(() =>
     initialPayload?.siteConfig ? sanitizeSiteConfig(initialPayload.siteConfig) : EMPTY_SITE_CONFIG,
   );
+  const [seoSettings, setSeoSettings] = useState<SeoSettings>(() =>
+    initialPayload?.seoSettings
+      ? { ...DEFAULT_SEO_SETTINGS, ...initialPayload.seoSettings }
+      : DEFAULT_SEO_SETTINGS,
+  );
   const [offers, setOffers] = useState<OfferItem[]>(() =>
     Array.isArray(initialPayload?.offers) ? initialPayload.offers : [],
   );
@@ -313,6 +402,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       try {
         const data = await apiRequest<{
           siteConfig: SiteConfig;
+          seoSettings?: SeoSettings;
           offers: OfferItem[];
           winners: WinnerItem[];
           reviews: ReviewItem[];
@@ -322,11 +412,15 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         }>(`/api/content?_t=${Date.now()}`, { method: 'GET' }, tokenOverride);
 
         const nextConfig = data.siteConfig ? sanitizeSiteConfig(data.siteConfig) : null;
+        const nextSeo = data.seoSettings
+          ? { ...DEFAULT_SEO_SETTINGS, ...data.seoSettings }
+          : null;
         const nextOffers = Array.isArray(data.offers) ? data.offers : [];
         const nextFaqs = Array.isArray(data.faqs) ? data.faqs : [];
         const nextSeeded = Boolean(data.isDatabaseSeeded);
         const nextSnapshot = JSON.stringify({
           siteConfig: nextConfig,
+          seoSettings: nextSeo,
           offers: nextOffers,
           faqs: nextFaqs,
           isDatabaseSeeded: nextSeeded,
@@ -335,6 +429,9 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         if (!silent || nextSnapshot !== lastPublicSnapshotRef.current) {
           if (nextConfig) {
             setSiteConfig(nextConfig);
+          }
+          if (nextSeo) {
+            setSeoSettings(nextSeo);
           }
           setOffers(nextOffers);
           setFaqs(nextFaqs);
@@ -851,6 +948,270 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     [authToken, handleUnauthorized],
   );
 
+  const fetchAdminSeo = useCallback(async (): Promise<AdminSeoBundle> => {
+    const res = await apiRequest<AdminSeoBundle>(
+      `/api/admin/seo?_t=${Date.now()}`,
+      { method: 'GET' },
+      authToken,
+      handleUnauthorized,
+    );
+    if (res.seoSettings) {
+      setSeoSettings({ ...DEFAULT_SEO_SETTINGS, ...res.seoSettings });
+    }
+    return res;
+  }, [authToken, handleUnauthorized]);
+
+  const saveSeoGlobal = useCallback(
+    async (payload: {
+      siteName: string;
+      defaultMetaTitle: string;
+      defaultMetaDescription: string;
+      defaultSocialImage: string;
+      faviconUrl: string;
+    }) => {
+      const res = await apiRequest<{ seoSettings: SeoSettings; siteConfig: SiteConfig }>(
+        '/api/admin/seo/global',
+        {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+      if (res.seoSettings) {
+        setSeoSettings({ ...DEFAULT_SEO_SETTINGS, ...res.seoSettings });
+      }
+      if (res.siteConfig) {
+        setSiteConfig(sanitizeSiteConfig(res.siteConfig));
+      }
+      return res;
+    },
+    [authToken, handleUnauthorized],
+  );
+
+  const saveSeoPage = useCallback(
+    async (pageKey: string, payload: Partial<SeoPageOverride> & { slug?: string }) => {
+      const res = await apiRequest<{
+        seoSettings: SeoSettings;
+        pages: SeoPageSummary[];
+        sitemapPreview: string;
+        sitemapUrlCount: number;
+      }>(
+        `/api/admin/seo/pages/${encodeURIComponent(pageKey)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+      if (res.seoSettings) {
+        setSeoSettings({ ...DEFAULT_SEO_SETTINGS, ...res.seoSettings });
+      }
+      if (pageKey.startsWith('offer:')) {
+        await loadSiteContent(authToken, { silent: true });
+      }
+      return res;
+    },
+    [authToken, handleUnauthorized, loadSiteContent],
+  );
+
+  const saveSeoRobots = useCallback(
+    async (robotsTxt: string, confirmBlockAll = false): Promise<SaveSeoRobotsResult> => {
+      const headers = new Headers({
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache',
+        Pragma: 'no-cache',
+      });
+      if (authToken) {
+        headers.set('Authorization', `Bearer ${authToken}`);
+      }
+      const response = await fetch('/api/admin/seo/robots', {
+        method: 'PUT',
+        cache: 'no-store',
+        headers,
+        body: JSON.stringify({ robotsTxt, confirmBlockAll }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        requiresConfirmation?: boolean;
+        blockReason?: string;
+        warning?: string;
+        seoSettings?: SeoSettings;
+        robotsPreview?: string;
+      };
+      if (response.status === 409 && payload.requiresConfirmation) {
+        return {
+          saved: false,
+          requiresConfirmation: true,
+          blockReason: payload.blockReason || payload.error,
+        };
+      }
+      if (!response.ok) {
+        if (response.status === 401) {
+          handleUnauthorized();
+        }
+        throw new Error(payload.error || `Failed to save robots.txt (${response.status})`);
+      }
+      if (payload.seoSettings) {
+        setSeoSettings({ ...DEFAULT_SEO_SETTINGS, ...payload.seoSettings });
+      }
+      return {
+        saved: true,
+        seoSettings: payload.seoSettings,
+        robotsPreview: payload.robotsPreview,
+        warning: payload.warning,
+      };
+    },
+    [authToken, handleUnauthorized],
+  );
+
+  const restoreDefaultRobots = useCallback(async () => {
+    const res = await apiRequest<{ seoSettings: SeoSettings; robotsPreview: string }>(
+      '/api/admin/seo/robots/restore',
+      { method: 'POST' },
+      authToken,
+      handleUnauthorized,
+    );
+    if (res.seoSettings) {
+      setSeoSettings({ ...DEFAULT_SEO_SETTINGS, ...res.seoSettings });
+    }
+    return res;
+  }, [authToken, handleUnauthorized]);
+
+  const regenerateSitemap = useCallback(async () => {
+    const res = await apiRequest<{
+      seoSettings: SeoSettings;
+      sitemapPreview: string;
+      sitemapUrlCount: number;
+      urls: string[];
+      generatedAt: string;
+    }>('/api/admin/seo/sitemap/regenerate', { method: 'POST' }, authToken, handleUnauthorized);
+    if (res.seoSettings) {
+      setSeoSettings({ ...DEFAULT_SEO_SETTINGS, ...res.seoSettings });
+    }
+    return res;
+  }, [authToken, handleUnauthorized]);
+
+  const toggleSitemapPage = useCallback(
+    async (pageKey: string, includeInSitemap: boolean) => {
+      const res = await apiRequest<{
+        seoSettings: SeoSettings;
+        pages: SeoPageSummary[];
+        sitemapPreview: string;
+        sitemapUrlCount: number;
+      }>(
+        '/api/admin/seo/sitemap/page',
+        {
+          method: 'PUT',
+          body: JSON.stringify({ pageKey, includeInSitemap }),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+      if (res.seoSettings) {
+        setSeoSettings({ ...DEFAULT_SEO_SETTINGS, ...res.seoSettings });
+      }
+      return res;
+    },
+    [authToken, handleUnauthorized],
+  );
+
+  const createSeoRedirect = useCallback(
+    async (payload: { sourcePath: string; destinationUrl: string; active?: boolean }) => {
+      return apiRequest<{ redirect?: SeoRedirect; redirects: SeoRedirect[]; warning?: string }>(
+        '/api/admin/seo/redirects',
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+    },
+    [authToken, handleUnauthorized],
+  );
+
+  const updateSeoRedirect = useCallback(
+    async (
+      id: string,
+      payload: { sourcePath?: string; destinationUrl?: string; active?: boolean },
+    ) => {
+      return apiRequest<{ redirect?: SeoRedirect; redirects: SeoRedirect[]; warning?: string }>(
+        `/api/admin/seo/redirects/${encodeURIComponent(id)}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+    },
+    [authToken, handleUnauthorized],
+  );
+
+  const deleteSeoRedirect = useCallback(
+    async (id: string) => {
+      return apiRequest<{ deleted: string; redirects: SeoRedirect[] }>(
+        `/api/admin/seo/redirects/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+        authToken,
+        handleUnauthorized,
+      );
+    },
+    [authToken, handleUnauthorized],
+  );
+
+  const saveSeoTracking = useCallback(
+    async (payload: { googleSiteVerification: string; googleAnalyticsId: string }) => {
+      const res = await apiRequest<{ seoSettings: SeoSettings; siteConfig: SiteConfig }>(
+        '/api/admin/seo/tracking',
+        {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+      if (res.seoSettings) {
+        setSeoSettings({ ...DEFAULT_SEO_SETTINGS, ...res.seoSettings });
+      }
+      if (res.siteConfig) {
+        setSiteConfig(sanitizeSiteConfig(res.siteConfig));
+      }
+      return res;
+    },
+    [authToken, handleUnauthorized],
+  );
+
+  const saveSeoSchema = useCallback(
+    async (payload: Partial<SeoSchemaConfig>) => {
+      const res = await apiRequest<{ seoSettings: SeoSettings }>(
+        '/api/admin/seo/schema',
+        {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        },
+        authToken,
+        handleUnauthorized,
+      );
+      if (res.seoSettings) {
+        setSeoSettings({ ...DEFAULT_SEO_SETTINGS, ...res.seoSettings });
+      }
+      return res;
+    },
+    [authToken, handleUnauthorized],
+  );
+
+  const runSeoHealthAudit = useCallback(async () => {
+    return apiRequest<{ health: SeoHealthReport }>(
+      `/api/admin/seo/health?_t=${Date.now()}`,
+      { method: 'GET' },
+      authToken,
+      handleUnauthorized,
+    );
+  }, [authToken, handleUnauthorized]);
+
   const value = useMemo<CmsContextValue>(
     () => ({
       authReady,
@@ -864,6 +1225,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       contentError,
       isDatabaseSeeded,
       siteConfig,
+      seoSettings,
       offers,
       winners,
       reviews,
@@ -890,6 +1252,19 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       seedDefaultsToDatabase,
       grantAdminRole,
       uploadMedia,
+      fetchAdminSeo,
+      saveSeoGlobal,
+      saveSeoPage,
+      saveSeoRobots,
+      restoreDefaultRobots,
+      regenerateSitemap,
+      toggleSitemapPage,
+      createSeoRedirect,
+      updateSeoRedirect,
+      deleteSeoRedirect,
+      saveSeoTracking,
+      saveSeoSchema,
+      runSeoHealthAudit,
       sessionExpiredMessage,
       clearSessionExpiredMessage,
     }),
@@ -905,6 +1280,7 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       contentError,
       isDatabaseSeeded,
       siteConfig,
+      seoSettings,
       offers,
       winners,
       reviews,
@@ -931,6 +1307,19 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       seedDefaultsToDatabase,
       grantAdminRole,
       uploadMedia,
+      fetchAdminSeo,
+      saveSeoGlobal,
+      saveSeoPage,
+      saveSeoRobots,
+      restoreDefaultRobots,
+      regenerateSitemap,
+      toggleSitemapPage,
+      createSeoRedirect,
+      updateSeoRedirect,
+      deleteSeoRedirect,
+      saveSeoTracking,
+      saveSeoSchema,
+      runSeoHealthAudit,
       sessionExpiredMessage,
       clearSessionExpiredMessage,
     ],

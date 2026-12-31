@@ -35,7 +35,18 @@ import {
   type SiteConfig,
 } from '../../src/types/cms.ts';
 import type { EnvBindings } from './d1Handler.ts';
-import { loadPublicSeoState, resolveCanonicalOrigin } from './d1Handler.ts';
+import {
+  findActiveRedirectForPath,
+  loadPublicSeoState,
+  resolveCanonicalOrigin,
+} from './d1Handler.ts';
+import {
+  SEO_STATIC_PAGES,
+  sanitizeGaMeasurementId,
+  sanitizeSeoPageSlug,
+  type SeoPageOverride,
+  type SeoSettings,
+} from '../../src/types/seo.ts';
 
 export type SeoPageKind =
   | 'home'
@@ -60,16 +71,19 @@ export interface SeoResolution {
   keywords?: string;
   robots: string;
   ogType: 'website' | 'article';
+  socialTitle?: string;
   socialImage: string;
   socialImageAlt: string;
   preloadImage?: string;
   modifiedTime?: string;
   articleTags?: string[];
   googleSiteVerification?: string;
+  googleAnalyticsId?: string;
   jsonLd: Record<string, unknown>;
   bodyHtml: string;
   initialData: {
     siteConfig: SiteConfig;
+    seoSettings?: SeoSettings;
     offers: OfferItem[];
     faqs: FaqItem[];
     isDatabaseSeeded: boolean;
@@ -407,8 +421,42 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     };
   }
 
-  const { siteConfig, allOffers, faqs, isDatabaseSeeded, fromDatabase } =
+  const { siteConfig, seoSettings, allOffers, faqs, isDatabaseSeeded, fromDatabase } =
     await loadPublicSeoState(env);
+
+  // 1b. Execute admin-configured active 301 redirects from database immediately
+  if (fromDatabase && env.DB && rawPathname !== '/') {
+    const matchedRedirect = await findActiveRedirectForPath(env.DB, rawPathname);
+    if (matchedRedirect) {
+      const search = requestUrl.search || '';
+      const target = /^https?:\/\//i.test(matchedRedirect.destinationUrl)
+        ? matchedRedirect.destinationUrl
+        : `${origin}${matchedRedirect.destinationUrl}${search}`;
+      return {
+        status: 301,
+        redirectLocation: target,
+        kind: 'home',
+        canonicalPathname: rawPathname,
+        canonicalUrl: target,
+        title: '',
+        description: '',
+        robots: 'noindex, follow',
+        ogType: 'website',
+        socialImage: '',
+        socialImageAlt: '',
+        jsonLd: {},
+        bodyHtml: '',
+        initialData: {
+          siteConfig,
+          seoSettings,
+          offers: [],
+          faqs: [],
+          isDatabaseSeeded,
+          fromDatabase: true,
+        },
+      };
+    }
+  }
 
   // If Cloudflare D1 is temporarily unreachable or unconfigured, never flash built-in preview/seed
   // data. Render a neutral loading shell matching App.tsx so the client fetches live D1 directly.
@@ -498,28 +546,46 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     legacyExpiredSegment = key;
   }
 
-  const brandName = siteConfig.brandName || 'Reward Radar US';
+  const brandName = seoSettings.siteName || siteConfig.brandName || 'Reward Radar US';
   const googleSiteVerification = sanitizeGoogleVerificationCode(
-    siteConfig.googleSiteVerification || env.GOOGLE_SITE_VERIFICATION,
+    seoSettings.googleSiteVerification ||
+      siteConfig.googleSiteVerification ||
+      env.GOOGLE_SITE_VERIFICATION,
   );
-  const logoAbsolute = toPublicImageUrl(siteConfig.logoUrl || siteConfig.faviconUrl, origin);
-  const orgId = `${origin}/#organization`;
-  const websiteId = `${origin}/#website`;
+  const googleAnalyticsId = sanitizeGaMeasurementId(seoSettings.googleAnalyticsId);
+  const defaultSocialImageAbsolute = toPublicImageUrl(
+    seoSettings.defaultSocialImage || siteConfig.heroImageUrl,
+    origin,
+  );
+  const schemaCfg = seoSettings.schema;
+  const schemaOrigin = schemaCfg?.siteUrl?.trim() || origin;
+  const logoAbsolute = toPublicImageUrl(
+    schemaCfg?.logoUrl || siteConfig.logoUrl || seoSettings.faviconUrl || siteConfig.faviconUrl,
+    origin,
+  );
+  const orgId = `${schemaOrigin}/#organization`;
+  const websiteId = `${schemaOrigin}/#website`;
+  const schemaEnabled = schemaCfg ? schemaCfg.enabled !== false : true;
   const baseOrgNode: Record<string, unknown> = {
-    '@type': 'Organization',
+    '@type': schemaCfg?.orgType || 'Organization',
     '@id': orgId,
-    name: brandName,
-    alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
-    url: `${origin}/`,
-    areaServed: 'US',
+    name: schemaCfg?.orgName?.trim() || brandName,
+    alternateName:
+      schemaCfg?.alternateNames && schemaCfg.alternateNames.length > 0
+        ? schemaCfg.alternateNames
+        : ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
+    url: `${schemaOrigin}/`,
+    ...(schemaCfg?.description?.trim() ? { description: schemaCfg.description.trim() } : {}),
+    areaServed: schemaCfg?.areaServed?.trim() || 'US',
     ...(logoAbsolute ? { logo: { '@type': 'ImageObject', url: logoAbsolute } } : {}),
-    ...(siteConfig.contactEmail
+    ...(schemaCfg?.sameAs && schemaCfg.sameAs.length > 0 ? { sameAs: schemaCfg.sameAs } : {}),
+    ...(schemaCfg?.contactEmail?.trim() || siteConfig.contactEmail
       ? {
           contactPoint: {
             '@type': 'ContactPoint',
-            contactType: 'editorial support',
-            email: siteConfig.contactEmail,
-            areaServed: 'US',
+            contactType: schemaCfg?.contactType?.trim() || 'editorial support',
+            email: schemaCfg?.contactEmail?.trim() || siteConfig.contactEmail,
+            areaServed: schemaCfg?.areaServed?.trim() || 'US',
           },
         }
       : {}),
@@ -529,17 +595,86 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     '@type': 'WebSite',
     '@id': websiteId,
     name: brandName,
-    alternateName: ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
-    url: `${origin}/`,
+    alternateName:
+      schemaCfg?.alternateNames && schemaCfg.alternateNames.length > 0
+        ? schemaCfg.alternateNames
+        : ['Reward Radar', 'Reward Radar US', `${brandName} Online Offers`],
+    url: `${schemaOrigin}/`,
     publisher: { '@id': orgId },
     inLanguage: 'en-US',
     keywords: buildSeoKeywords([], brandName),
-    description: buildHomeMetaDescription(siteConfig),
+    description:
+      schemaCfg?.description?.trim() ||
+      seoSettings.defaultMetaDescription ||
+      buildHomeMetaDescription(siteConfig),
   };
+
+  const customJsonLdNodes: Array<Record<string, unknown>> = [];
+  if (schemaEnabled && schemaCfg?.customJsonLd?.trim()) {
+    try {
+      const parsed = JSON.parse(schemaCfg.customJsonLd) as unknown;
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item && typeof item === 'object' && !Array.isArray(item)) {
+            customJsonLdNodes.push(item as Record<string, unknown>);
+          }
+        }
+      } else if (parsed && typeof parsed === 'object') {
+        const rec = parsed as Record<string, unknown>;
+        if (Array.isArray(rec['@graph'])) {
+          for (const item of rec['@graph']) {
+            if (item && typeof item === 'object' && !Array.isArray(item)) {
+              customJsonLdNodes.push(item as Record<string, unknown>);
+            }
+          }
+        } else {
+          customJsonLdNodes.push(rec);
+        }
+      }
+    } catch {
+      // Ignore malformed custom JSON-LD
+    }
+  }
+
+  const getPageOverride = (pageKey: string): SeoPageOverride | undefined =>
+    seoSettings.pageOverrides?.[pageKey];
+
+  // Resolve custom static page slug aliases
+  const staticPathAliasKey = (() => {
+    const trimmed = rawPathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+    if (!trimmed || trimmed.includes('/')) return null;
+    for (const sp of SEO_STATIC_PAGES) {
+      if (sp.pageKey === 'home') continue;
+      const customSlug = sanitizeSeoPageSlug(seoSettings.pageOverrides?.[sp.pageKey]?.customSlug);
+      if (customSlug && customSlug === trimmed) {
+        return sp.defaultPath;
+      }
+    }
+    return null;
+  })();
+
+  // Resolve custom category slug alias
+  const categoryPathAliasSlug = (() => {
+    const m = rawPathname.match(/^\/category\/([^/]+)$/);
+    if (!m) return null;
+    const incoming = sanitizeSeoPageSlug(m[1]);
+    if (!incoming) return null;
+    for (const [key, ov] of Object.entries(seoSettings.pageOverrides || {})) {
+      if (!key.startsWith('cat:')) continue;
+      const customSlug = sanitizeSeoPageSlug(ov.customSlug);
+      if (customSlug && customSlug === incoming) {
+        return key.slice(4);
+      }
+    }
+    return null;
+  })();
+
+  const effectiveRoutePathname = staticPathAliasKey || rawPathname;
 
   const makeOutput = (params: {
     status: number;
     kind: SeoPageKind;
+    pageKey?: string;
     canonicalPathname: string;
     title: string;
     description: string;
@@ -555,19 +690,49 @@ export async function resolveSeoPage(requestUrl: URL, env: EnvBindings): Promise
     mainHtml: string;
     headerHtml?: string;
   }): SeoResolution => {
-    const canonicalUrl = `${origin}${params.canonicalPathname}`;
+    const ov = params.pageKey ? getPageOverride(params.pageKey) : undefined;
+    const resolvedTitle = ov?.metaTitle?.trim() || params.title;
+    const resolvedDescription = ov?.metaDescription?.trim() || params.description;
+    const resolvedSocialTitle = ov?.socialTitle?.trim() || resolvedTitle;
+    const customCanonical = ov?.canonicalUrl?.trim();
+    let canonicalUrl = `${origin}${params.canonicalPathname}`;
+    if (customCanonical) {
+      if (customCanonical.startsWith('/') && !customCanonical.startsWith('//')) {
+        canonicalUrl = `${origin}${customCanonical}`;
+      } else if (/^https?:\/\/.+/i.test(customCanonical)) {
+        canonicalUrl = customCanonical;
+      }
+    }
     const socialImage =
+      toPublicImageUrl(ov?.socialImage, origin) ||
       params.socialImage ||
-      toPublicImageUrl(siteConfig.heroImageUrl, origin) ||
+      defaultSocialImageAbsolute ||
       logoAbsolute ||
       `${origin}/favicon-512x512.png`;
     const socialImageAlt =
-      params.socialImageAlt || `${brandName} verified US online offers and rewards`;
+      ov?.imageAlt?.trim() ||
+      params.socialImageAlt ||
+      `${brandName} verified US online offers and rewards`;
 
-    const jsonLd: Record<string, unknown> = {
-      '@context': 'https://schema.org',
-      '@graph': [baseWebSiteNode, baseOrgNode, ...(params.extraGraph ?? [])],
-    };
+    const robotsValue = ov?.noIndex
+      ? 'noindex, follow'
+      : params.robots ||
+        'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+
+    const jsonLd: Record<string, unknown> = schemaEnabled
+      ? {
+          '@context': 'https://schema.org',
+          '@graph': [
+            baseWebSiteNode,
+            baseOrgNode,
+            ...(params.extraGraph ?? []),
+            ...customJsonLdNodes,
+          ],
+        }
+      : {
+          '@context': 'https://schema.org',
+          '@graph': [...customJsonLdNodes],
+        };
 
     const bodyHtml = `<div class="bg-[#F3F4F6] text-slate-900 selection:bg-red-100 overflow-x-hidden pt-0 min-h-screen flex flex-col">
 ${params.headerHtml || buildNavHtml(siteConfig)}
@@ -580,23 +745,24 @@ ${buildFooterHtml(siteConfig, activeCategories)}
       kind: params.kind,
       canonicalPathname: params.canonicalPathname,
       canonicalUrl,
-      title: params.title,
-      description: params.description,
+      title: resolvedTitle,
+      description: resolvedDescription,
       keywords: params.keywords || buildSeoKeywords([], brandName),
-      robots:
-        params.robots ||
-        'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+      robots: robotsValue,
       ogType: params.ogType || 'website',
+      socialTitle: resolvedSocialTitle,
       socialImage,
       socialImageAlt,
       preloadImage: params.preloadImage,
       modifiedTime: params.modifiedTime,
       articleTags: params.articleTags,
       googleSiteVerification: googleSiteVerification || undefined,
+      googleAnalyticsId,
       jsonLd,
       bodyHtml,
       initialData: {
         siteConfig,
+        seoSettings,
         offers: activeOffers,
         faqs,
         isDatabaseSeeded,
@@ -607,8 +773,9 @@ ${buildFooterHtml(siteConfig, activeCategories)}
 
   // Route: HOME
   if (rawPathname === '/') {
-    const title = buildHomeMetaTitle(siteConfig);
-    const description = buildHomeMetaDescription(siteConfig);
+    const title = seoSettings.defaultMetaTitle?.trim() || buildHomeMetaTitle({ ...siteConfig, brandName });
+    const description =
+      seoSettings.defaultMetaDescription?.trim() || buildHomeMetaDescription({ ...siteConfig, brandName });
     const extraGraph: Array<Record<string, unknown>> = [
       {
         '@type': 'CollectionPage',
@@ -766,6 +933,7 @@ ${
     return makeOutput({
       status: 200,
       kind: 'home',
+      pageKey: 'home',
       canonicalPathname: '/',
       title,
       description,
@@ -784,12 +952,17 @@ ${
     } catch {
       // Keep raw slug
     }
-    const categoryInfo: OfferCategoryInfo | null = getCategoryBySlug(rawSlug);
+    const categoryInfo: OfferCategoryInfo | null = getCategoryBySlug(
+      categoryPathAliasSlug || rawSlug,
+    );
     if (categoryInfo) {
       const catOffers = activeOffers.filter(
         (o) => getCategorySlug(o.category) === categoryInfo.slug,
       );
-      const canonicalPath = `/category/${encodeURIComponent(categoryInfo.slug)}`;
+      const customCatSlug = sanitizeSeoPageSlug(
+        seoSettings.pageOverrides?.[`cat:${categoryInfo.slug}`]?.customSlug,
+      );
+      const canonicalPath = `/category/${encodeURIComponent(customCatSlug || categoryInfo.slug)}`;
       const title = buildCategoryMetaTitle(categoryInfo.label, brandName);
       const description = formatMetaDescription(
         categoryInfo.description,
@@ -835,6 +1008,7 @@ ${
       return makeOutput({
         status: 200,
         kind: 'category',
+        pageKey: `cat:${categoryInfo.slug}`,
         canonicalPathname: canonicalPath,
         title,
         description,
@@ -846,7 +1020,7 @@ ${
   }
 
   // Route: ABOUT (/about)
-  if (rawPathname === '/about') {
+  if (effectiveRoutePathname === '/about') {
     const title = buildStaticPageTitle('about', brandName);
     const description = formatMetaDescription(
       `Learn how ${brandName} manually verifies US reward offers, reviews partner terms, and cites official sources before publishing.`,
@@ -869,7 +1043,8 @@ ${
     return makeOutput({
       status: 200,
       kind: 'about',
-      canonicalPathname: '/about',
+      pageKey: 'about',
+      canonicalPathname: rawPathname,
       title,
       description,
       extraGraph: [
@@ -877,14 +1052,14 @@ ${
           '@type': 'BreadcrumbList',
           itemListElement: [
             { '@type': 'ListItem', position: 1, name: brandName, item: `${origin}/` },
-            { '@type': 'ListItem', position: 2, name: 'About Us', item: `${origin}/about` },
+            { '@type': 'ListItem', position: 2, name: 'About Us', item: `${origin}${rawPathname}` },
           ],
         },
         {
           '@type': 'AboutPage',
           name: title,
           description,
-          url: `${origin}/about`,
+          url: `${origin}${rawPathname}`,
         },
       ],
       mainHtml,
@@ -892,7 +1067,7 @@ ${
   }
 
   // Route: CONTACT (/contact)
-  if (rawPathname === '/contact') {
+  if (effectiveRoutePathname === '/contact') {
     const title = buildStaticPageTitle('contact', brandName);
     const description = formatMetaDescription(
       `Contact ${brandName} to report expired offers, request listing corrections, or reach our US editorial verification desk.`,
@@ -914,7 +1089,8 @@ ${
     return makeOutput({
       status: 200,
       kind: 'contact',
-      canonicalPathname: '/contact',
+      pageKey: 'contact',
+      canonicalPathname: rawPathname,
       title,
       description,
       extraGraph: [
@@ -922,14 +1098,14 @@ ${
           '@type': 'BreadcrumbList',
           itemListElement: [
             { '@type': 'ListItem', position: 1, name: brandName, item: `${origin}/` },
-            { '@type': 'ListItem', position: 2, name: 'Contact Us', item: `${origin}/contact` },
+            { '@type': 'ListItem', position: 2, name: 'Contact Us', item: `${origin}${rawPathname}` },
           ],
         },
         {
           '@type': 'ContactPage',
           name: title,
           description,
-          url: `${origin}/contact`,
+          url: `${origin}${rawPathname}`,
         },
       ],
       mainHtml,
@@ -937,7 +1113,7 @@ ${
   }
 
   // Route: PRIVACY POLICY (/privacy-policy)
-  if (rawPathname === '/privacy-policy') {
+  if (effectiveRoutePathname === '/privacy-policy') {
     const label = siteConfig.privacyPolicyLabel || 'Privacy Policy';
     const title = buildStaticPageTitle('privacy', brandName, label);
     const description = formatMetaDescription(
@@ -955,7 +1131,8 @@ ${
     return makeOutput({
       status: 200,
       kind: 'privacy',
-      canonicalPathname: '/privacy-policy',
+      pageKey: 'privacy',
+      canonicalPathname: rawPathname,
       title,
       description,
       extraGraph: [
@@ -963,7 +1140,7 @@ ${
           '@type': 'BreadcrumbList',
           itemListElement: [
             { '@type': 'ListItem', position: 1, name: brandName, item: `${origin}/` },
-            { '@type': 'ListItem', position: 2, name: label, item: `${origin}/privacy-policy` },
+            { '@type': 'ListItem', position: 2, name: label, item: `${origin}${rawPathname}` },
           ],
         },
       ],
@@ -972,7 +1149,7 @@ ${
   }
 
   // Route: TERMS OF SERVICE (/terms)
-  if (rawPathname === '/terms') {
+  if (effectiveRoutePathname === '/terms') {
     const label = siteConfig.termsOfServiceLabel || 'Terms of Service';
     const title = buildStaticPageTitle('terms', brandName, label);
     const description = formatMetaDescription(
@@ -990,7 +1167,8 @@ ${
     return makeOutput({
       status: 200,
       kind: 'terms',
-      canonicalPathname: '/terms',
+      pageKey: 'terms',
+      canonicalPathname: rawPathname,
       title,
       description,
       extraGraph: [
@@ -998,7 +1176,7 @@ ${
           '@type': 'BreadcrumbList',
           itemListElement: [
             { '@type': 'ListItem', position: 1, name: brandName, item: `${origin}/` },
-            { '@type': 'ListItem', position: 2, name: label, item: `${origin}/terms` },
+            { '@type': 'ListItem', position: 2, name: label, item: `${origin}${rawPathname}` },
           ],
         },
       ],
@@ -1007,7 +1185,7 @@ ${
   }
 
   // Route: DISCLOSURES (/disclosures)
-  if (rawPathname === '/disclosures') {
+  if (effectiveRoutePathname === '/disclosures') {
     const title = buildStaticPageTitle('disclosures', brandName);
     const description = formatMetaDescription(
       `Read ${brandName} Offer Disclosure, Advertising Disclosure, and independent Brand Disclaimer notices for all US promotional listings.`,
@@ -1035,7 +1213,8 @@ ${
     return makeOutput({
       status: 200,
       kind: 'disclosures',
-      canonicalPathname: '/disclosures',
+      pageKey: 'disclosures',
+      canonicalPathname: rawPathname,
       title,
       description,
       extraGraph: [
@@ -1043,7 +1222,7 @@ ${
           '@type': 'BreadcrumbList',
           itemListElement: [
             { '@type': 'ListItem', position: 1, name: brandName, item: `${origin}/` },
-            { '@type': 'ListItem', position: 2, name: 'Disclosures & Disclaimers', item: `${origin}/disclosures` },
+            { '@type': 'ListItem', position: 2, name: 'Disclosures & Disclaimers', item: `${origin}${rawPathname}` },
           ],
         },
       ],
@@ -1570,6 +1749,7 @@ ${
       return makeOutput({
         status: 200,
         kind: 'offer',
+        pageKey: `offer:${activeOffer.id}`,
         canonicalPathname: canonicalPath,
         title,
         description,
@@ -1680,9 +1860,11 @@ function removeHeadTag(html: string, pattern: RegExp): string {
 export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution): string {
   let html = templateHtml;
 
-  const rawSiteName = seo.initialData.siteConfig?.brandName || 'Reward Radar US';
+  const rawSiteName =
+    seo.initialData.seoSettings?.siteName || seo.initialData.siteConfig?.brandName || 'Reward Radar US';
   const safeSiteName = escapeHtml(rawSiteName);
   const safeTitle = escapeHtml(seo.title);
+  const safeSocialTitle = escapeHtml(seo.socialTitle || seo.title);
   const safeDesc = escapeHtml(seo.description);
   const safeKeywords = escapeHtml(seo.keywords || buildSeoKeywords([], rawSiteName));
   const safeCanonical = escapeHtml(seo.canonicalUrl);
@@ -1690,7 +1872,11 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
   const safeOgType = escapeHtml(seo.ogType);
   const safeSocialImage = escapeHtml(seo.socialImage);
   const safeSocialImageAlt = escapeHtml(seo.socialImageAlt || `${rawSiteName} verified US online offers`);
-  const configuredFavicon = (seo.initialData.siteConfig?.faviconUrl ?? '').trim();
+  const configuredFavicon = (
+    seo.initialData.seoSettings?.faviconUrl ||
+    seo.initialData.siteConfig?.faviconUrl ||
+    ''
+  ).trim();
   const isIndexable = !seo.robots.toLowerCase().startsWith('noindex');
 
   html = replaceOrInsertHeadTag(html, /<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
@@ -1720,6 +1906,22 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
       /<meta\s+name="google-site-verification"[\s\S]*?>/i,
       `<meta name="google-site-verification" content="${escapeHtml(seo.googleSiteVerification)}" />`,
     );
+  }
+  // Dynamically replace or remove Google Analytics gtag.js block
+  const gaBlockRegex =
+    /<!--\s*Google tag \(gtag\.js\)\s*-->\s*<script[^>]*googletagmanager\.com\/gtag\/js[^>]*><\/script>\s*<script>[\s\S]*?<\/script>/i;
+  if (seo.googleAnalyticsId !== undefined) {
+    const cleanGaId = sanitizeGaMeasurementId(seo.googleAnalyticsId);
+    if (cleanGaId) {
+      const gaSnippet = `<!-- Google tag (gtag.js) -->\n<script async src="https://www.googletagmanager.com/gtag/js?id=${escapeHtml(cleanGaId)}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}\n  gtag('js', new Date());\n  gtag('config', '${escapeHtml(cleanGaId)}');\n</script>`;
+      if (gaBlockRegex.test(html)) {
+        html = html.replace(gaBlockRegex, gaSnippet);
+      } else {
+        html = html.replace('</head>', `  ${gaSnippet}\n</head>`);
+      }
+    } else if (gaBlockRegex.test(html)) {
+      html = html.replace(gaBlockRegex, '');
+    }
   }
   html = replaceOrInsertHeadTag(
     html,
@@ -1823,7 +2025,7 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
   html = replaceOrInsertHeadTag(
     html,
     /<meta\s+property="og:title"[\s\S]*?>/i,
-    `<meta property="og:title" content="${safeTitle}" />`,
+    `<meta property="og:title" content="${safeSocialTitle}" />`,
   );
   html = replaceOrInsertHeadTag(
     html,
@@ -1884,7 +2086,7 @@ export function injectSeoIntoTemplate(templateHtml: string, seo: SeoResolution):
   html = replaceOrInsertHeadTag(
     html,
     /<meta\s+name="twitter:title"[\s\S]*?>/i,
-    `<meta name="twitter:title" content="${safeTitle}" />`,
+    `<meta name="twitter:title" content="${safeSocialTitle}" />`,
   );
   html = replaceOrInsertHeadTag(
     html,

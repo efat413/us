@@ -44,6 +44,7 @@ import {
   OfferLandingStyleControls,
 } from './LandingCopyEditorTab';
 import { OfferDetailPage, type LandingCopySectionKey } from './OfferDetailPage';
+import { SeoManagerTab } from './SeoManagerTab';
 import {
   BLUEPRINT_LIMITS,
   DEFAULT_OFFER_CATEGORY,
@@ -71,6 +72,7 @@ export type AdminTab =
   | 'offers'
   | 'landing'
   | 'hero'
+  | 'seo'
   | 'sections'
   | 'faqs'
   | 'api-health'
@@ -859,6 +861,7 @@ export function AdminPanelDrawer({
       items: [
         { id: 'landing', label: 'Landing Page', icon: SlidersHorizontal },
         { id: 'hero', label: 'Brand & Hero', icon: LayoutTemplate },
+        { id: 'seo', label: 'SEO', icon: Globe },
         { id: 'sections', label: 'Trust, SEO & Legal', icon: FileText },
       ],
     },
@@ -878,6 +881,7 @@ export function AdminPanelDrawer({
     offers: 'Create and manage offer landing pages, headlines, descriptions, and SEO.',
     landing: 'Edit every single-offer landing page label, heading, list, and banner crop/ratio.',
     hero: 'Update your brand identity, favicon, homepage headline, and hero visual.',
+    seo: 'Manage global SEO, page metadata, robots.txt, sitemap.xml, 301 redirects, tracking, schema, and SEO health.',
     sections: 'Configure Google Search Console, editorial disclosures, contact info, and legal pages.',
     faqs: 'Manage homepage questions published to visitors and FAQPage schema.',
     'api-health': 'Ping all configured Gemini and AI provider API keys live to check quota and status.',
@@ -3133,6 +3137,11 @@ export function AdminPanelDrawer({
                   />
                 </div>
               )}
+
+              {/* ============================================================
+                  SEO MANAGER TAB (8 SECTIONS)
+                 ============================================================ */}
+              {activeTab === 'seo' && <SeoManagerTab onNotify={notify} />}
 
               {/* ============================================================
                   API PING TEST TAB

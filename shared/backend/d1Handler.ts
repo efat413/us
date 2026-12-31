@@ -24,6 +24,39 @@ import {
   DEFAULT_SEED_SITE_CONFIG,
   DEFAULT_SEED_WINNERS,
 } from './defaultSeed.ts';
+import {
+  RESERVED_ROOT_SEGMENTS,
+  sanitizeGoogleVerificationCode,
+} from '../../src/types/cms.ts';
+import {
+  DEFAULT_SEO_SETTINGS,
+  buildDefaultRobotsTxt,
+  detectWholeSiteRobotsBlock,
+  isValidGaMeasurementId,
+  normalizeRedirectPath,
+  sanitizeGaMeasurementId,
+  sanitizeRedirectDestination,
+  sanitizeSeoImageUrl,
+  sanitizeSeoPageOverride,
+  sanitizeSeoPageSlug,
+  validateRedirectNoLoop,
+  validateSeoSchema,
+  type SeoPageOverride,
+  type SeoRedirect,
+  type SeoSchemaConfig,
+  type SeoSettings,
+} from '../../src/types/seo.ts';
+import {
+  buildAllSeoPages,
+  buildDynamicSitemapXml,
+  buildSeededSeoSettings,
+  findActiveRedirectForPath,
+  loadSeoRedirectsFromDb,
+  loadSeoSettingsFromDb,
+  renderEffectiveRobotsTxt,
+  runSeoHealthAudit,
+  saveSeoSettingsToDb,
+} from './seoManager.ts';
 
 export interface D1Meta {
   changes?: number;
@@ -1152,12 +1185,29 @@ async function runEnsureInitialized(db: D1DatabaseLike): Promise<void> {
       value TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS seo_settings (
+      id TEXT PRIMARY KEY,
+      settings_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      updated_by TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS seo_redirects (
+      id TEXT PRIMARY KEY,
+      source_path TEXT UNIQUE NOT NULL,
+      destination_url TEXT NOT NULL,
+      status_code INTEGER NOT NULL DEFAULT 301,
+      active INTEGER NOT NULL DEFAULT 1,
+      hit_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
     `CREATE INDEX IF NOT EXISTS idx_offers_active_sort ON offers (active, sort_order)`,
     `CREATE INDEX IF NOT EXISTS idx_winners_status_sort ON winners (status, sort_order)`,
     `CREATE INDEX IF NOT EXISTS idx_reviews_approved ON reviews (approved, created_at)`,
     `CREATE INDEX IF NOT EXISTS idx_faqs_active_sort ON faqs (active, sort_order)`,
     `CREATE INDEX IF NOT EXISTS idx_password_resets_email_created ON password_resets (email, created_at)`,
     `CREATE INDEX IF NOT EXISTS idx_password_resets_token_hash ON password_resets (token_hash)`,
+    `CREATE INDEX IF NOT EXISTS idx_seo_redirects_active_source ON seo_redirects (active, source_path)`,
   ];
 
   await db.batch(ddlStatements.map((sql) => db.prepare(sql)));
@@ -1442,6 +1492,7 @@ export function resolveCanonicalOrigin(requestUrl: URL, env: EnvBindings): strin
 
 export async function loadPublicSeoState(rawEnv: EnvBindings): Promise<{
   siteConfig: SiteConfig;
+  seoSettings: SeoSettings;
   allOffers: OfferItem[];
   faqs: FaqItem[];
   isDatabaseSeeded: boolean;
@@ -1459,6 +1510,7 @@ export async function loadPublicSeoState(rawEnv: EnvBindings): Promise<{
   if (!env?.DB) {
     return {
       siteConfig: emptyConfig,
+      seoSettings: buildSeededSeoSettings(emptyConfig),
       allOffers: [],
       faqs: [],
       isDatabaseSeeded: false,
@@ -1492,8 +1544,11 @@ export async function loadPublicSeoState(rawEnv: EnvBindings): Promise<{
       }
     }
 
+    const seoSettings = await loadSeoSettingsFromDb(env.DB, siteConfig);
+
     return {
       siteConfig,
+      seoSettings,
       allOffers: (offersRes.results ?? []).map(mapOfferRow),
       faqs: (faqsRes.results ?? []).map(mapFaqRow),
       isDatabaseSeeded: Boolean(configRow),
@@ -1503,6 +1558,7 @@ export async function loadPublicSeoState(rawEnv: EnvBindings): Promise<{
     console.error('loadPublicSeoState D1 read error:', err);
     return {
       siteConfig: emptyConfig,
+      seoSettings: buildSeededSeoSettings(emptyConfig),
       allOffers: [],
       faqs: [],
       isDatabaseSeeded: false,
@@ -1510,6 +1566,8 @@ export async function loadPublicSeoState(rawEnv: EnvBindings): Promise<{
     };
   }
 }
+
+export { findActiveRedirectForPath };
 
 const DYNAMIC_FAVICON_PATHS = new Set([
   '/favicon.ico',
@@ -1590,20 +1648,23 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
   const origin = resolveCanonicalOrigin(url, env);
 
   if (path === '/robots.txt') {
-    const body = [
-      'User-agent: *',
-      'Allow: /',
-      'Allow: /api/media/',
-      'Disallow: /api/',
-      '',
-      `Sitemap: ${origin}/sitemap.xml`,
-      '',
-    ].join('\n');
+    let body = buildDefaultRobotsTxt(origin);
+    if (env?.DB) {
+      try {
+        await ensureInitialized(env.DB);
+        const siteConfig = await loadSiteConfigForSeo(env);
+        const seoSettings = await loadSeoSettingsFromDb(env.DB, siteConfig);
+        body = renderEffectiveRobotsTxt(seoSettings, origin);
+      } catch (err) {
+        console.error('Dynamic robots.txt read error:', err);
+      }
+    }
     return new Response(method === 'HEAD' ? null : body, {
       status: 200,
       headers: {
         'Content-Type': 'text/plain; charset=utf-8',
-        'Cache-Control': 'public, max-age=300',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+        'Pragma': 'no-cache',
         'X-Content-Type-Options': 'nosniff',
       },
     });
@@ -1779,143 +1840,60 @@ export async function handleSeoRequest(request: Request, rawEnv: EnvBindings): P
     return null;
   }
 
-  const toPublicImage = (raw?: string): string | undefined => {
-    const trimmed = (raw ?? '').trim();
-    if (!trimmed || trimmed.startsWith('data:')) return undefined;
-    try {
-      return new URL(trimmed, origin).toString();
-    } catch {
-      return undefined;
-    }
-  };
-
   let homeLastMod = '';
-  let offerEntries: Array<{
-    loc: string;
-    lastmod?: string;
-    imageLoc?: string;
-    imageTitle?: string;
-    imageCaption?: string;
-  }> = [];
-  let activeCategories: ReturnType<typeof getActiveCategories> = [];
+  let siteConfigForSitemap = DEFAULT_SEED_SITE_CONFIG;
+  let seoSettingsForSitemap = DEFAULT_SEO_SETTINGS;
+  let allOffersForSitemap: OfferItem[] = [];
 
   if (env?.DB) {
     try {
       await ensureInitialized(env.DB);
       const [configRow, offersRes] = await Promise.all([
-        env.DB.prepare('SELECT updated_at FROM site_config WHERE id = ?')
+        env.DB.prepare('SELECT config_json, updated_at FROM site_config WHERE id = ?')
           .bind('main')
-          .first<{ updated_at?: string }>(),
+          .first<{ config_json?: string; updated_at?: string }>(),
         env.DB.prepare(
-          'SELECT id, name, brand, amount, slug, category, image, last_verified_at, updated_at FROM offers WHERE active = 1 ORDER BY sort_order ASC',
-        ).all<{
-          id: string;
-          name: string;
-          brand?: string;
-          amount?: string;
-          slug?: string;
-          category?: string;
-          image?: string;
-          last_verified_at?: string;
-          updated_at?: string;
-        }>(),
+          `SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug,
+                  category, meta_description, details, eligibility, how_it_works, terms, verified_source, last_verified_at,
+                  active, sort_order
+           FROM offers ORDER BY sort_order ASC, created_at ASC LIMIT 200`,
+        ).all<OfferRow>(),
       ]);
 
       if (configRow?.updated_at) {
         homeLastMod = configRow.updated_at.slice(0, 10);
       }
-
-      const activeOffers = offersRes.results ?? [];
-      activeCategories = getActiveCategories(
-        activeOffers.map((o) => ({ category: o.category, active: true })),
-      );
-      const { offerSlugById } = buildOfferSlugMaps(activeOffers);
-      offerEntries = activeOffers.map((offer) => {
-        const slug = offerSlugById.get(offer.id) || offer.id;
-        const rawMod = offer.updated_at?.slice(0, 10) || offer.last_verified_at?.slice(0, 10);
-        const lastmod = rawMod && /^\d{4}-\d{2}-\d{2}$/.test(rawMod) ? rawMod : undefined;
-        const imageLoc = toPublicImage(offer.image);
-        return {
-          loc: `${origin}/${encodeURIComponent(slug)}`,
-          lastmod,
-          imageLoc,
-          imageTitle: imageLoc ? `${offer.name}${offer.amount ? ` (${offer.amount})` : ''}` : undefined,
-          imageCaption: imageLoc
-            ? `${offer.name} – ${offer.brand || 'Verified Partner'} ${offer.amount || ''} US promotional offer`.replace(/\s+/g, ' ').trim()
-            : undefined,
-        };
-      });
+      if (configRow?.config_json) {
+        try {
+          siteConfigForSitemap = sanitizeSiteConfigServer(JSON.parse(configRow.config_json), true);
+        } catch {
+          siteConfigForSitemap = DEFAULT_SEED_SITE_CONFIG;
+        }
+      }
+      seoSettingsForSitemap = await loadSeoSettingsFromDb(env.DB, siteConfigForSitemap);
+      if (seoSettingsForSitemap.sitemapLastGeneratedAt && !homeLastMod) {
+        homeLastMod = seoSettingsForSitemap.sitemapLastGeneratedAt.slice(0, 10);
+      }
+      allOffersForSitemap = (offersRes.results ?? []).map(mapOfferRow);
     } catch (err) {
       console.error('Sitemap generation D1 read failed:', err);
     }
   }
 
-  const staticEntries: Array<{ loc: string; changefreq: string; priority: string; lastmod?: string }> = [
-    { loc: `${origin}/`, changefreq: 'daily', priority: '1.0', lastmod: homeLastMod || undefined },
-    ...activeCategories.map((cat) => ({
-      loc: `${origin}/category/${encodeURIComponent(cat.slug)}`,
-      changefreq: 'weekly',
-      priority: '0.85',
-      lastmod: homeLastMod || undefined,
-    })),
-    { loc: `${origin}/about`, changefreq: 'monthly', priority: '0.6', lastmod: homeLastMod || undefined },
-    { loc: `${origin}/contact`, changefreq: 'monthly', priority: '0.6', lastmod: homeLastMod || undefined },
-    { loc: `${origin}/privacy-policy`, changefreq: 'monthly', priority: '0.5', lastmod: homeLastMod || undefined },
-    { loc: `${origin}/terms`, changefreq: 'monthly', priority: '0.5', lastmod: homeLastMod || undefined },
-    { loc: `${origin}/disclosures`, changefreq: 'monthly', priority: '0.5', lastmod: homeLastMod || undefined },
-  ];
-
-  const xmlUrls = [
-    ...staticEntries.map((entry) =>
-      [
-        '  <url>',
-        `    <loc>${escapeXml(entry.loc)}</loc>`,
-        entry.lastmod ? `    <lastmod>${escapeXml(entry.lastmod)}</lastmod>` : '',
-        `    <changefreq>${entry.changefreq}</changefreq>`,
-        `    <priority>${entry.priority}</priority>`,
-        '  </url>',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    ),
-    ...offerEntries.map((entry) =>
-      [
-        '  <url>',
-        `    <loc>${escapeXml(entry.loc)}</loc>`,
-        entry.lastmod ? `    <lastmod>${escapeXml(entry.lastmod)}</lastmod>` : '',
-        '    <changefreq>weekly</changefreq>',
-        '    <priority>0.9</priority>',
-        entry.imageLoc
-          ? [
-              '    <image:image>',
-              `      <image:loc>${escapeXml(entry.imageLoc)}</image:loc>`,
-              entry.imageTitle ? `      <image:title>${escapeXml(entry.imageTitle)}</image:title>` : '',
-              entry.imageCaption ? `      <image:caption>${escapeXml(entry.imageCaption)}</image:caption>` : '',
-              '    </image:image>',
-            ]
-              .filter(Boolean)
-              .join('\n')
-          : '',
-        '  </url>',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    ),
-  ];
-
-  const xml = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
-    ...xmlUrls,
-    '</urlset>',
-    '',
-  ].join('\n');
+  const { xml } = buildDynamicSitemapXml({
+    origin,
+    siteConfig: siteConfigForSitemap,
+    seoSettings: seoSettingsForSitemap,
+    allOffers: allOffersForSitemap,
+    homeLastMod,
+  });
 
   return new Response(method === 'HEAD' ? null : xml, {
     status: 200,
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=300',
+      'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+      'Pragma': 'no-cache',
       'X-Content-Type-Options': 'nosniff',
     },
   });
@@ -2446,8 +2424,11 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
           .prepare('SELECT id, question, answer, active, sort_order FROM faqs WHERE active = 1 ORDER BY sort_order ASC, created_at ASC LIMIT 100')
           .all<FaqRow>();
 
+    const seoSettings = await loadSeoSettingsFromDb(env.DB, siteConfig);
+
     return jsonResponse({
       siteConfig,
+      seoSettings,
       offers: (offersResult.results || []).map(mapOfferRow),
       winners: (winnersResult.results || []).map(mapWinnerRow),
       reviews: (reviewsResult.results || []).map(mapReviewRow),
@@ -2598,7 +2579,540 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         .bind('main', JSON.stringify(sanitized), now, authUser.id)
         .run();
 
+      // Sync overlapping fields into seo_settings if present so both panels stay consistent
+      try {
+        const existingSeo = await loadSeoSettingsFromDb(env.DB, sanitized);
+        await saveSeoSettingsToDb(
+          env.DB,
+          {
+            ...existingSeo,
+            siteName: sanitized.brandName || existingSeo.siteName,
+            faviconUrl: sanitized.faviconUrl,
+            googleSiteVerification: sanitizeGoogleVerificationCode(
+              sanitized.googleSiteVerification,
+            ),
+          },
+          authUser.id,
+        );
+      } catch (syncErr) {
+        console.error('SEO settings sync warning:', syncErr);
+      }
+
       return jsonResponse({ siteConfig: sanitized });
+    }
+
+    // =========================================================================
+    // ADMIN SEO MANAGER ENDPOINTS (/api/admin/seo/*)
+    // =========================================================================
+    if (path === '/api/admin/seo' || path.startsWith('/api/admin/seo/')) {
+      const origin = resolveCanonicalOrigin(url, env);
+      const loadSeoBundle = async () => {
+        const [configRow, offersRes, redirects] = await Promise.all([
+          env.DB!
+            .prepare('SELECT config_json, updated_at FROM site_config WHERE id = ?')
+            .bind('main')
+            .first<{ config_json?: string; updated_at?: string }>(),
+          env.DB!
+            .prepare(
+              `SELECT id, name, brand, url, amount, color, image, desc, claimed, badge_text, button_text, slug,
+                      category, meta_description, details, eligibility, how_it_works, terms, verified_source, last_verified_at,
+                      active, sort_order
+               FROM offers ORDER BY sort_order ASC, created_at ASC LIMIT 200`,
+            )
+            .all<OfferRow>(),
+          loadSeoRedirectsFromDb(env.DB, false),
+        ]);
+        let siteConfig = DEFAULT_SEED_SITE_CONFIG;
+        if (configRow?.config_json) {
+          try {
+            siteConfig = sanitizeSiteConfigServer(JSON.parse(configRow.config_json), true);
+          } catch {
+            siteConfig = DEFAULT_SEED_SITE_CONFIG;
+          }
+        }
+        const seoSettings = await loadSeoSettingsFromDb(env.DB, siteConfig);
+        const allOffers = (offersRes.results ?? []).map(mapOfferRow);
+        const homeLastMod = configRow?.updated_at?.slice(0, 10) || '';
+        return { siteConfig, seoSettings, allOffers, redirects, homeLastMod };
+      };
+
+      const syncSiteConfigFields = async (patch: Partial<SiteConfig>) => {
+        const configRow = await env.DB!
+          .prepare('SELECT config_json FROM site_config WHERE id = ?')
+          .bind('main')
+          .first<{ config_json?: string }>();
+        let current = DEFAULT_SEED_SITE_CONFIG;
+        if (configRow?.config_json) {
+          try {
+            current = sanitizeSiteConfigServer(JSON.parse(configRow.config_json), true);
+          } catch {
+            current = DEFAULT_SEED_SITE_CONFIG;
+          }
+        }
+        const next = sanitizeSiteConfigServer({ ...current, ...patch }, true);
+        const now = new Date().toISOString();
+        await env.DB!
+          .prepare(
+            `INSERT INTO site_config (id, config_json, updated_at, updated_by)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+          )
+          .bind('main', JSON.stringify(next), now, authUser.id)
+          .run();
+        return next;
+      };
+
+      // GET full SEO console payload
+      if (method === 'GET' && path === '/api/admin/seo') {
+        const { siteConfig, seoSettings, allOffers, redirects, homeLastMod } = await loadSeoBundle();
+        const pages = buildAllSeoPages({ siteConfig, seoSettings, allOffers, origin });
+        const sitemap = buildDynamicSitemapXml({
+          origin,
+          siteConfig,
+          seoSettings,
+          allOffers,
+          homeLastMod,
+        });
+        const health = runSeoHealthAudit({ siteConfig, seoSettings, allOffers, redirects, origin });
+        return jsonResponse({
+          origin,
+          seoSettings,
+          pages,
+          redirects,
+          robotsPreview: renderEffectiveRobotsTxt(seoSettings, origin),
+          sitemapPreview: sitemap.xml,
+          sitemapUrlCount: sitemap.urlCount,
+          health,
+        });
+      }
+
+      // PUT 1. Global SEO
+      if (method === 'PUT' && path === '/api/admin/seo/global') {
+        const body = await parseJsonBody<{
+          siteName?: string;
+          defaultMetaTitle?: string;
+          defaultMetaDescription?: string;
+          defaultSocialImage?: string;
+          faviconUrl?: string;
+        }>(request);
+        if (!body) return errorResponse('Invalid global SEO payload.');
+
+        const { siteConfig, seoSettings } = await loadSeoBundle();
+        const siteName = (body.siteName ?? seoSettings.siteName).trim().slice(0, 60) || siteConfig.brandName;
+        const defaultMetaTitle = (body.defaultMetaTitle ?? '').trim().slice(0, 160);
+        const defaultMetaDescription = (body.defaultMetaDescription ?? '').trim().slice(0, 320);
+        const rawSocialImg = (body.defaultSocialImage ?? '').trim();
+        const defaultSocialImage = rawSocialImg ? sanitizeSeoImageUrl(rawSocialImg, 1000) : '';
+        if (rawSocialImg && !defaultSocialImage) {
+          return errorResponse('Social share image must be a valid relative path (/), https:// URL, or uploaded image.');
+        }
+        const rawFav = (body.faviconUrl ?? '').trim();
+        const faviconUrl = rawFav ? sanitizeSeoImageUrl(rawFav, 1000) : '';
+        if (rawFav && !faviconUrl) {
+          return errorResponse('Favicon must be a valid relative path (/), https:// URL, or uploaded image.');
+        }
+
+        const nextSeo = await saveSeoSettingsToDb(
+          env.DB,
+          {
+            ...seoSettings,
+            siteName,
+            defaultMetaTitle,
+            defaultMetaDescription,
+            defaultSocialImage,
+            faviconUrl,
+          },
+          authUser.id,
+        );
+        const nextSiteConfig = await syncSiteConfigFields({
+          brandName: siteName,
+          faviconUrl,
+        });
+        return jsonResponse({ seoSettings: nextSeo, siteConfig: nextSiteConfig });
+      }
+
+      // PUT 2. Page SEO Override
+      if (method === 'PUT' && path.startsWith('/api/admin/seo/pages/')) {
+        const rawKey = path.slice('/api/admin/seo/pages/'.length);
+        let pageKey = rawKey;
+        try {
+          pageKey = decodeURIComponent(rawKey);
+        } catch {
+          // Keep raw
+        }
+        if (!pageKey || !/^[a-zA-Z0-9:_-]+$/.test(pageKey)) {
+          return errorResponse('Invalid page key.');
+        }
+
+        const body = await parseJsonBody<Partial<SeoPageOverride> & { slug?: string }>(request);
+        if (!body) return errorResponse('Invalid page SEO payload.');
+
+        const { siteConfig, seoSettings, allOffers } = await loadSeoBundle();
+        const existingPages = buildAllSeoPages({ siteConfig, seoSettings, allOffers, origin });
+        const targetPage = existingPages.find((p) => p.pageKey === pageKey);
+        if (!targetPage) {
+          return errorResponse('Page not found.', 404);
+        }
+
+        const requestedSlug =
+          body.slug !== undefined || body.customSlug !== undefined
+            ? sanitizeSeoPageSlug(body.slug ?? body.customSlug)
+            : targetPage.slug;
+
+        if (targetPage.pageKey !== 'home' && requestedSlug) {
+          if (RESERVED_ROOT_SEGMENTS.has(requestedSlug)) {
+            return errorResponse(`Slug "${requestedSlug}" is reserved by the system. Choose a different slug.`);
+          }
+          const slugConflict = existingPages.find((p) => {
+            if (p.pageKey === pageKey) return false;
+            if (targetPage.kind === 'category' && p.kind === 'category') {
+              return p.slug === requestedSlug;
+            }
+            if (targetPage.kind !== 'category' && p.kind !== 'category') {
+              return p.slug === requestedSlug && p.pageKey !== 'home';
+            }
+            return false;
+          });
+          if (slugConflict) {
+            return errorResponse(`Slug "${requestedSlug}" is already used by "${slugConflict.label}".`);
+          }
+        }
+
+        const rawCanonical = (body.canonicalUrl ?? '').trim();
+        if (rawCanonical && !rawCanonical.startsWith('/') && !/^https?:\/\/.+/i.test(rawCanonical)) {
+          return errorResponse('Canonical URL must start with "/" or "https://".');
+        }
+
+        const rawSocialImg = (body.socialImage ?? '').trim();
+        if (rawSocialImg && !sanitizeSeoImageUrl(rawSocialImg, 1000)) {
+          return errorResponse('Social image must be a valid relative path (/), https:// URL, or uploaded image.');
+        }
+
+        const sanitizedOverride = sanitizeSeoPageOverride(pageKey, {
+          ...seoSettings.pageOverrides[pageKey],
+          ...body,
+          customSlug:
+            targetPage.kind === 'home' || targetPage.kind === 'offer'
+              ? undefined
+              : requestedSlug || undefined,
+        });
+
+        let updatedOffers = allOffers;
+        // If editing an offer page's slug, update the actual offer record in DB
+        if (targetPage.kind === 'offer' && targetPage.offerId && requestedSlug && requestedSlug !== targetPage.slug) {
+          const now = new Date().toISOString();
+          await env.DB
+            .prepare('UPDATE offers SET slug = ?, updated_at = ? WHERE id = ?')
+            .bind(requestedSlug, now, targetPage.offerId)
+            .run();
+          updatedOffers = allOffers.map((o) =>
+            o.id === targetPage.offerId ? { ...o, slug: requestedSlug } : o,
+          );
+        }
+
+        const nextOverrides = {
+          ...seoSettings.pageOverrides,
+          [pageKey]: sanitizedOverride,
+        };
+        const nextSeo = await saveSeoSettingsToDb(
+          env.DB,
+          { ...seoSettings, pageOverrides: nextOverrides },
+          authUser.id,
+        );
+        const pages = buildAllSeoPages({ siteConfig, seoSettings: nextSeo, allOffers: updatedOffers, origin });
+        const sitemap = buildDynamicSitemapXml({
+          origin,
+          siteConfig,
+          seoSettings: nextSeo,
+          allOffers: updatedOffers,
+        });
+        return jsonResponse({
+          seoSettings: nextSeo,
+          pages,
+          sitemapPreview: sitemap.xml,
+          sitemapUrlCount: sitemap.urlCount,
+        });
+      }
+
+      // PUT 3. robots.txt
+      if (method === 'PUT' && path === '/api/admin/seo/robots') {
+        const body = await parseJsonBody<{ robotsTxt?: string; confirmBlockAll?: boolean }>(request);
+        if (!body || typeof body.robotsTxt !== 'string') {
+          return errorResponse('robots.txt content is required.');
+        }
+        const cleaned = body.robotsTxt.replace(/\r\n/g, '\n').slice(0, 8000);
+        if (!cleaned.trim()) {
+          return errorResponse('robots.txt cannot be empty. Use "Restore Default" to reset.');
+        }
+        const blockCheck = detectWholeSiteRobotsBlock(cleaned);
+        if (blockCheck.blocked && !body.confirmBlockAll) {
+          return jsonResponse(
+            {
+              error: blockCheck.reason || 'This rule blocks the entire site from search engines.',
+              requiresConfirmation: true,
+              blockReason: blockCheck.reason,
+            },
+            409,
+          );
+        }
+
+        const { seoSettings } = await loadSeoBundle();
+        const now = new Date().toISOString();
+        const nextSeo = await saveSeoSettingsToDb(
+          env.DB,
+          { ...seoSettings, robotsTxt: cleaned, robotsTxtUpdatedAt: now },
+          authUser.id,
+        );
+        return jsonResponse({
+          seoSettings: nextSeo,
+          robotsPreview: renderEffectiveRobotsTxt(nextSeo, origin),
+          warning: blockCheck.blocked ? blockCheck.reason : undefined,
+        });
+      }
+
+      // POST 3b. Restore default robots.txt
+      if (method === 'POST' && path === '/api/admin/seo/robots/restore') {
+        const { seoSettings } = await loadSeoBundle();
+        const defaultTxt = buildDefaultRobotsTxt();
+        const now = new Date().toISOString();
+        const nextSeo = await saveSeoSettingsToDb(
+          env.DB,
+          { ...seoSettings, robotsTxt: defaultTxt, robotsTxtUpdatedAt: now },
+          authUser.id,
+        );
+        return jsonResponse({
+          seoSettings: nextSeo,
+          robotsPreview: renderEffectiveRobotsTxt(nextSeo, origin),
+        });
+      }
+
+      // POST 4. Regenerate sitemap.xml
+      if (method === 'POST' && path === '/api/admin/seo/sitemap/regenerate') {
+        const { siteConfig, seoSettings, allOffers } = await loadSeoBundle();
+        const now = new Date().toISOString();
+        const nextSeo = await saveSeoSettingsToDb(
+          env.DB,
+          { ...seoSettings, sitemapLastGeneratedAt: now },
+          authUser.id,
+        );
+        const sitemap = buildDynamicSitemapXml({
+          origin,
+          siteConfig,
+          seoSettings: nextSeo,
+          allOffers,
+          homeLastMod: now.slice(0, 10),
+        });
+        return jsonResponse({
+          seoSettings: nextSeo,
+          sitemapPreview: sitemap.xml,
+          sitemapUrlCount: sitemap.urlCount,
+          urls: sitemap.urls,
+          generatedAt: now,
+        });
+      }
+
+      // PUT 4b. Toggle includeInSitemap for a page
+      if (method === 'PUT' && path === '/api/admin/seo/sitemap/page') {
+        const body = await parseJsonBody<{ pageKey?: string; includeInSitemap?: boolean }>(request);
+        const pageKey = (body?.pageKey ?? '').trim();
+        if (!pageKey || typeof body?.includeInSitemap !== 'boolean') {
+          return errorResponse('Valid pageKey and includeInSitemap boolean are required.');
+        }
+        const { siteConfig, seoSettings, allOffers } = await loadSeoBundle();
+        const currentOv = seoSettings.pageOverrides[pageKey] ?? { pageKey };
+        const nextOverrides = {
+          ...seoSettings.pageOverrides,
+          [pageKey]: sanitizeSeoPageOverride(pageKey, {
+            ...currentOv,
+            includeInSitemap: body.includeInSitemap,
+          }),
+        };
+        const now = new Date().toISOString();
+        const nextSeo = await saveSeoSettingsToDb(
+          env.DB,
+          { ...seoSettings, pageOverrides: nextOverrides, sitemapLastGeneratedAt: now },
+          authUser.id,
+        );
+        const pages = buildAllSeoPages({ siteConfig, seoSettings: nextSeo, allOffers, origin });
+        const sitemap = buildDynamicSitemapXml({
+          origin,
+          siteConfig,
+          seoSettings: nextSeo,
+          allOffers,
+          homeLastMod: now.slice(0, 10),
+        });
+        return jsonResponse({
+          seoSettings: nextSeo,
+          pages,
+          sitemapPreview: sitemap.xml,
+          sitemapUrlCount: sitemap.urlCount,
+        });
+      }
+
+      // 5. 301 Redirects CRUD
+      if (method === 'GET' && path === '/api/admin/seo/redirects') {
+        const redirects = await loadSeoRedirectsFromDb(env.DB, false);
+        return jsonResponse({ redirects });
+      }
+
+      if (method === 'POST' && path === '/api/admin/seo/redirects') {
+        const body = await parseJsonBody<{
+          sourcePath?: string;
+          destinationUrl?: string;
+          active?: boolean;
+        }>(request);
+        if (!body) return errorResponse('Invalid redirect payload.');
+
+        const existing = await loadSeoRedirectsFromDb(env.DB, false);
+        const active = body.active !== false;
+        const check = validateRedirectNoLoop(
+          {
+            sourcePath: body.sourcePath || '',
+            destinationUrl: body.destinationUrl || '',
+            active,
+          },
+          existing,
+          origin,
+        );
+        if (!check.ok) {
+          return errorResponse(check.error || 'Invalid redirect rule.', 400);
+        }
+
+        const sourcePath = normalizeRedirectPath(body.sourcePath || '');
+        const destinationUrl = sanitizeRedirectDestination(body.destinationUrl || '');
+        const id = makeId('redir');
+        const now = new Date().toISOString();
+
+        await env.DB
+          .prepare(
+            `INSERT INTO seo_redirects (id, source_path, destination_url, status_code, active, hit_count, created_at, updated_at)
+             VALUES (?, ?, ?, 301, ?, 0, ?, ?)`,
+          )
+          .bind(id, sourcePath, destinationUrl, active ? 1 : 0, now, now)
+          .run();
+
+        const redirects = await loadSeoRedirectsFromDb(env.DB, false);
+        return jsonResponse(
+          {
+            redirect: redirects.find((r) => r.id === id),
+            redirects,
+            warning: check.warning,
+          },
+          201,
+        );
+      }
+
+      if (method === 'PUT' && path.startsWith('/api/admin/seo/redirects/')) {
+        const id = path.slice('/api/admin/seo/redirects/'.length);
+        if (!id || !BLUEPRINT_LIMITS.idRegex.test(id)) {
+          return errorResponse('Invalid redirect ID.');
+        }
+        const body = await parseJsonBody<{
+          sourcePath?: string;
+          destinationUrl?: string;
+          active?: boolean;
+        }>(request);
+        if (!body) return errorResponse('Invalid redirect payload.');
+
+        const existing = await loadSeoRedirectsFromDb(env.DB, false);
+        const target = existing.find((r) => r.id === id);
+        if (!target) return errorResponse('Redirect not found.', 404);
+
+        const nextSource = body.sourcePath ?? target.sourcePath;
+        const nextDest = body.destinationUrl ?? target.destinationUrl;
+        const nextActive = typeof body.active === 'boolean' ? body.active : target.active;
+        const check = validateRedirectNoLoop(
+          { id, sourcePath: nextSource, destinationUrl: nextDest, active: nextActive },
+          existing,
+          origin,
+        );
+        if (!check.ok) {
+          return errorResponse(check.error || 'Invalid redirect rule.', 400);
+        }
+
+        const sourcePath = normalizeRedirectPath(nextSource);
+        const destinationUrl = sanitizeRedirectDestination(nextDest);
+        const now = new Date().toISOString();
+
+        await env.DB
+          .prepare(
+            `UPDATE seo_redirects SET source_path = ?, destination_url = ?, status_code = 301, active = ?, updated_at = ?
+             WHERE id = ?`,
+          )
+          .bind(sourcePath, destinationUrl, nextActive ? 1 : 0, now, id)
+          .run();
+
+        const redirects = await loadSeoRedirectsFromDb(env.DB, false);
+        return jsonResponse({
+          redirect: redirects.find((r) => r.id === id),
+          redirects,
+          warning: check.warning,
+        });
+      }
+
+      if (method === 'DELETE' && path.startsWith('/api/admin/seo/redirects/')) {
+        const id = path.slice('/api/admin/seo/redirects/'.length);
+        if (!id || !BLUEPRINT_LIMITS.idRegex.test(id)) {
+          return errorResponse('Invalid redirect ID.');
+        }
+        await env.DB.prepare('DELETE FROM seo_redirects WHERE id = ?').bind(id).run();
+        const redirects = await loadSeoRedirectsFromDb(env.DB, false);
+        return jsonResponse({ deleted: id, redirects });
+      }
+
+      // PUT 6. Verification & Tracking
+      if (method === 'PUT' && path === '/api/admin/seo/tracking') {
+        const body = await parseJsonBody<{
+          googleSiteVerification?: string;
+          googleAnalyticsId?: string;
+        }>(request);
+        if (!body) return errorResponse('Invalid tracking payload.');
+
+        const rawGa = (body.googleAnalyticsId ?? '').trim();
+        if (!isValidGaMeasurementId(rawGa)) {
+          return errorResponse(
+            'Google Analytics ID must be a valid GA4 Measurement ID (e.g. G-XXXXXXXXXX) or Universal Analytics ID (UA-XXXXXX-X).',
+          );
+        }
+        const googleSiteVerification = sanitizeGoogleVerificationCode(body.googleSiteVerification);
+        const googleAnalyticsId = sanitizeGaMeasurementId(rawGa);
+
+        const { seoSettings } = await loadSeoBundle();
+        const nextSeo = await saveSeoSettingsToDb(
+          env.DB,
+          { ...seoSettings, googleSiteVerification, googleAnalyticsId },
+          authUser.id,
+        );
+        const nextSiteConfig = await syncSiteConfigFields({ googleSiteVerification });
+        return jsonResponse({ seoSettings: nextSeo, siteConfig: nextSiteConfig });
+      }
+
+      // PUT 7. Schema (Structured Data)
+      if (method === 'PUT' && path === '/api/admin/seo/schema') {
+        const body = await parseJsonBody<Partial<SeoSchemaConfig>>(request);
+        if (!body) return errorResponse('Invalid structured data payload.');
+
+        const validation = validateSeoSchema(body);
+        if (!validation.ok) {
+          const firstErr = Object.values(validation.errors)[0] || 'Structured data validation failed.';
+          return jsonResponse({ error: firstErr, fieldErrors: validation.errors }, 400);
+        }
+
+        const { seoSettings } = await loadSeoBundle();
+        const nextSeo = await saveSeoSettingsToDb(
+          env.DB,
+          { ...seoSettings, schema: validation.sanitized },
+          authUser.id,
+        );
+        return jsonResponse({ seoSettings: nextSeo });
+      }
+
+      // GET 8. SEO Health Audit
+      if (method === 'GET' && path === '/api/admin/seo/health') {
+        const { siteConfig, seoSettings, allOffers, redirects } = await loadSeoBundle();
+        const health = runSeoHealthAudit({ siteConfig, seoSettings, allOffers, redirects, origin });
+        return jsonResponse({ health });
+      }
     }
 
     // AI Offer Content Generation (Server-side Gemini, ChatGPT OpenAI, Grok xAI, or Claude Anthropic)
