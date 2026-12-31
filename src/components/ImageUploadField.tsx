@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import { ImagePlus, Link2, Loader2, Trash2, Upload } from 'lucide-react';
-import { BLUEPRINT_LIMITS } from '../types/cms';
+import { ImagePlus, Loader2, Trash2, Upload } from 'lucide-react';
 
 interface PresetOption {
   label: string;
@@ -15,7 +14,6 @@ interface ImageUploadFieldProps {
   maxDimension?: number;
   preserveTransparency?: boolean;
   previewShape?: 'square' | 'circle' | 'wide' | 'favicon';
-  placeholder?: string;
   helperText?: string;
   emptyLabel?: string;
   presets?: PresetOption[];
@@ -158,7 +156,6 @@ export function ImageUploadField({
   maxDimension = 1200,
   preserveTransparency = false,
   previewShape = 'wide',
-  placeholder = 'https://... or /api/media/...',
   helperText,
   emptyLabel = 'No Image',
   presets,
@@ -170,7 +167,6 @@ export function ImageUploadField({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
-  const [showUrlInput, setShowUrlInput] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [imgDims, setImgDims] = useState<{ w: number; h: number } | null>(null);
@@ -195,6 +191,12 @@ export function ImageUploadField({
       active = false;
     };
   }, [previewShape, value]);
+
+  const openFilePicker = () => {
+    if (!uploading) {
+      fileInputRef.current?.click();
+    }
+  };
 
   const processFile = async (file: File) => {
     setUploadError(null);
@@ -237,6 +239,12 @@ export function ImageUploadField({
   };
 
   const hasValidPreview = Boolean(value && !hidePreview && !previewFailed);
+  const matchingPreset = presets?.find((p) => p.url === value);
+  const activeSubtitle = matchingPreset
+    ? `Preset: ${matchingPreset.label}`
+    : value.startsWith('/api/media/')
+      ? 'Uploaded from your device'
+      : 'Local image file selected';
 
   return (
     <div className="space-y-2">
@@ -244,29 +252,19 @@ export function ImageUploadField({
         <label htmlFor={inputId} className="block text-xs font-medium text-neutral-700">
           {label}
         </label>
-        <div className="flex items-center gap-3">
-          {value && (
-            <button
-              type="button"
-              onClick={() => {
-                setPreviewFailed(false);
-                onChange('');
-              }}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-400 hover:text-red-600 transition-colors"
-            >
-              <Trash2 className="w-3 h-3" />
-              <span>Remove</span>
-            </button>
-          )}
+        {value && (
           <button
             type="button"
-            onClick={() => setShowUrlInput((prev) => !prev)}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-500 hover:text-neutral-950 transition-colors"
+            onClick={() => {
+              setPreviewFailed(false);
+              onChange('');
+            }}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-400 hover:text-red-600 transition-colors"
           >
-            <Link2 className="w-3 h-3" />
-            <span>{showUrlInput ? 'Hide URL' : 'Paste URL'}</span>
+            <Trash2 className="w-3 h-3" />
+            <span>Remove</span>
           </button>
-        </div>
+        )}
       </div>
 
       <input
@@ -278,15 +276,16 @@ export function ImageUploadField({
         className="hidden"
       />
 
-      {/* Single quiet container combining preview + upload dropzone */}
+      {/* Device upload dropzone with integrated preview */}
       <div
+        onClick={openFilePicker}
         onDragOver={(e) => {
           e.preventDefault();
           setDragActive(true);
         }}
         onDragLeave={() => setDragActive(false)}
         onDrop={handleDrop}
-        className={`rounded-lg border transition-colors ${
+        className={`rounded-lg border transition-colors cursor-pointer ${
           dragActive
             ? 'border-[#002868] bg-blue-50/50'
             : hasValidPreview
@@ -344,12 +343,12 @@ export function ImageUploadField({
                   ? 'Optimizing & uploading...'
                   : hasValidPreview
                     ? 'Active image'
-                    : 'Drop an image or upload'}
+                    : 'Upload image from your computer or device'}
               </p>
               <p className="text-[11px] text-slate-400 truncate">
-                {hasValidPreview
-                  ? value
-                  : helperText || 'AVIF, WebP, PNG, JPG, GIF, or ICO'}
+                {value
+                  ? activeSubtitle
+                  : helperText || 'Select or drop AVIF, WebP, PNG, JPG, GIF, or ICO'}
               </p>
             </div>
           </div>
@@ -357,11 +356,14 @@ export function ImageUploadField({
           <button
             type="button"
             disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={(e) => {
+              e.stopPropagation();
+              openFilePicker();
+            }}
             className="px-3 py-1.5 bg-white text-[#002868] border border-slate-200 hover:border-[#002868] hover:bg-blue-50/40 text-xs font-semibold rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>{value ? 'Replace' : 'Upload'}</span>
+            <span>{value ? 'Replace file' : 'Choose file'}</span>
           </button>
         </div>
       </div>
@@ -425,20 +427,7 @@ export function ImageUploadField({
           ))}
         </div>
       )}
-
-      {showUrlInput && (
-        <input
-          type="text"
-          maxLength={BLUEPRINT_LIMITS.imageUrlMax}
-          value={value}
-          onChange={(e) => {
-            setPreviewFailed(false);
-            onChange(e.target.value);
-          }}
-          placeholder={placeholder}
-          className="w-full px-3 py-2 text-xs text-slate-950 bg-white border border-slate-200 rounded-md placeholder:text-slate-400 focus:outline-none focus:border-[#002868] focus:ring-2 focus:ring-[#002868]/15 transition-colors font-['JetBrains_Mono',monospace]"
-        />
-      )}
     </div>
   );
 }
+

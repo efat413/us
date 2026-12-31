@@ -1321,7 +1321,6 @@ export function sanitizeMediaUrl(val: string | undefined | null, max = BLUEPRINT
   const trimmed = (val ?? '').trim().slice(0, max);
   if (!trimmed) return '';
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
-  if (/^https?:\/\/.+/i.test(trimmed)) return trimmed;
   if (/^data:image\/(png|jpe?g|webp|avif|gif|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) return trimmed;
   return '';
 }

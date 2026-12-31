@@ -770,8 +770,7 @@ export function SeoManagerTab({ onNotify }: SeoManagerTabProps) {
                 onUpload={uploadMedia}
                 previewShape="wide"
                 maxDimension={1200}
-                helperText="Recommended 1200 × 630px JPG/PNG/WebP. Used when sharing pages without a page-specific image."
-                placeholder="https://... or /api/media/..."
+                helperText="Recommended 1200 × 630px JPG/PNG/WebP. Upload from your computer or device."
               />
               <ImageUploadField
                 label="Favicon"
@@ -781,8 +780,7 @@ export function SeoManagerTab({ onNotify }: SeoManagerTabProps) {
                 previewShape="favicon"
                 preserveTransparency
                 maxDimension={512}
-                helperText="Square PNG, SVG, or ICO. Updates the live browser tab icon immediately."
-                placeholder="/favicon.svg or upload image"
+                helperText="Square PNG, SVG, or ICO uploaded from your device. Updates the live browser tab icon immediately."
               />
             </div>
           </div>
@@ -1109,8 +1107,7 @@ export function SeoManagerTab({ onNotify }: SeoManagerTabProps) {
                 onUpload={uploadMedia}
                 previewShape="wide"
                 maxDimension={1200}
-                helperText="Overrides the global social share image for this page."
-                placeholder={editingPage.autoImage || 'https://... or upload image'}
+                helperText="Upload an image from your device to override the global social share image for this page."
               />
             </div>
 
@@ -1858,13 +1855,13 @@ export function SeoManagerTab({ onNotify }: SeoManagerTabProps) {
 
             <div className="md:col-span-2">
               <ImageUploadField
-                label="Organization Logo URL (must be relative / path or https:// URL)"
+                label="Organization Logo (upload from device)"
                 value={schemaDraft.logoUrl}
                 onChange={(url) => setSchemaDraft({ ...schemaDraft, logoUrl: url })}
                 onUpload={uploadMedia}
                 previewShape="square"
                 maxDimension={512}
-                placeholder="/favicon-512x512.png or https://..."
+                helperText="Upload a square PNG, JPG, or WebP logo file from your computer or device."
               />
               {(schemaFieldErrors.logoUrl || liveSchemaValidation.errors.logoUrl) && (
                 <p className="text-[11px] text-red-600 mt-1">

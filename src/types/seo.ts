@@ -289,7 +289,6 @@ export function sanitizeSeoImageUrl(raw?: string | null, max = 1000): string {
   const trimmed = (raw ?? '').trim().slice(0, max);
   if (!trimmed) return '';
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
-  if (/^https?:\/\/.+/i.test(trimmed)) return trimmed;
   if (
     /^data:image\/(png|jpe?g|webp|avif|gif|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i.test(
       trimmed,
@@ -549,7 +548,7 @@ export function validateSeoSchema(schema: Partial<SeoSchemaConfig>): {
   if (rawLogo) {
     const clean = sanitizeSeoImageUrl(rawLogo, 1000);
     if (!clean || clean.startsWith('data:')) {
-      errors.logoUrl = 'Logo URL must be a valid relative path (/) or https:// URL (no data URIs).';
+      errors.logoUrl = 'Organization logo must be uploaded from your device (external image links are disabled).';
     } else {
       logoUrl = clean;
     }

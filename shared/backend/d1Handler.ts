@@ -838,9 +838,6 @@ export function sanitizeSafeMediaUrl(raw: unknown, maxLen = BLUEPRINT_LIMITS.ima
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
     return trimmed;
   }
-  if (/^https?:\/\/.+/i.test(trimmed)) {
-    return trimmed;
-  }
   if (/^data:image\/(png|jpe?g|webp|avif|gif|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
     return trimmed;
   }
@@ -2712,12 +2709,12 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
         const rawSocialImg = (body.defaultSocialImage ?? '').trim();
         const defaultSocialImage = rawSocialImg ? sanitizeSeoImageUrl(rawSocialImg, 1000) : '';
         if (rawSocialImg && !defaultSocialImage) {
-          return errorResponse('Social share image must be a valid relative path (/), https:// URL, or uploaded image.');
+          return errorResponse('Social share image must be uploaded from your device (external image links are disabled).');
         }
         const rawFav = (body.faviconUrl ?? '').trim();
         const faviconUrl = rawFav ? sanitizeSeoImageUrl(rawFav, 1000) : '';
         if (rawFav && !faviconUrl) {
-          return errorResponse('Favicon must be a valid relative path (/), https:// URL, or uploaded image.');
+          return errorResponse('Favicon must be uploaded from your device (external image links are disabled).');
         }
 
         const nextSeo = await saveSeoSettingsToDb(
@@ -2793,7 +2790,7 @@ export async function handleApiRequest(request: Request, rawEnv: EnvBindings): P
 
         const rawSocialImg = (body.socialImage ?? '').trim();
         if (rawSocialImg && !sanitizeSeoImageUrl(rawSocialImg, 1000)) {
-          return errorResponse('Social image must be a valid relative path (/), https:// URL, or uploaded image.');
+          return errorResponse('Social image must be uploaded from your device (external image links are disabled).');
         }
 
         const sanitizedOverride = sanitizeSeoPageOverride(pageKey, {
